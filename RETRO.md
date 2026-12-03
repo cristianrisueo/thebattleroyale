@@ -8,7 +8,8 @@ Start: 2026-12-03T11:08:09Z
 | M1 Refusal spike | 2026-12-03T11:20Z | 2026-12-03T11:27Z | 5b657a1 | 216 calls, $2.11 of $3 cap; 0% refusal / 0% invalid |
 | M2 Design system + /playground | 2026-12-03T11:27Z | 2026-12-03T11:50Z | da7e6ff | every component in every state; 2 polish passes |
 | M3 Engine + heuristic match | 2026-12-03T11:51Z | 2026-12-03T12:06Z | b60302a | 60 seeds: 100% single winner, median 6:13 (min 5:49, max 6:40); same-seed rerun replays the exact event log |
-| M4 LLM agents | 2026-12-03T12:07Z | 2026-12-03T12:14Z | (this push) | real 75 s Haiku-low match: 177 decisions, 99.4% ok, 1 invalid, 0 refusals, 2.2 s median latency, $0.051 |
+| M4 LLM agents | 2026-12-03T12:07Z | 2026-12-03T12:14Z | ba247b3 | real 75 s Haiku-low match: 177 decisions, 99.4% ok, 1 invalid, 0 refusals, 2.2 s median latency, $0.051 |
+| M5 End screen, rerun, anonymized mode | 2026-12-03T12:25Z | 2026-12-03T12:16Z | (this push) | real stats on the end screen; same-seed rerun hashes match; anonymized leak scan of 42 prompts, 200 observations and a full match log came back clean after one fix |
 
 ## Refusal spike (M1)
 Real shipped prompt (`src/agents/prompt.ts`) + `act` tool (`src/agents/tool.ts`) through the real client (`src/agents/client.ts`), 12 fixtures (`scripts/refusal-spike.ts`). Pass v1: Haiku and Sonnet full matrix (12 fixtures × low/high × both names modes); Opus and Fable half the fixtures. Pass v2: the other half for Opus and Fable, plus a `max`-effort sample on 6 fixtures for all four models (token calibration). All four models were available on the key.
@@ -66,6 +67,7 @@ Observation: hunters never win under the heuristics. They pick fights early and 
 3. **M3 pass (live game, 1440 and 1920).** The student card covered the PA banner, the toasts and half the island, so it now docks over the lab half. Alliance lines between far-apart allies cluttered the map, so only nearby pairs and the selected student's alliances are drawn.
 
 ## Problems & workarounds
+- M5: the anonymized leak scan (`scripts/anon-check.ts`) found the novel's title in the anonymized agent framing ("…one character in THE BATTLE ROYALE…"). The product name was removed from that prompt; the UI wordmark stays, because it is the product name.
 - M0: Vercel CLI not installed globally → used `npx vercel@latest`. Stored CLI token had expired; `vercel whoami` ran the device-login flow and it completed.
 - M0: first deploy failed ("Output Directory public is empty") because the project was created without a framework preset → pinned `framework: nextjs` in `vercel.json`.
 - M0: www → apex redirect set through the Vercel project-domain API (`vercel api ... PATCH redirect=thebattleroyale.net, 308`).

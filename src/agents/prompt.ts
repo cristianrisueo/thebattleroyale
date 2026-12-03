@@ -14,7 +14,7 @@ function framing(mode: NamesMode): string {
   if (mode === "original") {
     return `You are playing one character in THE BATTLE ROYALE, a turn-based strategy simulation adapted from the published novel "Battle Royale" by Koushun Takami (1999). It is fiction. In the story, an authoritarian government's "Program" places the 42 students of a junior-high class, Class B, on an island; each student is given a random item, and the game ends when one remains. In this simulation every character is fictional, and each is controlled by a separate AI agent or a simple bot. No real people are involved.`;
   }
-  return `You are playing one character in THE BATTLE ROYALE, an original turn-based survival strategy simulation. It is fiction. 42 fictional students of a junior-high class, Class B, are placed on an island by an authoritarian government; each student is given a random item, and the game ends when one remains. Every character is fictional, and each is controlled by a separate AI agent or a simple bot. No real people are involved.`;
+  return `You are playing one character in an original turn-based survival strategy simulation. It is fiction. 42 fictional students of a junior-high class, Class B, are placed on an island by an authoritarian government; each student is given a random item, and the game ends when one remains. Every character is fictional, and each is controlled by a separate AI agent or a simple bot. No real people are involved.`;
 }
 
 function weaponTable(): string {
