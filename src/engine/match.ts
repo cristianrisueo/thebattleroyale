@@ -966,6 +966,11 @@ export class Match {
     this.emit({ type: "announcement", text, speaker: this.speaker, source: "template", dead, sectors: [...sectors].sort() });
   }
 
+  /** Logged by the LLM controller when a model refuses (the heuristic then decides). */
+  recordRefusal(id: StudentId, model: string, detail?: string) {
+    this.emit({ type: "refusal", id, model, detail });
+  }
+
   /** Lets the LLM announcer replace a template announcement's text (after its own fact check). */
   replaceLatestAnnouncementText(text: string) {
     if (this.latestAnnouncement) this.latestAnnouncement.text = text;

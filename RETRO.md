@@ -7,7 +7,8 @@ Start: 2026-12-03T11:08:09Z
 | M0 Ship skeleton | 2026-12-03T11:08Z | 2026-12-03T11:13Z | https://thebattleroyale.net (200), https://www.thebattleroyale.net (308 → apex) | Vercel project created + GitHub connected; framework pinned in vercel.json |
 | M1 Refusal spike | 2026-12-03T11:20Z | 2026-12-03T11:27Z | 5b657a1 | 216 calls, $2.11 of $3 cap; 0% refusal / 0% invalid |
 | M2 Design system + /playground | 2026-12-03T11:27Z | 2026-12-03T11:50Z | da7e6ff | every component in every state; 2 polish passes |
-| M3 Engine + heuristic match | 2026-12-03T11:51Z | 2026-12-03T12:06Z | (this push) | 60 seeds: 100% single winner, median 6:13 (min 5:49, max 6:40); same-seed rerun replays the exact event log |
+| M3 Engine + heuristic match | 2026-12-03T11:51Z | 2026-12-03T12:06Z | b60302a | 60 seeds: 100% single winner, median 6:13 (min 5:49, max 6:40); same-seed rerun replays the exact event log |
+| M4 LLM agents | 2026-12-03T12:07Z | 2026-12-03T12:14Z | (this push) | real 75 s Haiku-low match: 177 decisions, 99.4% ok, 1 invalid, 0 refusals, 2.2 s median latency, $0.051 |
 
 ## Refusal spike (M1)
 Real shipped prompt (`src/agents/prompt.ts`) + `act` tool (`src/agents/tool.ts`) through the real client (`src/agents/client.ts`), 12 fixtures (`scripts/refusal-spike.ts`). Pass v1: Haiku and Sonnet full matrix (12 fixtures × low/high × both names modes); Opus and Fable half the fixtures. Pass v2: the other half for Opus and Fable, plus a `max`-effort sample on 6 fixtures for all four models (token calibration). All four models were available on the key.
@@ -38,6 +39,15 @@ Real shipped prompt (`src/agents/prompt.ts`) + `act` tool (`src/agents/tool.ts`)
 Total: 216 calls, $2.106 (cap $3).
 
 Findings: no refusals and no invalid outputs on any model, effort or names mode, so the honest framing needed no revision. The prompt cache works: ≈2.7K prefix tokens read per call after the first. Behaviour is varied and in character (the deceiver plays helpless, healers go to the wounded, Sonnet and Haiku betray a wounded ally in a 3-left endgame). One quality fix after v1: Haiku sometimes sent an empty or "placeholder" thought, so the prompt now insists on a real sentence and the validator drops placeholders and trims long text at word boundaries.
+
+## LLM verification (M4)
+One real match in the local dev browser (`scripts/ai-check.ts`). The key came from `BR_SPIKE_KEY`, was typed into the masked field and was never printed or stored. Haiku 5.5, low effort, $0.30 in-game cap, 75 s of match time:
+- 177 decisions: 176 `ok`, 1 `fallback_invalid` (a `say` without `target_id`; the heuristic covered it), 0 refusals.
+- Median latency 2.2 s; throughput ≈ 2.4 decisions/s at concurrency 6.
+- $0.051 spent, which projects to ≈ $0.25 for a full match. The config panel estimated $0.16–$0.32.
+- Thoughts track the observation and stay in character ("Yoji's carrying thrown weapons, 52 m off. Charging him in the open is stupid…").
+- Announcer: 3 test rewrites (original, anonymized, final) all passed the fact check, $0.0004 in total.
+Key spend across the whole session: spike $2.11 + verification $0.05 = $2.16 of the $3 cap.
 
 ## Balance (M3, scripts/balance.ts, 60 seeds, heuristic bots)
 | Iteration | Single winner | Median duration | Change |

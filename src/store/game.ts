@@ -72,6 +72,9 @@ export class GameRunner {
   private degraded: HudView["degraded"] = null;
   private spendCapReached = false;
   private off: () => void;
+  /** AI mode: rewrites each PA announcement before it is shown (resolves to null to keep the template). */
+  announcer: ((e: Extract<GameEvent, { type: "announcement" }>) => Promise<string | null>) | null = null;
+  onStop: (() => void) | null = null;
 
   constructor(settings: MatchSettings, controller?: Controller) {
     this.settings = settings;
@@ -103,6 +106,7 @@ export class GameRunner {
   stop() {
     cancelAnimationFrame(this.raf);
     this.off();
+    this.onStop?.();
   }
 
   /** Dev/shots helper: jump the simulation forward to a match time. */
@@ -186,9 +190,32 @@ export class GameRunner {
         setTimeout(() => useGame.setState((s) => ({ toasts: s.toasts.filter((x) => x.id !== tid) })), 4200);
         break;
       }
-      case "announcement":
-        patch.announcement = { id: annId++, atMs: e.t, speaker: e.speaker, text: e.text, source: e.source };
+      case "announcement": {
+        const id = annId++;
+        const show = (text: string, source: "llm" | "template") => useGame.setState({ announcement: { id, atMs: e.t, speaker: e.speaker, text, source } });
+        if (!this.announcer) {
+          patch.announcement = { id, atMs: e.t, speaker: e.speaker, text: e.text, source: e.source };
+          break;
+        }
+        // Hold the banner briefly for the rewrite; fall back to the template.
+        let done = false;
+        const fallback = setTimeout(() => {
+          if (!done) {
+            done = true;
+            show(e.text, "template");
+          }
+        }, 3500);
+        this.announcer(e)
+          .then((text) => {
+            if (done) return;
+            done = true;
+            clearTimeout(fallback);
+            if (text) this.match.replaceLatestAnnouncementText(text);
+            show(text ?? e.text, text ? "llm" : "template");
+          })
+          .catch(() => undefined);
         break;
+      }
       case "match_end":
         this.stats.durationMs = e.durationMs;
         patch.winnerId = e.winnerId;

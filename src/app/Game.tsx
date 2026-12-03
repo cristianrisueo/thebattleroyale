@@ -10,6 +10,11 @@ import { EFFORTS, MODELS } from "@/config/models";
 import { ROSTER, classLabel, displayName } from "@/config/roster";
 import { WEAPONS } from "@/config/weapons";
 import { randomSeed } from "@/engine/rng";
+import { rewriteAnnouncement } from "@/agents/announcer";
+import { makeClient } from "@/agents/client";
+import { LLMController } from "@/agents/controller";
+import { estimateMatch } from "@/agents/cost";
+import { loadKey, saveKey, verifyKey } from "@/agents/keys";
 import type { Effort, NamesMode, StudentId } from "@/engine/types";
 import { IslandView, type PickLabel } from "@/render/IslandView";
 import type { IslandScene } from "@/render/scene";
@@ -65,22 +70,114 @@ export default function Game() {
   );
 }
 
+// ───────── Match start ─────────
+
+/** Start an AI match: browser SDK client, LLM controller, fact-checked announcer. */
+function beginAI(settings: MatchSettings, apiKey: string) {
+  const client = makeClient(apiKey, true);
+  const controller = new LLMController({
+    client,
+    model: settings.model!,
+    effort: settings.effort!,
+    mode: settings.namesMode,
+    spendCapUsd: settings.spendCapUsd,
+    runner: () => runtime.runner,
+  });
+  const runner = startMatch(settings, controller);
+  runner.onStop = () => controller.stop();
+  runner.announcer = async (e) => {
+    const m = runner.match;
+    const at = /at (\d+:\d{2})/.exec(e.text)?.[1] ?? null;
+    const res = await rewriteAnnouncement(client, settings.namesMode, {
+      dead: e.dead,
+      sectors: e.sectors,
+      atLabel: at,
+      remaining: m.aliveCount(),
+      final: m.ended,
+      winner: m.ended ? m.winnerId : null,
+      template: e.text,
+    });
+    runner.addUsage(res.usage, res.costUsd);
+    return res.text;
+  };
+  sessionKey.current = apiKey;
+}
+
+/** The key of the current AI match, kept in memory for RERUN SAME SEED. */
+const sessionKey: { current: string } = { current: "" };
+
+function rerun(settings: MatchSettings) {
+  if (settings.aiEnabled && sessionKey.current) beginAI(settings, sessionKey.current);
+  else startMatch({ ...settings, aiEnabled: false, model: null, effort: null });
+}
+
 // ───────── Pre-game ─────────
 
 function PreGame() {
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [remember, setRemember] = useState(false);
-  const [model, setModel] = useState(MODELS[1]?.id ?? MODELS[0].id);
+  const [model, setModel] = useState("claude-haiku-5-5");
   const [effort, setEffort] = useState<Effort>("low");
   const [namesMode, setNamesMode] = useState<NamesMode>("original");
   const [seed, setSeed] = useState("KAGAWA-1997");
   const [spendCap, setSpendCap] = useState("1.00");
-  const keyStatus: KeyStatus = "empty";
+  const [keyStatus, setKeyStatus] = useState<KeyStatus>("empty");
+  const [liveModels, setLiveModels] = useState<string[] | null>(null);
+  const [modelsNote, setModelsNote] = useState<string | null>(null);
 
+  // Restore a saved key and pick a fresh seed (client only).
   useEffect(() => {
+    const k = loadKey();
+    if (k.key) {
+      setApiKey(k.key);
+      setRemember(k.remember);
+    }
     setSeed(randomSeed());
   }, []);
+
+  // Verify the key (debounced) and fetch the live model list.
+  useEffect(() => {
+    const key = apiKey.trim();
+    saveKey(key, remember);
+    if (key.length < 20) {
+      setKeyStatus("empty");
+      setLiveModels(null);
+      setModelsNote(null);
+      return;
+    }
+    setKeyStatus("checking");
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      const r = await verifyKey(key);
+      if (cancelled) return;
+      if (r.status === "denied") {
+        setKeyStatus("denied");
+        setLiveModels(null);
+        setModelsNote(null);
+      } else if (r.status === "valid") {
+        setKeyStatus("valid");
+        const ids = MODELS.map((m) => m.id).filter((id) => r.models.includes(id));
+        setLiveModels(ids.length ? ids : MODELS.map((m) => m.id));
+        setModelsNote(ids.length ? null : "None of the supported models are listed for this key — showing the default list.");
+      } else {
+        setKeyStatus("valid");
+        setLiveModels(MODELS.map((m) => m.id));
+        setModelsNote(r.note);
+      }
+    }, 450);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [apiKey, remember]);
+
+  useEffect(() => {
+    if (liveModels && !liveModels.includes(model)) setModel(liveModels[0]);
+  }, [liveModels, model]);
+
+  const modelOptions = (liveModels ?? MODELS.map((m) => m.id)).map((id) => MODELS.find((m) => m.id === id)!).map((m) => ({ id: m.id, label: m.label }));
+  const estimate = keyStatus === "valid" ? estimateMatch(model, effort) : null;
 
   const settingsFor = (aiEnabled: boolean): MatchSettings => ({
     seed: seed.trim() || randomSeed(),
@@ -88,9 +185,14 @@ function PreGame() {
     aiEnabled,
     model: aiEnabled ? model : null,
     effort: aiEnabled ? effort : null,
-    spendCapUsd: Number(spendCap) || 1,
-    estimate: null,
+    spendCapUsd: Math.max(0.05, Number(spendCap) || 1),
+    estimate: aiEnabled ? estimate : null,
   });
+
+  const begin = () => {
+    const settings = settingsFor(true);
+    beginAI(settings, apiKey.trim());
+  };
 
   return (
     <div className="absolute inset-0">
@@ -113,8 +215,9 @@ function PreGame() {
             remember={remember}
             onRemember={setRemember}
             keyStatus={keyStatus}
-            models={MODELS.map((m) => ({ id: m.id, label: m.label }))}
-            modelsLive={false}
+            models={modelOptions}
+            modelsLive={!!liveModels}
+            modelsNote={modelsNote}
             model={model}
             onModel={setModel}
             efforts={EFFORTS}
@@ -125,10 +228,10 @@ function PreGame() {
             seed={seed}
             onSeed={setSeed}
             onShuffle={() => setSeed(randomSeed())}
-            estimate={null}
+            estimate={estimate}
             spendCap={spendCap}
             onSpendCap={setSpendCap}
-            onBegin={() => startMatch(settingsFor(true))}
+            onBegin={begin}
             onWatch={() => startMatch(settingsFor(false))}
           />
         </motion.div>
@@ -238,7 +341,7 @@ function InGame() {
             stats={stats}
             settings={settings}
             nameOf={nameOf}
-            onRerun={() => startMatch({ ...settings, estimate: settings.estimate })}
+            onRerun={() => rerun(settings)}
             onNew={() => {
               runtime.runner?.stop();
               runtime.runner = null;

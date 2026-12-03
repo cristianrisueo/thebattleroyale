@@ -45,6 +45,7 @@ export function EndScreen({
   const fbRate = aiDecisions > 0 ? fallbacks / aiDecisions : 0;
   const spec = settings.model ? MODEL_BY_ID[settings.model] : null;
   const lastAlive = students.filter((s) => s.cause === "collar");
+  const prog = settings.namesMode === "anonymized" ? "The Exercise" : "The Program";
 
   return (
     <motion.div
@@ -67,7 +68,7 @@ export function EndScreen({
                 </div>
               </div>
               <div className="flex min-w-0 flex-1 flex-col pt-1">
-                <Label>The Program · winner</Label>
+                <Label>{prog} · winner</Label>
                 <div className="mt-3 font-display text-[14px] font-medium uppercase tracking-[0.2em] text-program">{classLabel(winner.id)}</div>
                 <div className="font-display text-[44px] font-semibold uppercase leading-[0.95] text-ink">{winner.name}</div>
                 <div className="mt-6">
@@ -95,7 +96,7 @@ export function EndScreen({
           ) : (
             <div className="relative flex min-h-[460px] flex-col justify-between border border-chalk/15 bg-room-900 p-8 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.95)]">
               <div>
-                <Label tone="faint">The Program · result</Label>
+                <Label tone="faint">{prog} · result</Label>
                 <h2 className="mt-4 font-display text-[88px] font-semibold uppercase leading-[0.85] tracking-[0.01em] text-chalk">
                   No
                   <br />
@@ -107,7 +108,7 @@ export function EndScreen({
                   </Stamp>
                 </div>
                 <p className="mt-9 max-w-[420px] text-[13px] leading-[1.55] text-chalk-dim">
-                  More than one student was still alive at 7:00. Under the rules of the Program, every remaining collar detonated.
+                  More than one student was still alive at 7:00. Under the rules of {settings.namesMode === "anonymized" ? "the exercise" : "the Program"}, every remaining collar detonated.
                 </p>
               </div>
               {lastAlive.length > 0 && (
