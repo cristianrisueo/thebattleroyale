@@ -9,8 +9,9 @@ Start: 2026-12-03T11:08:09Z
 | M2 Design system + /playground | 2026-12-03T11:27Z | 2026-12-03T11:50Z | da7e6ff | every component in every state; 2 polish passes |
 | M3 Engine + heuristic match | 2026-12-03T11:51Z | 2026-12-03T12:06Z | b60302a | 60 seeds: 100% single winner, median 6:13 (min 5:49, max 6:40); same-seed rerun replays the exact event log |
 | M4 LLM agents | 2026-12-03T12:07Z | 2026-12-03T12:14Z | ba247b3 | real 75 s Haiku-low match: 177 decisions, 99.4% ok, 1 invalid, 0 refusals, 2.2 s median latency, $0.051 |
-| M5 End screen, rerun, anonymized mode | 2026-12-03T12:25Z | 2026-12-03T12:16Z | (this push) | real stats on the end screen; same-seed rerun hashes match; anonymized leak scan of 42 prompts, 200 observations and a full match log came back clean after one fix |
+| M5 End screen, rerun, anonymized mode | 2026-12-03T12:15Z | 2026-12-03T12:17Z | 4964256 | real stats on the end screen; same-seed rerun hashes match; anonymized leak scan of 42 prompts, 200 observations and a full match log came back clean after one fix |
 
+| M6 Final polish + ship | 2026-12-03T12:17Z | 2026-12-03T12:31Z | 633c9ef, 3c0a66d, final push · https://thebattleroyale.net | 3 polish passes on live game moments at both viewports (the third on production); original favicon, OG card, meta, island loading state, README; prod: apex 200, www 308 → apex, og.png and icon 200, a full no-AI match plays to the end screen |
 ## Refusal spike (M1)
 Real shipped prompt (`src/agents/prompt.ts`) + `act` tool (`src/agents/tool.ts`) through the real client (`src/agents/client.ts`), 12 fixtures (`scripts/refusal-spike.ts`). Pass v1: Haiku and Sonnet full matrix (12 fixtures × low/high × both names modes); Opus and Fable half the fixtures. Pass v2: the other half for Opus and Fable, plus a `max`-effort sample on 6 fixtures for all four models (token calibration). All four models were available on the key.
 
@@ -70,6 +71,8 @@ Observation: hunters never win under the heuristics. They pick fights early and 
 
 5. **M6 pass 2 (full-screen opening, pregame at 1920, hover labels, mid-game at 1920).** The opening and the hover labels hold up. Announced zones pulsed between 10% and 100% opacity, so at the low point a coming zone almost vanished; the pulse now stays between 64% and 100%.
 
+6. **M6 pass 3 (on production, https://thebattleroyale.net, full no-AI match at 1440 and 1920).** The deployed build matches local: loading state, opening, departures, zones, the PA banner and the end screen all render, with no page errors. At 1440×900 the bottom toast stack covered the bottom island rows (rows 9–10), so the toast slips are now more compact (5 px padding, tighter line height, 4 px gap) and sit lower.
+
 ## Problems & workarounds
 - M5: the anonymized leak scan (`scripts/anon-check.ts`) found the novel's title in the anonymized agent framing ("…one character in THE BATTLE ROYALE…"). The product name was removed from that prompt; the UI wordmark stays, because it is the product name.
 - M0: Vercel CLI not installed globally → used `npx vercel@latest`. Stored CLI token had expired; `vercel whoami` ran the device-login flow and it completed.
@@ -79,5 +82,7 @@ Observation: hunters never win under the heuristics. They pick fights early and 
 ## User interventions
 (left empty for the user)
 
-End:
-Total elapsed:
+End: 2026-12-03T12:31Z
+Total elapsed: ~1 h 23 min (11:08:09Z → 12:31Z)
+
+Run /cost now and paste it into RETRO.md.

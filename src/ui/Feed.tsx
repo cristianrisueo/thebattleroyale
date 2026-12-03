@@ -10,7 +10,7 @@ import { useTypewriter } from "./StudentCard";
 export function Toasts({ toasts }: { toasts: ToastView[] }) {
   const visible = toasts.slice(-3);
   return (
-    <div className="pointer-events-none flex w-full flex-col items-center gap-1.5">
+    <div className="pointer-events-none flex w-full flex-col items-center gap-1">
       <AnimatePresence initial={false}>
         {visible.map((t) => (
           <motion.div
@@ -23,7 +23,7 @@ export function Toasts({ toasts }: { toasts: ToastView[] }) {
             className="relative flex w-[min(560px,92%)] items-stretch overflow-hidden bg-room-950/92 shadow-[0_8px_20px_-10px_rgba(0,0,0,0.9)] ring-1 ring-chalk/10 backdrop-blur-[2px]"
           >
             <div className={cx("w-1 shrink-0", t.kind === "zone" ? "bg-amber" : "bg-program")} />
-            <div className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2">
+            <div className="flex min-w-0 flex-1 items-center gap-3 px-3 py-[5px]">
               <motion.span
                 initial={{ scaleX: 0 }}
                 animate={{ scaleX: 1 }}
@@ -31,8 +31,8 @@ export function Toasts({ toasts }: { toasts: ToastView[] }) {
                 className="h-px w-4 origin-left bg-program"
               />
               <div className="min-w-0 flex-1">
-                <div className="truncate font-display text-[13px] font-semibold uppercase tracking-[0.08em] text-chalk">{t.title}</div>
-                <div className="truncate font-mono text-[10.5px] uppercase tracking-[0.14em] text-chalk-dim">{t.detail}</div>
+                <div className="truncate font-display text-[12.5px] font-semibold uppercase leading-tight tracking-[0.08em] text-chalk">{t.title}</div>
+                <div className="truncate font-mono text-[10px] uppercase leading-tight tracking-[0.14em] text-chalk-dim">{t.detail}</div>
               </div>
               <span className="tnum shrink-0 font-mono text-[10px] text-chalk-mute">{formatClock(t.atMs)}</span>
             </div>

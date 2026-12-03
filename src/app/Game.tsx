@@ -316,7 +316,7 @@ function InGame() {
             <PABanner a={paVisible !== null && announcement?.id === paVisible ? announcement : null} closing={phase === "ended"} />
           </div>
           {/* Toasts sit on the bottom edge: the top of the map is often where the action is. */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-9 z-20 px-4">
+          <div className="pointer-events-none absolute inset-x-0 bottom-7 z-20 px-4">
             <Toasts toasts={toasts} />
           </div>
           {hud?.phase === "departure" && <DepartureHint />}
