@@ -8,16 +8,16 @@ import { GAME, sectorName } from "@/config/game";
 
 // . sea  F forest  V village  H hills  B beach  S school (village)
 const LAYOUT = [
-  "....BFF...",
-  "...BFHHB..",
-  "..BFFHHHF.",
+  ".....BB...",
+  "...BFFHB..",
+  "..BFFHHHB.",
   ".BFVVFHFB.",
-  "BFFVSVFFB.",
-  ".BHFVFFHB.",
-  ".BHHFFVFB.",
+  ".BFVSVFF..",
+  "BHHFVFFBB.",
+  ".BHFFFVFB.",
   "..BHFFFVB.",
-  "...BBFFB..",
-  "......B...",
+  "...BBF.BB.",
+  "..........",
 ];
 
 const CHAR_TERRAIN: Record<string, Terrain> = { ".": "sea", F: "forest", V: "village", H: "hills", B: "beach", S: "village" };
@@ -145,11 +145,13 @@ export function landField(): Float32Array {
   const base = blurMask((s) => s.land, 34);
   for (let j = 0; j < FIELD_RES; j++) {
     for (let i = 0; i < FIELD_RES; i++) {
-      const n = fbm(i * 0.045, j * 0.045, 5) - 0.5;
+      const wx = (fbm(i * 0.02 + 31, j * 0.02 + 7, 3) - 0.5) * 18;
+      const wy = (fbm(i * 0.02 + 3, j * 0.02 + 41, 3) - 0.5) * 18;
+      const n = fbm((i + wx) * 0.04, (j + wy) * 0.04, 5) - 0.5;
       const idx = j * FIELD_RES + i;
       // Keep the world border always sea.
       const edge = Math.min(i, j, FIELD_RES - 1 - i, FIELD_RES - 1 - j) / 10;
-      base[idx] = Math.min(base[idx] + n * 0.32, Math.min(1, edge));
+      base[idx] = Math.min(base[idx] + n * 0.5, Math.min(1, edge));
     }
   }
   _land = base;
@@ -190,11 +192,21 @@ export function isWalkable(x: number, y: number): boolean {
   return sampleField(landField(), x, y) > 0.52;
 }
 
-/** Terrain at a point: sector terrain, but sea-coded sectors that hold walkable land read as beach. */
+/**
+ * Terrain at a point. Terrain patches follow the sector layout but with
+ * organic, noise-warped boundaries (the chart uses the same lookup, so what
+ * you see is what plays). Sea-coded cells holding walkable land read as beach.
+ */
+export function terrainLookup(x: number, y: number): Terrain {
+  const wx = x + (fbm(x * 0.006 + 11, y * 0.006 + 3, 4) - 0.5) * 150;
+  const wy = y + (fbm(x * 0.006 + 5, y * 0.006 + 19, 4) - 0.5) * 150;
+  const s = sectorAt(Math.max(0, Math.min(GAME.WORLD - 1, wx)), Math.max(0, Math.min(GAME.WORLD - 1, wy)));
+  return s.terrain === "sea" ? "beach" : s.terrain;
+}
+
 export function terrainAt(x: number, y: number): Terrain {
-  const s = sectorAt(x, y);
-  if (s.terrain === "sea") return isWalkable(x, y) ? "beach" : "sea";
-  return s.terrain;
+  if (!isWalkable(x, y)) return "sea";
+  return terrainLookup(x, y);
 }
 
 /** Sectors that hold walkable land (zones can only be placed on these). */

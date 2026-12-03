@@ -12,3 +12,5 @@ One line per non-obvious decision: what, and why.
 - Network/rate-limit/server errors get their own decision outcome `fallback_error` (extends the spec's outcome enum) so they are not confused with timeouts; documented in docs/EVENTS.md.
 - UI default effort is `low` for every model (cheapest; the spike shows quality is already good at low).
 - Per-call max_tokens by effort: 2K/4K/8K/16K/32K; timeouts scale with effort and model speed (12–80 s × 0.7–1.6).
+- Avatars: DiceBear `notionists`. Compared side by side with lorelei, personas, micah and open-peeps in /playground; it reads most like a sketched ID portrait under the duotone filter. Hair variants are split by gender presentation from a variant sheet. Lips are limited to neutral expressions; glasses, beards, gestures and body icons are off.
+- Terrain boundaries are a noise-warped lookup of the fixed sector layout (`terrainLookup`). Sectors still name places, but the terrain itself looks organic, and the chart and the engine use the same function.

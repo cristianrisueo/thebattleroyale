@@ -3,7 +3,7 @@
 // Everything dynamic (zones, students, effects) is drawn by Pixi on top.
 
 import { GAME } from "@/config/game";
-import { FIELD_RES, SECTORS, elevationField, fbm, landField, sampleField } from "@/engine/map";
+import { FIELD_RES, elevationField, fbm, landField, sampleField, terrainLookup } from "@/engine/map";
 import type { Terrain } from "@/engine/types";
 
 type RGB = [number, number, number];
@@ -15,10 +15,10 @@ export const CHART_COLORS = {
   seaLine: hex("#4c6670"),
   coast: hex("#d9d4c4"),
   grid: hex("#c9c4b4"),
-  forest: hex("#2c3a31"),
-  village: hex("#47463f"),
-  hills: hex("#585139"),
-  beach: hex("#6e6750"),
+  forest: hex("#2a352d"),
+  village: hex("#3f3f3a"),
+  hills: hex("#47443a"),
+  beach: hex("#56523f"),
   contour: hex("#c8bf9c"),
 };
 
@@ -28,18 +28,13 @@ function terrainWeights(): Record<string, Float32Array> {
   // Per-terrain soft masks at field resolution (box-blurred sector masks).
   const out: Record<string, Float32Array> = {};
   const R = FIELD_RES;
-  const per = R / GAME.GRID;
+  const cell = GAME.WORLD / R;
+  const lookup = new Array<string>(R * R);
+  for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) lookup[j * R + i] = terrainLookup((i + 0.5) * cell, (j + 0.5) * cell);
   for (const t of TERRAINS) {
     const raw = new Float32Array(R * R);
-    for (let j = 0; j < R; j++) {
-      for (let i = 0; i < R; i++) {
-        const s = SECTORS[Math.floor(j / per) * GAME.GRID + Math.floor(i / per)];
-        let tt = s.terrain;
-        if (tt === "sea") tt = "beach";
-        raw[j * R + i] = tt === t ? 1 : 0;
-      }
-    }
-    // Two box-blur passes (radius 4 cells ≈ 20 m) for soft transitions.
+    for (let q = 0; q < R * R; q++) raw[q] = lookup[q] === t ? 1 : 0;
+    // Two box-blur passes (radius 3 cells ≈ 15 m) for soft transitions.
     const tmp = new Float32Array(R * R);
     const rad = 4;
     for (let pass = 0; pass < 2; pass++) {

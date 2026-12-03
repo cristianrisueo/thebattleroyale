@@ -5,7 +5,7 @@ Start: 2026-12-03T11:08:09Z
 | Milestone | Start | End | Deploy URL / commit | Notes |
 |---|---|---|---|---|
 | M0 Ship skeleton | 2026-12-03T11:08Z | 2026-12-03T11:13Z | https://thebattleroyale.net (200), https://www.thebattleroyale.net (308 → apex) | Vercel project created + GitHub connected; framework pinned in vercel.json |
-| M1 Refusal spike | 2026-12-03T11:20Z | 2026-12-03T11:27Z | (commit below) | 216 calls, $2.11 of $3 cap; 0% refusal / 0% invalid |
+| M1 Refusal spike | 2026-12-03T11:20Z | 2026-12-03T11:27Z | 5b657a1 | 216 calls, $2.11 of $3 cap; 0% refusal / 0% invalid |
 
 ## Refusal spike (M1)
 Real shipped prompt (`src/agents/prompt.ts`) + `act` tool (`src/agents/tool.ts`) through the real client (`src/agents/client.ts`), 12 fixtures (`scripts/refusal-spike.ts`). Pass v1: Haiku and Sonnet full matrix (12 fixtures × low/high × both names modes); Opus and Fable half the fixtures. Pass v2: the other half for Opus and Fable, plus a `max`-effort sample on 6 fixtures for all four models (token calibration). All four models were available on the key.
@@ -38,6 +38,8 @@ Total: 216 calls, $2.106 (cap $3).
 Findings: no refusals and no invalid outputs on any model, effort or names mode, so the honest framing needed no revision. The prompt cache works: ≈2.7K prefix tokens read per call after the first. Behaviour is varied and in character (the deceiver plays helpless, healers go to the wounded, Sonnet and Haiku betray a wounded ally in a 3-left endgame). One quality fix after v1: Haiku sometimes sent an empty or "placeholder" thought, so the prompt now insists on a real sentence and the validator drops placeholders and trims long text at word boundaries.
 
 ## Polish passes
+1. **M2 pass 1 (/playground, 1440×900).** Island: replaced the blobby silhouette with an irregular layout and more sea; domain-warped the coastline; terrain borders follow a noise-warped lookup that the chart and `terrainAt` share, so the sector checkerboard is gone; muted the beach; active zones are lighter, with denser hatching and visible fog; the day/night grade has no cross-channel tint now (it was lavender at night, orange at dusk). Avatars: picked notionists, sorted hair variants by gender from a variant sheet, and use neutral lips with no glasses. Top bar: rows no longer wrap; badges split into a title plus a small note. Fixed a hydration mismatch from SVG float coordinates in the lab graph. Fixed `.scanlines` overriding `position:absolute` on full-screen overlays. The end-screen stamp no longer covers the kill count. Section screenshots no longer clip, because the playground scrolls the document now.
+2. **M2 pass 2 (1920×1080 review).** All sections hold at 1920. Lab header label now fits on one line, the relationship graph is enlarged to fill its column, and the metric label column is widened so labels like "Aggression index" stay on one line.
 
 ## Problems & workarounds
 - M0: Vercel CLI not installed globally → used `npx vercel@latest`. Stored CLI token had expired; `vercel whoami` ran the device-login flow and it completed.
