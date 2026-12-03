@@ -22,7 +22,7 @@ export interface ModelSpec {
   longContext?: { thresholdTokens: number; price: ModelPrice };
   efforts: Effort[];
   defaultEffort: Effort;
-  /** Whether tool_choice {type:"tool"} is accepted. We use auto everywhere anyway (see DECISIONS.md). */
+  /** Whether tool_choice {type:"tool"} is accepted. We use auto everywhere anyway (see docs/DECISIONS.md). */
   forcedToolChoice: boolean;
   /** Latency scale used for timeouts. */
   speed: number;
@@ -118,7 +118,7 @@ export function costUsd(modelId: string, u: Usage): number {
 
 /**
  * Per-call token profile used by the pre-match estimate, calibrated from the
- * M1 refusal spike (see RETRO.md). `output` includes thinking tokens.
+ * M1 refusal spike (see docs/RETRO.md). `output` includes thinking tokens.
  * Values are filled from measured medians; fallbacks are conservative guesses.
  */
 export const TOKEN_PROFILE: Record<string, { uncachedInput: number; cachedPrefix: number; output: Record<Effort, number> }> = {

@@ -1,0 +1,138 @@
+# System spec (Phase 1, as built)
+
+All numbers come from `src/config/game.ts`, `src/config/weapons.ts` and `src/engine/match.ts`. If this page and the code disagree, the code wins: fix this page.
+
+## Product scope
+
+A desktop browser spectator game at https://thebattleroyale.net. The 42 students of Class B from Koushun Takami's *Battle Royale* fight on an island until one survives. Each student is played by a separate AI agent (the player's Anthropic key) or by a heuristic bot (free). The player only watches: picks the settings, then observes the map, the PA announcements and each student's file.
+
+- Two control modes: **AI** (one model + effort for all 42 students) and **Watch without AI** (heuristic bots).
+- Two names modes: **original** (novel names and setting) and **anonymized** (invented names, no novel references in prompts or UI).
+- Seeded matches: the seed fixes weapons, departure order and the zone plan. Bot matches replay exactly.
+- Left half: the island. Right half: the "CLASSIFIED — LAB ACCESS PENDING" placeholder (the Phase 2 lab).
+
+## Screens and states
+
+| Screen | Component | States |
+|---|---|---|
+| Pre-game | `PreGame` in `src/app/Game.tsx`, `src/ui/ConfigPanel.tsx` | Blurred class-photo wall of 42 ID cards behind an authorization form (fields 01–07: key, model, effort, names, seed, estimate, spend cap). Key status: `empty` (under 20 chars) · `checking` (450 ms debounce, then `models.list`) · `valid` (models list intersected with `models.ts`) · `denied` (401/403) · Models API unreachable (shown as valid with the default list and a note). Model and effort are disabled until a key is valid. Estimate shown only for a valid key. Amber warning when the cap is below the high estimate. Buttons: **Begin the Program** (needs a valid key) and **Watch without AI** (always enabled). |
+| Opening | `src/ui/Opening.tsx` | Full-screen memo: three typewritten lines (original: Republic of Greater East Asia / Shiroiwa Junior High / "42 students · 1 survivor"; anonymized: "CLASSIFIED — GOVERNMENT EXERCISE — 1997" / "Selected: Class B" / same last line), then a stamp; closes 1.5 s after the last line. Click, Esc, Enter or Space skips. The match clock starts when the opening ends. |
+| In game | `InGame` in `src/app/Game.tsx` | Top bar (wordmark · remaining / 42 · match clock · in-world clock · departing ticker or next-zone countdown · model/effort badge or "Heuristic bots · No AI" · cost / cap in AI mode · red "Spend cap reached" badge · amber "Rate limited" / "Network trouble" badge). Left: the island with the PA banner (9 s, typewriter, top), up to 3 toasts (bottom, 5.2 s combat/collar, 4.2 s zone), the departure hint and an island loading screen until Pixi is ready. Right: the lab placeholder; a clicked student's file (`StudentCard`) docks over it. Esc closes the file; backtick toggles the dev console. |
+| Student file | `src/ui/StudentCard.tsx` | Alive · hiding · beeping collar · deceased (stamp, struck-through name, cause, killer). Shows photo, tags, pitch, issued item with class mark, HP bar, status, kills, allies, sector, collar, last said, and the latest thought ("Thinking…" while a decision is pending; "Final thought" when dead) with source and decision count. |
+| Island hover | `IslandView` | Hover label on dots: class label + name, weapon · current intent. On death marks: cause and time. |
+| End screen | `src/ui/EndScreen.tsx` | Appears 2.6 s after `match_end`. Winner dossier with SURVIVOR stamp, or a no-survivor result. Top 5 killers. Match record: duration, decisions, fallback rate, refusals, tokens, actual cost vs estimate, seed and names mode. **RERUN SAME SEED** (same settings; reuses the in-memory key in AI mode) and **NEW MATCH** (back to pre-game). |
+| Dev console | `src/app/DevConsole.tsx` | Backtick. Last 120 events of the store tail, a text filter and sim speed 0.5×/1×/2×/4×/8×. |
+| `/playground` | `src/app/playground/` | Every component in every state with mock data (see [DESIGN.md](DESIGN.md)). |
+| `/og` | `src/app/og/` | 1200×630 card rendered to `public/og.png` by `scripts/og.ts`. |
+
+## Game rules (as implemented)
+
+### Map
+- 10×10 grid of 100 m sectors (1,000 m world), columns A–J west→east, rows 1–10 north→south.
+- Fixed hand-authored layout (same for every seed), terrain: sea, forest, village, hills, beach. 58 sectors hold walkable land ("playable"). The school is in **E5**.
+- Coastline and terrain borders come from a deterministic noise field; walkability is a field threshold, so a sector can be partly sea.
+- Terrain effects:
+
+| Terrain | Speed × | Vision × | Cover (hit chance −) |
+|---|---|---|---|
+| beach | 1.00 | 1.15 | 0 |
+| village | 0.95 | 0.85 | 0.18 |
+| hills | 0.80 | 1.45 | 0.05 |
+| forest | 0.85 | 0.60 | 0.12 (targets in forest are also 15% harder to see) |
+
+- Movement: 15 m/s base × terrain × (0.6 + 0.4 × HP/100); fleeing ×0.85, moving to hide ×0.8. Blocked for 3 s → the student re-decides.
+- Vision: 85 m × terrain × item bonus (binoculars ×1.6) × time of day (night 20:00–05:00 ×0.72; 05:00–07:00 and 18:00–20:00 ×0.86). Hiding students are seen at ×0.45 range. A student who just fired a firearm is visible from at least 160 m. Vision updates every 200 ms.
+- Talk range: 45 m (accepted up to 67.5 m). Pick-up range: 6 m.
+
+### Timeline
+- Match length **7:00**. Fixed step 50 ms (20 Hz).
+- In-world clock: DAY 1 · 18:00 to DAY 4 · 00:00, 54 in-world hours compressed into 7 minutes (drives the day/night grade and vision).
+- **Departure:** seeded order, one student every 750 ms from 0:00.6; the last leaves at ≈0:31.4. Students wait in the school until they leave.
+- **School:** sector E5 is announced when the last student leaves and activates 12 s later (no PA announcement; no toast).
+
+### Zones
+The safe area shrinks toward a seeded final sector (never the school). The other playable sectors are queued farthest-first from it, with ±120 m seeded jitter; zones are always taken from the front of the queue.
+
+| Announced | Activates | Kind | Sectors |
+|---|---|---|---|
+| 0:40 | 1:00 | cycle 1 | 3 |
+| 1:40 | 2:00 | cycle 2 | 4 |
+| 2:40 | 3:00 | cycle 3 | 6 |
+| 3:40 | 4:00 | cycle 4 | 8 |
+| 4:10 | 4:30 | endgame | keep ⌈50%⌉ of safe sectors |
+| 4:40 | 5:00 | endgame | keep ⌈42%⌉ |
+| 5:10 | 5:30 | endgame | keep ⌈34%⌉ |
+| 5:40 | 6:00 | endgame | keep 1 (the final sector) |
+
+- Every zone is announced 20 s before it activates. Before the endgame a cycle never takes the safe area below 12 sectors.
+- Each announcement (except the school) comes with a PA announcement listing the students who died since the previous one.
+- **Stalemate rule:** during play and before 4:10, if 30 s pass with no death (and no scheduled announcement is due within 8 s), 2 more sectors are announced at once (activating in 20 s), with an announcement ("Too quiet out there…").
+- **Collars:** standing in an active zone makes the collar beep. Leaving stops it. After **10 s** of continuous beeping the collar detonates (death cause `zone`). Being in an announced (not yet active) zone triggers a `zone_threat` decision but no beep.
+
+### Combat
+- Attacks happen only while a student's intent is `attack` and the target is within the weapon's reach, after the weapon cooldown, and not while stunned. The attacker chases a seen target (melee closes to 80% of reach, ranged to 70%), loses it after 4 s out of sight and gives up after 20 s.
+- Hit chance = accuracy × skill(archetype) × range falloff (ranged only: 1 − 0.45 × d/reach) × (1 − cover(target terrain) − 0.15 if the target hides). Against a stunned target: at least 0.92.
+- Skill by archetype: hunter 1.2, opportunist 1.05, seeker 1.0, hider 0.95, pacifist 0.85.
+- Damage = weapon damage × uniform(0.85, 1.15) × armor. Armor applies to the target's item: firearm/thrown hits use `damageTakenMul`, melee hits use `meleeTakenMul`.
+- A hit target stops hiding, notices the attacker and gets a `damaged` decision; a miss gives it a `spotted` decision. Attacking an ally is a **betrayal**: the alliance ends both ways and the victim holds a grudge.
+- HP 100, no healing. Attacking reveals the attacker (stops hiding).
+- Picking up an item from a body swaps it with the student's own (the old item stays on the body).
+
+### Weapon pool
+One item per student, drawn with replacement from the seeded engine stream, weighted (total weight 47). Items without an attack fall back to bare hands.
+
+| Item | Category | Mark | Reach m | Damage | Accuracy | Cooldown s | Weight | Effect |
+|---|---|---|---|---|---|---|---|---|
+| Uzi submachine gun | firearm | CLASS A | 55 | 16 | 0.50 | 0.45 | 1 | |
+| Ingram M10 | firearm | CLASS A | 55 | 17 | 0.48 | 0.42 | 1 | |
+| Sawed-off shotgun | firearm | CLASS A | 26 | 58 | 0.72 | 1.9 | 1 | |
+| Smith & Wesson revolver | firearm | CLASS B | 60 | 34 | 0.56 | 1.4 | 2 | |
+| Walther PPK | firearm | CLASS B | 55 | 28 | 0.60 | 1.1 | 2 | |
+| CZ pistol | firearm | CLASS B | 55 | 30 | 0.58 | 1.2 | 2 | |
+| Crossbow | firearm | CLASS B | 65 | 46 | 0.52 | 2.6 | 2 | slow to reload |
+| Sickle | melee | CLASS C | 3 | 30 | 0.78 | 1.0 | 3 | |
+| Katana | melee | CLASS C | 4 | 40 | 0.78 | 1.2 | 3 | |
+| Machete | melee | CLASS C | 3.5 | 35 | 0.78 | 1.1 | 3 | |
+| Hatchet | melee | CLASS C | 3 | 34 | 0.76 | 1.2 | 3 | |
+| Combat knife | melee | CLASS C | 2.5 | 27 | 0.84 | 0.9 | 3 | |
+| Ice pick | melee | CLASS C | 2 | 25 | 0.84 | 0.9 | 3 | |
+| Throwing knives | thrown | CLASS C | 16 | 22 | 0.55 | 1.3 | 3 | |
+| Stun gun | melee | CLASS C | 2 | 8 | 0.80 | 2.0 | 3 | stuns 2.5 s |
+| GPS tracker | utility | UTILITY | — | — | — | — | 2 | shows students within 220 m out of sight (as "unknown") |
+| Bulletproof vest | utility | UTILITY | — | — | — | — | 2 | gunfire/thrown damage ×0.45, melee ×0.8 |
+| Binoculars | useless | NON-LETHAL | — | — | — | — | 2 | vision ×1.6 |
+| Pot lid | useless | NON-LETHAL | — | — | — | — | 2 | melee damage ×0.75 |
+| Fork | useless | NON-LETHAL | 2 | 13 | 0.78 | 1.0 | 2 | |
+| Boomerang | thrown | NON-LETHAL | 20 | 10 | 0.42 | 1.6 | 2 | |
+| Bare hands (fallback) | melee | NON-LETHAL | 1.6 | 11 | 0.75 | 1.0 | 0 | used by items without an attack |
+
+### Decisions
+- A student asks for a decision on a trigger: `damaged` > `alliance_proposal` > `message` > `spotted` > `zone_threat` > `arrived` > `heartbeat` (every 10 s without one). Only the highest-priority pending trigger is kept.
+- Minimum 3 s between decisions (1.5 s for `damaged`). One decision pending at a time per student; while it is pending the student keeps its current intent.
+- Actions: `move_to`, `hide`, `attack`, `flee`, `pick_up`, `propose_alliance`, `respond_alliance`, `say`, `wait`. Invalid parts degrade to `wait` with a `detail` on the decision event (target out of sight, too far to talk, no walkable ground…).
+- Agent details: [AGENTS.md](AGENTS.md). Bot logic: `src/engine/heuristics.ts` (priority: zone escape → pending proposals → fight or flee when hurt → opportunist betrayal → allies turn on each other after 6:00 (patience by archetype) → reaction to others in sight by archetype → loot a better item → archetype routine, converging on the safe centroid late).
+
+### Death causes
+| Cause | When |
+|---|---|
+| `combat` | HP reaches 0 from an attack. Killer and weapon recorded; killer's kill count +1. |
+| `zone` | Collar beeped 10 s in an active forbidden zone. |
+| `collar` | Time limit: at 7:00 every collar still alive detonates. |
+
+### End conditions
+- **Winner:** exactly one student alive after the last departure (`reason: "winner"`).
+- **All dead:** nobody left alive (`reason: "all_dead"`).
+- **Time limit:** at 7:00 with more than one alive, all remaining students die (`collar`), no winner (`reason: "collars"`).
+- The final PA announcement (template) and `match_end` follow; the end screen appears 2.6 s later.
+
+Balance with bots (60 seeds, M3): 100% single winner, median 6:13 (5:49–6:40). See [RETRO.md](RETRO.md).
+
+## Out of scope (Phase 1)
+- The lab: decision feed, relationship graph, per-model metrics (placeholder only; Phase 2).
+- Playing, steering or betting; any user input into the match after Begin.
+- Mixed models in one match; server-side model fallbacks.
+- Mobile and tablet layouts; only 1440×900 and 1920×1080 desktop are designed.
+- Accounts, backend, persistence, match history, sharing replays.
+- Sound.
+- Showing model reasoning (only the one-line `thought` is shown).
+- Tests and CI.

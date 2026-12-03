@@ -27,8 +27,8 @@ src/config/   roster (42 students), weapons, models (prices, efforts), game cons
 src/render/   Pixi island scene + baked chart
 src/ui/       design-system components (also shown in /playground)
 src/store/    zustand store + game runner
-docs/         EVENTS.md (the event stream)
-scripts/      balance, refusal spike, screenshot loop, AI check, anonymized leak check, OG render
+docs/         documentation (index: docs/README.md)
+scripts/      balance, refusal spike, screenshot loop, AI check, anonymized leak check, OG render, roster doc
 ```
 
 ## Develop
@@ -49,11 +49,14 @@ Scripts (run with `npx tsx`):
 | `scripts/refusal-spike.ts` | M1 refusal spike across models and efforts (reads `BR_SPIKE_KEY`, budget-capped). |
 | `scripts/ai-check.ts` | One short, capped real AI match in the dev browser (reads `BR_SPIKE_KEY`; never prints it). |
 | `scripts/og.ts` | Renders `/og` to `public/og.png`. |
+| `scripts/roster-doc.ts` | Regenerates `docs/ROSTER.md` from the roster. |
 
 In-game, press <kbd>`</kbd> to open the dev console: the live event stream plus simulation speed.
 
 ## Docs
 
-- [docs/EVENTS.md](docs/EVENTS.md): every event type and field.
-- [DECISIONS.md](DECISIONS.md): one line per non-obvious decision.
-- [RETRO.md](RETRO.md): milestones, the refusal spike, balance tuning, polish passes, problems.
+Full documentation is in [docs/](docs/README.md):
+
+- [Architecture](docs/ARCHITECTURE.md) · [System spec](docs/SYSTEM-SPEC.md) · [LLM agents](docs/AGENTS.md) · [Event stream](docs/EVENTS.md)
+- [Design](docs/DESIGN.md) · [Roster](docs/ROSTER.md) · [Operations](docs/OPERATIONS.md) · [Phase 2 handoff](docs/PHASE-2-HANDOFF.md)
+- [Decisions](docs/DECISIONS.md) · [Retro](docs/RETRO.md)

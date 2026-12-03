@@ -16,7 +16,7 @@ const STYLES: Record<AvatarStyle, Style<any>> = {
   "open-peeps": openPeeps,
 };
 
-/** The style chosen for the game after comparing candidates in /playground (see DECISIONS.md). */
+/** The style chosen for the game after comparing candidates in /playground (see docs/DECISIONS.md). */
 export const GAME_AVATAR_STYLE: AvatarStyle = "notionists";
 
 /**

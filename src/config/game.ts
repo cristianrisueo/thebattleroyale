@@ -1,5 +1,5 @@
 // All tuning constants in one place. Units: meters, seconds (ms where named).
-// Tuned with scripts/balance.ts (see RETRO.md).
+// Tuned with scripts/balance.ts (see docs/RETRO.md).
 
 export const GAME = {
   /** World is GRID×GRID sectors of SECTOR meters. */

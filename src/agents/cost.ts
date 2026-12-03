@@ -1,7 +1,7 @@
 // Pre-match cost estimate. Decisions per match are capped by the scheduler's
 // throughput (concurrency × match length ÷ latency) and by how many decisions a
 // match generates at most (heuristic balance runs: median ≈ 1,800). Latency and
-// tokens per call were measured in the M1 spike (RETRO.md).
+// tokens per call were measured in the M1 spike (docs/RETRO.md).
 
 import { MODEL_BY_ID, TOKEN_PROFILE, costUsd } from "@/config/models";
 import type { Effort } from "@/engine/types";

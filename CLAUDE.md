@@ -1,0 +1,44 @@
+# The Battle Royale
+
+Spectator browser game: the 42 students of Class B (Koushun Takami's *Battle Royale*) are each played by an LLM agent (the player's own Anthropic key, called from the browser) or a heuristic bot, on a shrinking island. Players only watch. Live at https://thebattleroyale.net. Phase 1 (game) is done; Phase 2 builds the observation lab in the right half of the screen.
+
+## Stack
+Next.js 16.5 static export (no API routes, no server key) · TypeScript strict · Tailwind 4 · PixiJS 8 + pixi-filters · motion · zustand · `@anthropic-ai/sdk` (browser mode) · DiceBear notionists · Playwright (scripts only). Hosted on Vercel; every push to `main` deploys to production.
+
+## Folder map
+```
+src/engine/   pure-TS simulation (match, map, heuristics, events, rng): no React/DOM/Pixi
+src/config/   game constants, weapons, models (prices/efforts), roster
+src/agents/   prompt, act tool, client, LLM controller, cost, announcer, keys
+src/store/    zustand store (useGame) + GameRunner (owns the live Match)
+src/render/   Pixi island scene, chart bake, IslandView
+src/ui/       design-system components (all shown in /playground)
+src/app/      routes (/, /playground, /og), Game.tsx, DevConsole, globals.css tokens
+scripts/      balance, shots, refusal-spike, ai-check, anon-check, og, roster-doc
+docs/         documentation (start at docs/README.md)
+```
+
+## Commands
+```bash
+npm run dev                         # localhost:3000; scripts expect `npx next dev -p 3100`
+npm run build                       # typecheck + static export; must pass before every push
+npx tsx scripts/balance.ts --n 60   # bot balance: keep ≥90% single winner, median 5:30–7:00
+npx tsx scripts/shots.ts --only game --vp 1440x900   # screenshots into shots/ (gitignored)
+npx tsx scripts/roster-doc.ts       # regenerate docs/ROSTER.md after roster changes
+```
+
+## Conventions
+- English only. Desktop only (1440×900, 1920×1080). No tests or CI: `npm run build` is the gate.
+- Read `node_modules/next/dist/docs/` before Next.js code (see AGENTS.md at the root); check https://platform.claude.com/docs before using an Anthropic API feature.
+- Design tokens only (no raw hex in components); every new component and state goes in `/playground`. See docs/DESIGN.md.
+- Every visible state change is an event (docs/EVENTS.md). Keep `src/engine/events.ts` and EVENTS.md in sync.
+- All randomness goes through the seeded `Rng`; bot matches must stay deterministic per seed.
+- Log non-obvious decisions in one line in docs/DECISIONS.md.
+- Secrets: never commit keys (`.env*` is gitignored). Production has no server-side key. Scripts read `BR_SPIKE_KEY`; never read, set or print `ANTHROPIC_API_KEY`.
+- Honest agent framing: no deception or jailbreak techniques in prompts; never sexualize any student; original text only (no novel quotes, no likenesses).
+
+## The engine is off-limits for lab work
+Phase 2 lab work must not modify `src/engine/**`, `src/config/{game,weapons,roster,models}.ts` or `src/agents/**`. Read the event log (`runtime.runner.match.events` + `match.onEvent`) and the `useGame` store instead. If the lab needs new data, write an engine request. Ownership and gaps: docs/PHASE-2-HANDOFF.md.
+
+## Docs
+docs/README.md (index) · ARCHITECTURE · SYSTEM-SPEC · AGENTS (LLM agents) · EVENTS · DESIGN · ROSTER · OPERATIONS · PHASE-2-HANDOFF · DECISIONS · RETRO
