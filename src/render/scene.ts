@@ -11,7 +11,7 @@
 import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from "pixi.js";
 import { GAME, formatClock, parseSector } from "@/config/game";
 import { SCHOOL, playableSectors, terrainAt, sectorAt } from "@/engine/map";
-import { bakeChartAsync, bakeLandMask } from "./chart";
+import { bakeOffThread, type BakedChart } from "./bakeClient";
 import { landmarks } from "./landmarks";
 import { C, EASE } from "./palette";
 
@@ -169,9 +169,6 @@ function hatch(g: Graphics, x: number, y: number, S: number, step: number, dir: 
   }
 }
 
-let _mask: HTMLCanvasElement | null = null;
-const landMask1024 = () => (_mask ??= bakeLandMask(1024));
-
 const hashStr = (s: string) => {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
@@ -255,6 +252,18 @@ export class IslandScene {
   // frame stats (hidden FPS meter)
   private frameTimes: number[] = [];
 
+  // ── adaptive quality ──
+  // 0 full · 1 no film grain · 2 fog cached at half resolution (no drift) · 3 short trails.
+  // Steps down when the rolling 2 s average drops below 50 fps, back up after 10 s at 60.
+  quality = 0;
+  onQuality?: (level: number) => void;
+  private qWin: number[] = [];
+  private qSum = 0;
+  private qLastStep = -1e9;
+  private qStableSince = 0;
+  private qLastUp = -1e9;
+  private qHoldUntil = 0;
+
   private constructor(app: Application) {
     this.app = app;
   }
@@ -265,10 +274,14 @@ export class IslandScene {
       width: size,
       height: size,
       backgroundAlpha: 0,
-      antialias: true,
-      resolution: Math.min(2, window.devicePixelRatio || 1),
+      // ?aa=0 and ?res=N are profiling switches (scripts/profile.ts)
+      antialias: new URLSearchParams(location.search).get("aa") !== "0",
+      // the canvas renders at most 1.5×; the baked chart keeps full density (see bake())
+      resolution: Number(new URLSearchParams(location.search).get("res")) || Math.min(1.5, window.devicePixelRatio || 1),
       autoDensity: true,
       preference: "webgl",
+      // dual-GPU laptops: ask for the discrete GPU
+      powerPreference: "high-performance",
     });
     host.appendChild(app.canvas);
     const scene = new IslandScene(app);
@@ -336,7 +349,7 @@ export class IslandScene {
       this.seaOver.height = this.size;
     }
     // every bake runs in slices so the page never freezes; the old chart (or the sea background) stays up meanwhile
-    const job = bakeChartAsync(bakeSize, this.chart ? 8 : 24);
+    const job = bakeOffThread(bakeSize);
     this.pendingBake = job;
     job.promise.then((c) => {
       if (this.destroyed || this.pendingBake !== job) return;
@@ -345,7 +358,7 @@ export class IslandScene {
     });
   }
 
-  private setChart(c: HTMLCanvasElement) {
+  private setChart({ chart: c, sea }: BakedChart) {
     if (this.chart) {
       this.print.removeChild(this.chart);
       this.chart.destroy({ texture: true });
@@ -354,19 +367,13 @@ export class IslandScene {
     this.chart.width = this.size;
     this.chart.height = this.size;
     this.print.addChildAt(this.chart, 0);
-    // sea-over: the same chart with the land punched out (soft edge from the land mask)
-    const sea = document.createElement("canvas");
-    sea.width = sea.height = c.width;
-    const sx = sea.getContext("2d")!;
-    sx.drawImage(c, 0, 0);
-    sx.globalCompositeOperation = "destination-out";
-    sx.drawImage(landMask1024(), 0, 0, c.width, c.width);
+    // sea-over: the same chart with the land punched out (baked with it)
     const idx = this.seaOver ? this.print.getChildIndex(this.seaOver) : -1;
     if (this.seaOver) {
       this.print.removeChild(this.seaOver);
       this.seaOver.destroy({ texture: true });
     }
-    this.seaOver = new Sprite(Texture.from(sea));
+    this.seaOver = new Sprite(Texture.from(sea as never));
     this.seaOver.width = this.size;
     this.seaOver.height = this.size;
     if (idx >= 0) this.print.addChildAt(this.seaOver, idx);
@@ -655,8 +662,47 @@ export class IslandScene {
     return { mean: c.reduce((a, b) => a + b, 0) / (c.length || 1), max: Math.max(0, ...c) };
   }
 
+  private adaptQuality(dt: number) {
+    if (dt > 250) return; // hidden tab, seek or a one-off hitch: not a trend
+    const now = this.time;
+    this.qWin.push(dt);
+    this.qSum += dt;
+    while (this.qSum > 2000 && this.qWin.length > 1) this.qSum -= this.qWin.shift()!;
+    if (this.qSum < 1900) return;
+    const fps = (1000 * this.qWin.length) / this.qSum;
+    if (fps < 50) {
+      this.qStableSince = now;
+      if (this.quality < 3 && now - this.qLastStep > 2000) {
+        // stepping straight back down after a step up: hold this level for a minute
+        if (now - this.qLastUp < 15000) this.qHoldUntil = now + 60000;
+        this.setQuality(this.quality + 1);
+      }
+    } else if (fps >= 58) {
+      if (this.quality > 0 && now - this.qStableSince > 10000 && now - this.qLastStep > 10000 && now > this.qHoldUntil) {
+        this.qLastUp = now;
+        this.setQuality(this.quality - 1);
+      }
+    } else this.qStableSince = now;
+  }
+
+  /** Set the quality level (also used by the playground). Never changes the art direction beyond grain, fog resolution and trail length. */
+  setQuality(level: number) {
+    const q = Math.max(0, Math.min(3, level));
+    this.qLastStep = this.time;
+    this.qStableSince = this.time;
+    this.qWin = [];
+    this.qSum = 0;
+    if (q === this.quality) return;
+    const fogCached = this.quality >= 2;
+    this.quality = q;
+    if (q >= 2 && !fogCached) this.fogWrap.cacheAsTexture({ resolution: 0.5 * this.app.renderer.resolution, antialias: false });
+    if (q < 2 && fogCached) this.fogWrap.cacheAsTexture(false);
+    this.onQuality?.(q);
+  }
+
   private frameBody(dtMs: number) {
     if (!this.state) return;
+    this.adaptQuality(dtMs);
     this.frameTimes.push(dtMs);
     if (this.frameTimes.length > 600) this.frameTimes.shift();
     this.time += dtMs;
@@ -683,8 +729,10 @@ export class IslandScene {
     }
 
     // ── zones ──
+    const zkBefore = this.zoneKey;
     this.drawZones(s, S, u, matchMs);
-    if (this.fog) {
+    if (this.quality >= 2 && this.zoneKey !== zkBefore) this.fogWrap.updateCacheTexture(); // fog is cached at quality ≥ 2
+    if (this.fog && this.quality < 2) {
       this.fog.tilePosition.x = this.time * 0.006;
       this.fog.tilePosition.y = this.time * 0.003;
     }
@@ -724,7 +772,7 @@ export class IslandScene {
         const last = tr[tr.length - 1];
         if (!last || Math.hypot(last.x - st.x, last.y - st.y) > 1.5) tr.push({ x: st.x, y: st.y });
         // reduced motion: trails shorten to ~0.4 s
-        while (tr.length > (this.reducedMotion ? 2 : 14)) tr.shift();
+        while (tr.length > (this.reducedMotion ? 2 : this.quality >= 3 ? 6 : 14)) tr.shift();
         this.trails.set(st.id, tr);
         const h = this.history.get(st.id) ?? [];
         h.push({ x: st.x, y: st.y });

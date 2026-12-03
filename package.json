@@ -4,11 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "prebuild": "tsx scripts/gen-portraits.ts",
+    "prebuild": "node scripts/build-worker.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "portraits": "tsx scripts/gen-portraits.ts"
+    "portraits": "tsx scripts/gen-portraits.ts",
+    "predev": "node scripts/build-worker.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
@@ -25,6 +26,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "esbuild": "^0.28.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "playwright": "^1.65.2",

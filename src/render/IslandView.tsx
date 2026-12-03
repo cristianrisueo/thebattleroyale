@@ -74,6 +74,7 @@ export function IslandView({
   uiHoverRef.current = uiHover;
   const keysOpen = useUi((s) => s.keysOpen);
   const fpsOpen = useUi((s) => s.fpsOpen);
+  const quality = useUi((s) => s.quality);
   const [fps, setFps] = useState<{ avg: number; low1: number } | null>(null);
 
   // Fit square.
@@ -113,6 +114,7 @@ export function IslandView({
         setCam(c);
         if (keys) useUi.setState({ camAuto: c.auto, camTracking: c.tracking, camZoom: c.z });
       };
+      scene.onQuality = (q) => useUi.setState({ quality: q });
       onScene?.(scene);
       const loop = () => {
         const st = getStateRef.current();
@@ -307,7 +309,7 @@ export function IslandView({
             }}
           />
 
-          {chrome && <PostLayer left={EDGE} size={size} />}
+          {chrome && <PostLayer left={EDGE} size={size} grain={quality < 1} />}
           {boot && <BootSequence left={EDGE} size={size} onPing={() => sceneRef.current?.depart()} />}
 
           {/* Target lock: brackets snap onto whatever is under the crosshair */}
@@ -397,7 +399,7 @@ export function IslandView({
             {keysOpen && keys && <KeysOverlay />}
             {fpsOpen && fps && (
               <div className="tnum absolute right-3 top-12 border border-chalk/15 bg-room-950/90 px-2 py-1 font-mono text-[10px] text-chalk-dim">
-                {fps.avg.toFixed(0)} fps · 1% low {fps.low1.toFixed(0)}
+                {fps.avg.toFixed(0)} fps · 1% low {fps.low1.toFixed(0)} · quality {["full", "no grain", "fog ½", "short trails"][quality]}
               </div>
             )}
           </div>
@@ -447,12 +449,12 @@ function CropMarks({ size }: { size: number }) {
 }
 
 /** Scanlines with a slow rolling band, 12 fps grain, vignette. Never on the DOM panels. */
-function PostLayer({ left, size }: { left: number; size: number }) {
+function PostLayer({ left, size, grain }: { left: number; size: number; grain: boolean }) {
   return (
     <div className="pointer-events-none absolute overflow-hidden" style={{ left, top: left, width: size, height: size }}>
       <div className="map-scanlines absolute inset-0" />
       <div className="map-band absolute inset-x-0 h-[22%]" />
-      <div className="map-grain absolute -inset-[60px]" />
+      {grain && <div className="map-grain absolute -inset-[60px]" />}
       <div className="map-vignette absolute inset-0" />
     </div>
   );

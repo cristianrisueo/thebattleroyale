@@ -6,13 +6,14 @@
  *   npx tsx scripts/perf.ts [1440x900,1920x1080] [photo|nopost|nopanel]
  *   DPR=1 npx tsx scripts/perf.ts 1920x1080
  */
+import { GAME } from "../src/config/game";
 import { chromium } from "playwright";
 
 type Scene = { resetFrameStats: () => void; frameStats: () => { avg: number; low1: number; frames: number }; cpuStats: () => { mean: number; max: number } };
 type BR = { seek: (ms: number) => void; runner: () => { scene: Scene } };
 
 (async () => {
-  const b = await chromium.launch({ args: ["--enable-gpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
+  const b = await chromium.launch({ channel: process.env.CHANNEL ?? "chromium", args: ["--enable-gpu", "--use-angle=metal", "--ignore-gpu-blocklist"] });
   const dpr = Number(process.env.DPR ?? 2);
   for (const vp of (process.argv[2] ?? "1440x900,1920x1080").split(",")) {
     const [w, h] = vp.split("x").map(Number);
@@ -26,7 +27,7 @@ type BR = { seek: (ms: number) => void; runner: () => { scene: Scene } };
     if (mode === "photo") await p.keyboard.press("h");
     if (mode === "nopost") await p.addStyleTag({ content: ".map-grain,.map-band,.map-scanlines,.map-vignette{display:none!important}" });
     if (mode === "nopanel") await p.addStyleTag({ content: "section.panel{display:none!important}" });
-    for (const ms of [120_000, 330_000]) {
+    for (const ms of [120_000, Math.round(GAME.MATCH_MS * 0.4), Math.round(GAME.MATCH_MS * 0.7)]) {
       await p.evaluate((t) => (window as unknown as { __br: BR }).__br.seek(t), ms);
       await p.waitForTimeout(2000);
       await p.evaluate(() => (window as unknown as { __br: BR }).__br.runner().scene.resetFrameStats());

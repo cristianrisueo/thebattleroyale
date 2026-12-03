@@ -16,6 +16,8 @@ export interface UiStore {
   camZoom: number;
   /** Hidden FPS meter (P). */
   fpsOpen: boolean;
+  /** Adaptive render quality (0 full … 3); level ≥ 1 hides the film grain. */
+  quality: number;
   /** The opening memo was skipped: the boot sequence is skipped too. */
   bootSkipped: boolean;
   setHover: (id: string | null) => void;
@@ -30,5 +32,6 @@ export const useUi = create<UiStore>((set) => ({
   camZoom: 1,
   fpsOpen: false,
   bootSkipped: false,
+  quality: 0,
   setHover: (id) => set((s) => (s.hoverId === id ? s : { hoverId: id })),
 }));

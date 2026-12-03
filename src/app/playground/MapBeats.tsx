@@ -202,6 +202,16 @@ export function MapBeats() {
             <Btn onClick={() => (st.current.selectedId = A, scene.current?.track(A))}>Track {A} (F)</Btn>
             <Btn onClick={() => scene.current?.resetCamera()}>Reset (0)</Btn>
           </div>
+        </div>
+        <div>
+          <Label tone="faint">Adaptive quality · steps down below 50 fps (2 s average), back up after 10 s at 60</Label>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {["Full", "No grain", "Fog ½ res", "Short trails"].map((l, i) => (
+              <Btn key={l} onClick={() => (scene.current?.setQuality(i), setNote(`quality ${i} · ${l.toLowerCase()}`))}>
+                {i} · {l}
+              </Btn>
+            ))}
+          </div>
           <p className="mt-2 font-mono text-[10.5px] leading-relaxed text-chalk-mute">Photo mode (H), the keys overlay (?) and the FPS meter (P) live in the game view: they hide the panels around the map.</p>
         </div>
         <div className="h-4 font-mono text-[10.5px] uppercase tracking-[0.12em] text-amber">{note}</div>

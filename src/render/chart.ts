@@ -122,12 +122,39 @@ function elevationGradient(): [Float32Array, Float32Array] {
   return _grad;
 }
 
+/** A 2D canvas on the page or in a worker (OffscreenCanvas). */
+type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
+function makeCanvas(size: number): AnyCanvas {
+  if (typeof document !== "undefined") {
+    const c = document.createElement("canvas");
+    c.width = c.height = size;
+    return c;
+  }
+  return new OffscreenCanvas(size, size);
+}
+const ctx2d = (c: AnyCanvas) => c.getContext("2d") as CanvasRenderingContext2D;
+
+/** Summit height labels: drawn on the page (they need the page font), not in the worker. */
+export interface SummitLabel {
+  x: number;
+  y: number;
+  e: number;
+}
+
 export interface BakeOptions {
   size: number;
 }
 
 export function bakeChart({ size }: BakeOptions): HTMLCanvasElement {
-  const it = bakeSteps(size);
+  const it = bakeSteps(size, true);
+  let r = it.next();
+  while (!r.done) r = it.next();
+  return r.value.canvas as HTMLCanvasElement;
+}
+
+/** Worker entry: the whole bake without text, plus the summit labels to draw on the page. */
+export function bakeChartCore(size: number): { canvas: AnyCanvas; labels: SummitLabel[] } {
+  const it = bakeSteps(size, false);
   let r = it.next();
   while (!r.done) r = it.next();
   return r.value;
@@ -138,7 +165,7 @@ export function bakeChart({ size }: BakeOptions): HTMLCanvasElement {
  * ~6 M pixels). Resolves with the finished canvas.
  */
 export function bakeChartAsync(size: number, budgetMs = 8): { promise: Promise<HTMLCanvasElement>; cancel: () => void } {
-  const it = bakeSteps(size);
+  const it = bakeSteps(size, true);
   let cancelled = false;
   const promise = new Promise<HTMLCanvasElement>((resolve) => {
     const step = () => {
@@ -146,7 +173,7 @@ export function bakeChartAsync(size: number, budgetMs = 8): { promise: Promise<H
       const t0 = performance.now();
       let r = it.next();
       while (!r.done && performance.now() - t0 < budgetMs) r = it.next();
-      if (r.done) resolve(r.value);
+      if (r.done) resolve(r.value.canvas as HTMLCanvasElement);
       else setTimeout(step, 0);
     };
     setTimeout(step, 0);
@@ -155,10 +182,9 @@ export function bakeChartAsync(size: number, budgetMs = 8): { promise: Promise<H
 }
 
 /** The bake as a generator: yields every few rows. */
-function* bakeSteps(size: number): Generator<void, HTMLCanvasElement, void> {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext("2d")!;
+function* bakeSteps(size: number, withText: boolean): Generator<void, { canvas: AnyCanvas; labels: SummitLabel[] }, void> {
+  const canvas = makeCanvas(size);
+  const ctx = ctx2d(canvas);
   const img = ctx.createImageData(size, size);
   const data = img.data;
   const land = landField();
@@ -306,16 +332,15 @@ function* bakeSteps(size: number): Generator<void, HTMLCanvasElement, void> {
   drawPaths(ctx, s, px);
   drawVillages(ctx, s, px, R, weights);
   drawTrees(ctx, s, px, R, weights);
-  drawSummits(ctx, s, px, E, size);
+  const labels = drawSummits(ctx, s, px, E, size, withText);
   drawLandmarkSymbols(ctx, s, px);
-  return canvas;
+  return { canvas, labels };
 }
 
 /** White where land, transparent at sea: masks zone fills to the island. */
-export function bakeLandMask(size: number): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  c.width = c.height = size;
-  const ctx = c.getContext("2d")!;
+export function bakeLandMask(size: number): AnyCanvas {
+  const c = makeCanvas(size);
+  const ctx = ctx2d(c);
   const img = ctx.createImageData(size, size);
   const land = landField();
   const m = GAME.WORLD / size;
@@ -456,7 +481,7 @@ function drawPaths(ctx: CanvasRenderingContext2D, s: number, px: number) {
   ctx.restore();
 }
 
-function drawSummits(ctx: CanvasRenderingContext2D, s: number, px: number, E: Float32Array, size: number) {
+function drawSummits(ctx: CanvasRenderingContext2D, s: number, px: number, E: Float32Array, size: number, withText: boolean): SummitLabel[] {
   // local maxima of elevation above a threshold, at least 140 m apart
   const step = Math.max(4, Math.round(size / 160));
   const found: [number, number, number][] = [];
@@ -477,10 +502,7 @@ function drawSummits(ctx: CanvasRenderingContext2D, s: number, px: number, E: Fl
       if (top && !found.some(([fx, fy]) => Math.hypot(fx - x, fy - y) < 140 * s)) found.push([x, y, e]);
     }
   ctx.fillStyle = rgba(RGB.landContour, 0.95);
-  ctx.font = `${Math.max(9, Math.round(9 * px))}px "IBM Plex Mono", monospace`;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  for (const [x, y, e] of found) {
+  for (const [x, y] of found) {
     const r = 3 * Math.max(1, px);
     ctx.beginPath();
     ctx.moveTo(x, y - r);
@@ -488,6 +510,21 @@ function drawSummits(ctx: CanvasRenderingContext2D, s: number, px: number, E: Fl
     ctx.lineTo(x - r, y + r * 0.8);
     ctx.closePath();
     ctx.fill();
+  }
+  const labels = found.map(([x, y, e]) => ({ x, y, e }));
+  if (withText) drawSummitLabels(ctx, labels, size);
+  return labels;
+}
+
+/** Summit heights next to their triangles (needs the page font, so it runs on the page). */
+export function drawSummitLabels(ctx: CanvasRenderingContext2D, labels: SummitLabel[], size: number) {
+  const px = size / 1000;
+  ctx.fillStyle = rgba(RGB.landContour, 0.95);
+  ctx.font = `${Math.max(9, Math.round(9 * px))}px "IBM Plex Mono", monospace`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  for (const { x, y, e } of labels) {
+    const r = 3 * Math.max(1, px);
     ctx.fillText(String(Math.round(80 + e * 260)), x + r + 2 * px, y);
   }
 }
