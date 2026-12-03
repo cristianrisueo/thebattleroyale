@@ -32,6 +32,8 @@ function Marker({ kind }: { kind: LogEntry["kind"] }) {
       );
     case "zone_announced":
       return <span className="mt-[3px] block h-[9px] w-[9px] border-[1.5px] border-amber" aria-hidden />;
+    case "loot":
+      return <span className="ml-[1px] mt-[3px] block h-[7px] w-[7px] rotate-45 border-[1.5px] border-ink" aria-hidden />;
     case "zone_active":
       return <span className="mt-[3px] block h-[9px] w-[9px] bg-ink" aria-hidden />;
     case "alliance_formed":

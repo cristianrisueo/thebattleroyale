@@ -15,6 +15,7 @@ export type LogKind =
   | "start"
   | "depart"
   | "death"
+  | "loot"
   | "announcement"
   | "zone_announced"
   | "zone_active"
@@ -40,6 +41,7 @@ const KIND_FILTERS: Record<LogKind, LogFilter[]> = {
   start: [],
   depart: [],
   death: ["deaths"],
+  loot: ["deaths"],
   announcement: ["announcements"],
   zone_announced: ["zones"],
   zone_active: ["zones"],
@@ -314,6 +316,8 @@ export class MatchLog {
         this.act(e.targetId, { t: e.t, kind: "stun", segs: ["Stunned by ", { id: e.id }, ` for ${e.seconds} s`], tone: "red" });
         break;
       case "pickup":
+        this.add({ t: e.t, kind: "loot", segs: [{ id: e.id }, " took ", { id: e.fromId }, `'s ${WEAPONS[e.weapon].name}`] });
+        this.act(e.fromId, { t: e.t, kind: "pickup", segs: ["Looted: ", { id: e.id }, ` took the ${WEAPONS[e.weapon].name.toLowerCase()}`], tone: "faint" });
         this.act(e.id, { t: e.t, kind: "pickup", segs: [`Picked up the ${WEAPONS[e.weapon].name.toLowerCase()} from `, { id: e.fromId }], tone: "ink" });
         break;
       case "collar":

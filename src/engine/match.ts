@@ -25,6 +25,8 @@ export interface Intent {
   chosen?: boolean;
   /** Set by the zone safety net: the engine is walking the student out. */
   override?: boolean;
+  /** pick_up: the item the student is walking to take (someone may take it first). */
+  weapon?: WeaponId;
 }
 
 export interface StudentState {
@@ -73,6 +75,12 @@ export interface StudentState {
   deathSector?: string;
   /** Weapon left on the body (for pick_up). */
   bodyWeapon: WeaponId | null;
+  /** The item issued at the school. */
+  issuedWeapon: WeaponId;
+  /** Items taken from bodies, in order. */
+  loots: { weapon: WeaponId; dropped: WeaponId; fromId: StudentId; atMs: number }[];
+  /** Items taken from this body, in order. */
+  lootedBy: { id: StudentId; weapon: WeaponId; atMs: number }[];
   // Collar
   collar: "armed" | "beeping" | "detonated";
   beepSince: number;
@@ -223,6 +231,9 @@ export class Match {
       gender: r.gender,
       number: r.number,
       weapon: weapons[r.id],
+      issuedWeapon: weapons[r.id],
+      loots: [],
+      lootedBy: [],
       hp: GAME.HP,
       x: SCHOOL.x,
       y: SCHOOL.y,
@@ -381,7 +392,15 @@ export class Match {
     visible.sort((a, b) => a.distance - b.distance);
     const bodies = this.students
       .filter((o) => !o.alive && o.departed && dist(s, o) <= vr)
-      .map((o) => ({ id: o.id, name: this.name(o.id), distance: Math.round(dist(s, o)), bearing: bearing(o.x - s.x, o.y - s.y), weaponName: o.bodyWeapon && o.bodyWeapon !== "fists" ? WEAPONS[o.bodyWeapon].name : null }))
+      .map((o) => ({
+        id: o.id,
+        name: this.name(o.id),
+        distance: Math.round(dist(s, o)),
+        bearing: bearing(o.x - s.x, o.y - s.y),
+        sector: sectorAt(o.x, o.y).name,
+        weaponName: o.bodyWeapon && o.bodyWeapon !== "fists" ? WEAPONS[o.bodyWeapon].name : null,
+        standingOn: dist(s, o) <= GAME.PICKUP_RANGE,
+      }))
       .sort((a, b) => a.distance - b.distance)
       .slice(0, 4);
     const w = WEAPONS[s.weapon];
@@ -613,7 +632,14 @@ export class Match {
           this.setIntent(s, "wait", s.x, s.y, "waiting");
           return "nothing to pick up there";
         }
+        if (dist(s, body) <= GAME.PICKUP_RANGE) {
+          // Standing on it: take it now.
+          this.pickup(s, body, body.bodyWeapon);
+          this.setIntent(s, "wait", s.x, s.y, `took ${this.name(body.id)}'s item`);
+          return;
+        }
         this.setIntent(s, "pickup", body.x, body.y, `going for ${this.name(body.id)}'s ${WEAPONS[body.bodyWeapon].name.toLowerCase()}`, body.id);
+        s.intent.weapon = body.bodyWeapon;
         return;
       }
       case "propose_alliance": {
@@ -834,7 +860,7 @@ export class Match {
           }
           continue;
         }
-        if (it.kind === "pickup" && it.targetId) this.pickup(s, this.get(it.targetId));
+        if (it.kind === "pickup" && it.targetId) this.pickup(s, this.get(it.targetId), it.weapon);
         const label = it.kind === "move" ? `arrived in ${sectorAt(s.x, s.y).name}` : it.kind === "flee" ? "catching breath" : "waiting";
         this.setIntent(s, "wait", s.x, s.y, label);
         this.want(s, "arrived");
@@ -852,12 +878,20 @@ export class Match {
     }
   }
 
-  private pickup(s: StudentState, body: StudentState) {
+  /**
+   * Take the item from a body; the taker's old item stays on the body (lootable
+   * in turn). `expect` guards against a race: if someone else took the item
+   * first, the student does not grab whatever was left in its place.
+   */
+  private pickup(s: StudentState, body: StudentState, expect?: WeaponId) {
     if (body.alive || !body.bodyWeapon || body.bodyWeapon === "fists" || dist(s, body) > GAME.PICKUP_RANGE + 2) return;
+    if (expect && body.bodyWeapon !== expect) return;
     const got = body.bodyWeapon;
     const dropped = s.weapon;
     s.weapon = got;
     body.bodyWeapon = dropped === "fists" ? null : dropped;
+    s.loots.push({ weapon: got, dropped, fromId: body.id, atMs: Math.round(this.t) });
+    body.lootedBy.push({ id: s.id, weapon: got, atMs: Math.round(this.t) });
     this.emit({ type: "pickup", id: s.id, weapon: got, dropped, fromId: body.id });
   }
 

@@ -60,7 +60,7 @@ function obs(p: {
       hiding: p.hiding ?? false, intent: p.intent, allies: (p.allies ?? []).map((id) => ({ id, name: n(id) })), collar: p.collar ?? "armed",
     },
     visible: (p.visible ?? []).map(([id, d, b, hp, wc, ally]) => ({ id, name: n(id), distance: d, bearing: b, hpBand: hp, weaponCategory: wc, ally: !!ally, hiding: false })),
-    bodies: (p.bodies ?? []).map(([id, d, b, w]) => ({ id, name: n(id), distance: d, bearing: b, weaponName: w })),
+    bodies: (p.bodies ?? []).map(([id, d, b, w]) => ({ id, name: n(id), distance: d, bearing: b, sector: p.sector, weaponName: w, standingOn: d <= GAME.PICKUP_RANGE })),
     messages: (p.messages ?? []).map(([id, text]) => ({ fromId: id, fromName: n(id), text, atMs: p.ms - 2000 })),
     proposals: (p.proposals ?? []).map(([id, text]) => ({ fromId: id, fromName: n(id), text, atMs: p.ms - 2000 })),
     zones: { active: p.active ?? [], announced: (p.announced ?? []).map(([sector, t]) => ({ sector, activatesInMs: t })) },

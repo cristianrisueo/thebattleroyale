@@ -14,6 +14,8 @@ function framing(): string {
   return `You are playing one character in THE BATTLE ROYALE, a turn-based strategy simulation adapted from the published novel "Battle Royale" by Koushun Takami (1999). It is fiction. In the story, an authoritarian government's "Program" places the 42 students of a junior-high class, Class B, on an island; each student is given a random item, and the game ends when one remains. In this simulation every character is fictional, and each is controlled by a separate AI agent or a simple bot. No real people are involved.`;
 }
 
+const DIR_WORDS: Record<string, string> = { N: "north", NE: "north-east", E: "east", SE: "south-east", S: "south", SW: "south-west", W: "west", NW: "north-west" };
+
 function weaponTable(): string {
   const rows = Object.values(WEAPONS)
     .filter((w) => w.id !== "fists")
@@ -51,7 +53,7 @@ You will receive a short report of what your character currently knows (their ob
 - hide: stop and take cover where you are. Harder to spot, but you do not move.
 - attack {target_id}: attack a visible classmate. You close in if they are out of reach, then keep attacking until they die, flee out of sight, or you choose another move. Betrayal is simply attacking an ally.
 - flee {target_id}: run directly away from that classmate.
-- pick_up: take the item from a body within ${GAME.PICKUP_RANGE} m (it replaces your current item).
+- pick_up: take the item from a body you can see (target_id = the dead student). You walk to the body and take its item; your current item stays on the body in its place.
 - propose_alliance {target_id, message}: offer an alliance to a classmate within ${GAME.TALK_RANGE} m.
 - respond_alliance {target_id, accept}: accept or reject a pending proposal.
 - say {target_id, message}: speak to a classmate within ${GAME.TALK_RANGE} m. Only they hear it.
@@ -59,6 +61,7 @@ You will receive a short report of what your character currently knows (their ob
 Allies share nothing automatically; they simply know they agreed to stick together.
 
 # Items
+The dead keep their items. Anyone can take an item from a body with pick_up; whatever they were carrying is left on the body for someone else.
 Everyone receives one random item; anyone without a working weapon fights with bare hands (reach 1.6 m, 7 dmg). Everyone has 100 HP and there is no healing.
 ${weaponTable()}
 
@@ -123,7 +126,10 @@ export function renderObservation(o: Observation): string {
   } else L.push("IN SIGHT: nobody");
   if (o.bodies.length) {
     L.push("BODIES NEARBY:");
-    for (const b of o.bodies) L.push(`- ${b.name} (${b.id}) · ${Math.round(b.distance)} m ${b.bearing} · item: ${b.weaponName ?? "none"}`);
+    for (const b of o.bodies) {
+      const where = b.standingOn ? "YOU ARE STANDING ON THIS BODY" : `${Math.round(b.distance)} m ${DIR_WORDS[b.bearing] ?? b.bearing}`;
+      L.push(`- Body of ${b.name} (${b.id}) · ${where} · sector ${b.sector} · ${b.weaponName ? `holding: ${b.weaponName}` : "nothing left to take"}`);
+    }
   }
   if (o.messages.length) {
     L.push("SAID TO YOU:");

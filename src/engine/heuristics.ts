@@ -157,12 +157,17 @@ export function heuristicDecide(m: Match, id: StudentId, o: Observation): ActInp
     }
   }
 
-  // 6) Loot: a better item on a body nearby.
+  // 6) Loot: an upgrade on a body nearby, when the area looks safe enough for the archetype.
+  // Hunters and opportunists loot eagerly; hiders want a clear upgrade and nobody near; pacifists rarely.
   const myW = WEAPONS[st.weapon];
-  const body = o.bodies.find((b) => b.weaponName && b.distance < 90);
-  if (body && myW.ticks <= 3 && arch !== "pacifist") {
-    const bw = m.get(body.id).bodyWeapon;
-    if (bw && WEAPONS[bw].ticks > myW.ticks) return { action: "pick_up", target_id: body.id, thought: T("loot", { t: body.name }) };
+  const L = LOOT[arch];
+  const threatNear = o.visible.some((v) => !v.ally && v.distance < L.safeM);
+  if (!threatNear) {
+    for (const b of o.bodies) {
+      if (!b.weaponName || b.distance > L.reach) continue;
+      const bw = m.get(b.id).bodyWeapon;
+      if (bw && WEAPONS[bw].ticks - myW.ticks >= L.gain && rng.chance(L.chance)) return { action: "pick_up", target_id: b.id, thought: T("loot", { t: b.name }) };
+    }
   }
 
   // 7) Nobody around: archetype routine. Late in the game, everyone drifts toward the remaining safe ground.
@@ -217,6 +222,15 @@ export function heuristicDecide(m: Match, id: StudentId, o: Observation): ActInp
     }
   }
 }
+
+/** Looting by archetype: how far they go for a body, how much better the item must be, how clear the area must be (m), how often. */
+const LOOT: Record<string, { reach: number; gain: number; safeM: number; chance: number }> = {
+  hunter: { reach: 160, gain: 1, safeM: 0, chance: 1 },
+  opportunist: { reach: 120, gain: 1, safeM: 40, chance: 0.6 },
+  seeker: { reach: 80, gain: 2, safeM: 70, chance: 0.3 },
+  hider: { reach: 60, gain: 2, safeM: 90, chance: 0.3 },
+  pacifist: { reach: 40, gain: 3, safeM: 120, chance: 0.2 },
+};
 
 /**
  * Scripted exit from the school (no decision involved): a destination that suits

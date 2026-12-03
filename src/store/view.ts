@@ -15,7 +15,14 @@ export interface StudentView {
   tags: [string, string, string];
   pitch: string;
   archetype: Archetype;
+  /** Current item (after any loot). */
   weaponId: WeaponId;
+  /** Item issued at the school. */
+  issuedWeaponId: WeaponId;
+  /** Items taken from bodies, in order. */
+  loots: { weaponId: WeaponId; droppedId: WeaponId; fromId: StudentId }[];
+  /** Dead students: items taken from this body, in order. */
+  lootedBy: { id: StudentId; weaponId: WeaponId }[];
   hp: number;
   kills: number;
   allies: StudentId[];

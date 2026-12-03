@@ -34,7 +34,11 @@ export function mockStudents(): StudentView[] {
       tags: e.tags,
       pitch: resolveText(e.pitch),
       archetype: e.archetype,
-      weaponId,
+      // G11 took B10's Uzi (dossier weapon history and the LOOTED note).
+      weaponId: e.id === "G11" ? "uzi" : weaponId,
+      issuedWeaponId: e.id === "G11" ? "sickle" : weaponId,
+      loots: e.id === "G11" ? [{ weaponId: "uzi", droppedId: "sickle", fromId: "B10" }] : [],
+      lootedBy: e.id === "B10" ? [{ id: "G11", weaponId: "uzi" }] : [],
       hp: isDead ? 0 : Math.round(30 + r() * 70),
       kills: e.id === "B06" ? 5 : e.id === "G11" ? 4 : e.id === "B20" ? 2 : r() > 0.8 ? 1 : 0,
       allies: e.id === "B15" ? ["G15", "B05"] : e.id === "G15" ? ["B15", "B05"] : e.id === "B05" ? ["B15", "G15"] : [],

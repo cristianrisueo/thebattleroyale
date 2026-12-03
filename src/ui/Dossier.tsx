@@ -8,6 +8,7 @@ import { memo } from "react";
 import { formatClock } from "@/config/game";
 import { MODEL_BY_ID } from "@/config/models";
 import { classLabel } from "@/config/roster";
+import { WEAPONS } from "@/config/weapons";
 import type { Effort } from "@/engine/types";
 import type { ActivityEntry, StudentAIStats } from "@/store/log";
 import type { StudentView } from "@/store/view";
@@ -114,10 +115,21 @@ export function Dossier({
       {/* Item + vitals */}
       <div className="mt-3 grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-x-6 border-t rule-ink pt-3">
         <div>
-          <Label>Issued item · this match</Label>
+          <Label>{s.loots.length ? "Item · taken from a body" : "Issued item · this match"}</Label>
           <div className="mt-2">
             <WeaponLine weaponId={s.weaponId} />
           </div>
+          {s.loots.length > 0 && (
+            <div className="mt-1.5 font-mono text-[10.5px] leading-[1.45] text-ink-soft">
+              {WEAPONS[s.issuedWeaponId].name}
+              {s.loots.map((l, i) => (
+                <span key={i}>
+                  {" → "}
+                  <span className="whitespace-nowrap text-ink">{WEAPONS[l.weaponId].name}</span>, taken from <NameLink id={l.fromId} h={h} />
+                </span>
+              ))}
+            </div>
+          )}
           <div className="mt-3 flex items-baseline justify-between">
             <Label>Condition</Label>
             <span className="tnum font-mono text-[12px] text-ink">{Math.round(s.hp)} / 100</span>
@@ -153,6 +165,14 @@ export function Dossier({
             <Row label="Killed by">
               <NameLink id={s.killedBy} h={h} />
               {s.deathMs !== undefined && <span className="text-ink-faint"> · {formatClock(s.deathMs)}</span>}
+            </Row>
+          )}
+          {deceased && s.lootedBy.length > 0 && (
+            <Row label="Looted">
+              <span className="text-program">{WEAPONS[s.lootedBy[0].weaponId].name}</span>
+              <span className="text-ink-faint"> · by </span>
+              <NameLink id={s.lootedBy[0].id} h={h} />
+              {s.lootedBy.length > 1 && <span className="text-ink-faint"> · +{s.lootedBy.length - 1}</span>}
             </Row>
           )}
         </div>

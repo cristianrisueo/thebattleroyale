@@ -64,4 +64,8 @@ One line per non-obvious decision: what, and why.
 - Movement steers around active forbidden sectors on the way to a destination outside them: walking straight across one on the way to safety killed students in slow-LLM runs.
 - LLM timeouts count from enqueue and the controller runs on match time (`match.t`), so the same scheduler is measured headless in `balance.ts --slow` with a mock agent.
 - Program Log coalescing applies only to collar deaths (same sector within 1 s, or the time limit): combat deaths keep their own line because each has a killer and a weapon.
+- The loot event keeps its name `pickup` (not `weapon_picked_up`): it already carried the student, the body, and the old and new items, and renaming would break saved event logs and the lab's readers.
+- A looter only takes the item it went for: if someone else took it first, it does not grab the item that was left in its place.
+- The unclaimed-weapon marker stays in the map's signal color, not amber: amber means an announced zone on the map.
+- Bot looting by archetype (reach, required upgrade, clear radius, chance): about 9 loots per match (3–14) in 20 seeds, mostly hunters and opportunists. Late-game phase thresholds moved a little later (`late` 0.81, `desperate` 0.875) to keep the median at 12:40 with better weapons in circulation.
 

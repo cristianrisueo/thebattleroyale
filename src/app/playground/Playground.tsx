@@ -92,6 +92,11 @@ function DossierStates() {
     { label: "Deceased", s: dead, sim: late, ai: false },
     { label: "AI mode with stats", s: aiOne, sim: mid, ai: true },
   ];
+  // Looting: a student carrying a taken item (weapon history) and a looted body (LOOTED note).
+  const looter = pick(late, (s) => s.loots.length > 0);
+  const looted = pick(late, (s) => !s.alive && s.lootedBy.length > 0);
+  if (looter) frames.push({ label: "Looter · weapon history", s: looter, sim: late, ai: false });
+  if (looted) frames.push({ label: "Deceased · looted", s: looted, sim: late, ai: false });
   const h = pgHandlers();
   return (
     <div className="flex flex-wrap items-start gap-8">
@@ -383,7 +388,7 @@ export default function Playground() {
         </div>
       </Section>
 
-      <Section id="dossier" title="Student dossier" note="right-hand sheet while a student is selected · alive (heuristic) · beeping collar · deceased · AI mode with stats · live data from a real bot match">
+      <Section id="dossier" title="Student dossier" note="right-hand sheet while a student is selected · alive (heuristic) · beeping collar · deceased · AI mode with stats · looter with weapon history · looted body · live data from a real bot match">
         <DossierStates />
       </Section>
 

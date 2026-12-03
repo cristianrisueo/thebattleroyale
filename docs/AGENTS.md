@@ -59,6 +59,7 @@ Allies: Noriko Nakagawa (G15)
 IN SIGHT:
 - B06 Kazuo Kiriyama · 48 m NE · unhurt · carrying: firearm
 BODIES NEARBY:
+- Body of Yoshio Akamatsu (B01) · 12 m north-east · sector E6 · holding: Uzi
 - … (≤ 4, with the item left on each)
 SAID TO YOU:            (last 60 s, ≤ 4)
 PENDING ALLIANCE PROPOSALS:
@@ -73,6 +74,7 @@ YOUR LAST MOVES:        (≤ 5, with the thought of each)
 Choose your move now by calling the act tool.
 ```
 
+- Bodies: up to 4 bodies within vision, nearest first, with distance and direction in words, sector, and the item they still hold ("nothing left to take" when empty). A body within pick-up range (6 m) reads "YOU ARE STANDING ON THIS BODY". The shared rules say the dead keep their items and that anyone can take one with `pick_up` (walk to a body in sight; your old item stays on the body). A `pick_up` on a body in range takes the item at once.
 - In sight: students within vision (≤ 8, nearest first) plus, with a GPS tracker, students within 220 m out of sight (carrying `unknown`). HP is a band (`unhurt` > 75, `lightly wounded` > 45, `badly wounded` > 20, `near death`); items show as a category (`unarmed` for items without an attack).
 - "Remaining" and "Announced dead" count only deaths read out on the PA, as in the novel's premise. The top bar shows spectators the true count.
 - The observation is rebuilt at dispatch time, so time spent in the queue never feeds stale data.

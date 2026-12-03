@@ -61,7 +61,10 @@ export interface VisibleBody {
   name: string;
   distance: number;
   bearing: string;
+  sector: string;
   weaponName: string | null; // null when nothing left to pick up
+  /** Within pick-up range: the student is standing on the body. */
+  standingOn: boolean;
 }
 
 export interface InboxMessage {

@@ -62,8 +62,20 @@ const trapped = new Set<string>();
 let lastLively = GAME.LAST_DEPARTURE_MS;
 let lull = 0;
 let latencySum = 0;
+const killerOf = new Map<string, string>();
+const loots = { total: 0, byKiller: 0, byScavenger: 0, llm: 0, lines: [] as string[] };
+const lastSource = new Map<string, string>();
 let latencyN = 0;
 m.onEvent((e) => {
+  if (e.type === "pickup") {
+    loots.total++;
+    const fromKiller = killerOf.get(e.fromId) === e.id;
+    if (fromKiller) loots.byKiller++;
+    else loots.byScavenger++;
+    if (lastSource.get(e.id) === "llm") loots.llm++;
+    loots.lines.push(`${formatClock(e.t)} ${e.id} took ${e.weapon} from ${e.fromId} (left ${e.dropped}) · ${fromKiller ? "killer" : "scavenger"} · ${lastSource.get(e.id) ?? "?"}`);
+  }
+  if (e.type === "decision" && e.action === "pick_up") lastSource.set(e.id, e.source);
   if (e.type === "decision") {
     outcomes[e.outcome] = (outcomes[e.outcome] ?? 0) + 1;
     if (capReachedAt === null || e.t < capReachedAt) llmOutcomes[e.outcome] = (llmOutcomes[e.outcome] ?? 0) + 1;
@@ -73,6 +85,7 @@ m.onEvent((e) => {
     }
   }
   if (e.type === "death") {
+    if (e.killerId) killerOf.set(e.id, e.killerId);
     causes[e.cause] = (causes[e.cause] ?? 0) + 1;
     if (e.cause === "zone" && e.sector === SCHOOL.name) schoolZoneDeaths++;
     if (e.cause === "zone" && trapped.has(e.id)) trappedDeaths++;
@@ -127,6 +140,8 @@ function report() {
   console.log(`before the cap: ${llmTotal} decisions · ok ${pct(llmOutcomes.ok ?? 0, llmTotal)} · fallback ${pct(fallbacks(llmOutcomes), llmTotal)} (timeout ${llmOutcomes.fallback_timeout ?? 0}, refusal ${llmOutcomes.fallback_refusal ?? 0}, invalid ${llmOutcomes.fallback_invalid ?? 0}, error ${llmOutcomes.fallback_error ?? 0}) · interim ${llmOutcomes.heuristic ?? 0} · zone_override ${pct(llmOutcomes.zone_override ?? 0, llmTotal)}`);
   console.log(`zone_override total ${outcomes.zone_override ?? 0} · mean latency ${(latencySum / Math.max(1, latencyN) / 1000).toFixed(1)} s`);
   console.log(`concurrency`, scheduler ?? { concurrency: 8, note: "never changed" }, `· queue timeouts ${controller.stats.queueTimeouts}`);
+  console.log(`loots ${loots.total} · by the killer ${loots.byKiller} · by a scavenger ${loots.byScavenger} · decided by the model ${loots.llm}`);
+  for (const l of loots.lines) console.log(`  ${l}`);
   console.log(`cost $${stats.costUsd.toFixed(3)} · cap ${capReachedAt === null ? "not reached" : `reached at ${formatClock(capReachedAt)}`} · tokens`, stats.tokens);
   process.exit(0);
 }

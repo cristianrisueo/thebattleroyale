@@ -29,7 +29,7 @@ Student ids are stable: `B06` = Boy No.6, `G11` = Girl No.11. Names are resolved
 | `alliance_formed` | `id`, `targetId` | Proposal accepted. |
 | `alliance_declined` | `id`, `targetId` | Proposal declined. |
 | `betrayal` | `id`, `targetId` | A student attacks an ally; the alliance breaks. |
-| `pickup` | `id`, `weapon`, `dropped`, `fromId` | Swapped items with a body. |
+| `pickup` | `id`, `weapon`, `dropped`, `fromId` | Loot: student `id` took `weapon` from the body of `fromId` and left `dropped` (its old item) on the body in its place, lootable in turn (bare hands leave nothing). Only on arrival at the body (within `PICKUP_RANGE`, 6 m) and only if the item is still the one the student went for. The Program Log shows "Mitsuko Souma took Kazuo Kiriyama's Uzi" (under All and Deaths); both dossiers record it. |
 | `hide` | `id`, `hiding` | Started or stopped hiding. |
 | `zone_announced` | `sectors`, `activatesAt`, `reason` (`cycle` · `school` · `stalemate` · `endgame`) | Sectors will become forbidden at `activatesAt`: at most 3 per event, at least 60 s ahead (75 s normally). The school (`reason: "school"`) is announced at the first departure. `endgame` is kept in the type but no longer emitted: the final stretch is ordinary `cycle` batches scheduled backwards from the end. |
 | `zone_active` | `sectors` | Sectors are now forbidden. |

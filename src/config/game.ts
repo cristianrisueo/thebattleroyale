@@ -65,7 +65,7 @@ export const GAME = {
   },
 
   /** Phases as fractions of the match, for the bots and the music. */
-  PHASE: { mid: 0.35, endgame: 0.64, late: 0.79, desperate: 0.86, patienceSeeker: 0.886, patiencePacifist: 0.914 },
+  PHASE: { mid: 0.35, endgame: 0.66, late: 0.81, desperate: 0.875, patienceSeeker: 0.9, patiencePacifist: 0.925 },
 
   // Movement & senses
   SPEED: 15, // m/s on open ground
