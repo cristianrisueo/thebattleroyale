@@ -1042,7 +1042,7 @@ function list(items: string[]): string {
 export function templateAnnouncement(o: { dead: string[]; sectors: string[]; atLabel: string; reason: ZoneReason; remaining: number; first: boolean; mode: NamesMode }): string {
   const parts: string[] = [];
   parts.push(o.first ? "Attention, Class B. This is your first announcement." : "Attention, Class B.");
-  if (o.dead.length) parts.push(`Since the last announcement: ${list(o.dead)}.`);
+  if (o.dead.length) parts.push(`${o.first ? "Since the start" : "Since the last announcement"}: ${list(o.dead)}.`);
   else if (!o.first) parts.push("Nobody has died since the last announcement. That will not do.");
   if (o.sectors.length) {
     const z = o.sectors.length === 1 ? `Sector ${o.sectors[0]} becomes forbidden` : `Sectors ${list(o.sectors)} become forbidden`;

@@ -6,6 +6,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "export",
   images: { unoptimized: true },
+  // Keeps screenshots (QA loop, OG card) free of the dev-mode badge.
+  devIndicators: false,
   turbopack: {
     rules: {
       "*.css": {

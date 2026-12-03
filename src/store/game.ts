@@ -222,7 +222,7 @@ export class GameRunner {
         // Let the final death and announcement land before the end screen.
         setTimeout(() => {
           this.snapshot();
-          useGame.setState({ phase: "ended", stats: { ...this.stats } });
+          useGame.setState({ phase: "ended", stats: { ...this.stats }, selectedId: null });
         }, 2600);
         break;
     }

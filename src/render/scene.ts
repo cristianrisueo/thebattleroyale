@@ -4,7 +4,7 @@
 import { Application, ColorMatrixFilter, Container, Graphics, Sprite, Texture, TilingSprite } from "pixi.js";
 import { GlowFilter } from "pixi-filters";
 import { GAME, parseSector } from "@/config/game";
-import { SCHOOL } from "@/engine/map";
+import { SCHOOL, playableSectors } from "@/engine/map";
 import { bakeChart } from "./chart";
 
 export interface SceneStudent {
@@ -299,6 +299,10 @@ export class IslandScene {
       this.zonesG.clear();
       this.fogMask.clear();
       this.announcedG.clear();
+      const activeSet = new Set(s.zones.filter((z) => z.state === "active").map((z) => z.sector));
+      const land = new Set(playableSectors().map((p) => p.name));
+      const COLS = "ABCDEFGHIJ";
+      const nameAt = (c: number, r: number) => (c < 0 || r < 0 || c >= GAME.GRID || r >= GAME.GRID ? null : `${COLS[c]}${r + 1}`);
       for (const z of s.zones) {
         const p = parseSector(z.sector);
         if (!p) continue;
@@ -306,7 +310,27 @@ export class IslandScene {
         if (z.state === "active") {
           this.zonesG.rect(x, y, S, S).fill({ color: COLOR.zoneShade, alpha: 0.5 });
           this.fogMask.rect(x, y, S, S).fill({ color: 0xffffff });
-          this.zonesG.rect(x + 0.75, y + 0.75, S - 1.5, S - 1.5).stroke({ width: 1.25, color: COLOR.red, alpha: 0.85 });
+          // Red rule only where forbidden ground meets open land: the outline of the
+          // shrinking safe area, not a grid of boxes.
+          const edges: [number, number, number, number, number, number][] = [
+            [p.col, p.row - 1, x, y, x + S, y],
+            [p.col, p.row + 1, x, y + S, x + S, y + S],
+            [p.col - 1, p.row, x, y, x, y + S],
+            [p.col + 1, p.row, x + S, y, x + S, y + S],
+          ];
+          // Pixi v8 keeps the last shape as the active path: start a fresh one,
+          // and stroke only if an edge was added (else the cell rect is re-stroked).
+          this.zonesG.beginPath();
+          let edgeCount = 0;
+          for (const [c, r, x0, y0, x1, y1] of edges) {
+            const n = nameAt(c, r);
+            if (n && land.has(n) && !activeSet.has(n)) {
+              this.zonesG.moveTo(x0, y0).lineTo(x1, y1);
+              edgeCount++;
+            }
+          }
+          if (edgeCount) this.zonesG.stroke({ width: 1.5, color: COLOR.red, alpha: 0.9 });
+          this.zonesG.beginPath();
           // diagonal hatching for a printed "restricted" look
           for (let d = -S; d < S; d += 6) {
             const x0 = Math.max(x, x + d), y0 = Math.max(y, y - d);

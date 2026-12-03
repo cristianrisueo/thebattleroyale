@@ -66,6 +66,8 @@ Observation: hunters never win under the heuristics. They pick fights early and 
 
 3. **M3 pass (live game, 1440 and 1920).** The student card covered the PA banner, the toasts and half the island, so it now docks over the lab half. Alliance lines between far-apart allies cluttered the map, so only nearby pairs and the selected student's alliances are drawn.
 
+4. **M6 pass 1 (live game at departure, early, mid, late and end, at 1440 and 1920).** The departure hint collided with the bottom coordinate labels; it moved to the top. The first PA announcement said "since the last announcement"; it now says "since the start". Late game, every active zone had its own red outline, and with most sectors forbidden the map turned into a red grid. The red rule now runs only where forbidden ground meets open land, so it traces the shrinking safe area. This exposed a Pixi v8 gotcha: `stroke()` with no new path re-strokes the last shape, so the fix needs `beginPath()`. The safe area often ends up at the top of the map, under the toast stack, so toasts moved to the bottom edge. The open file is now cleared when the end screen appears. Also: the island shows a loading state until Pixi is ready, the Next dev badge is off (`devIndicators: false`), and there is an original favicon and an OG card.
+
 ## Problems & workarounds
 - M5: the anonymized leak scan (`scripts/anon-check.ts`) found the novel's title in the anonymized agent framing ("…one character in THE BATTLE ROYALE…"). The product name was removed from that prompt; the UI wordmark stays, because it is the product name.
 - M0: Vercel CLI not installed globally → used `npx vercel@latest`. Stored CLI token had expired; `vercel whoami` ran the device-login flow and it completed.

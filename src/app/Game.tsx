@@ -25,7 +25,7 @@ import { EndScreen } from "@/ui/EndScreen";
 import { PABanner, Toasts } from "@/ui/Feed";
 import { IdCard } from "@/ui/IdCard";
 import { LabPlaceholder } from "@/ui/LabPlaceholder";
-import { OpeningSequence } from "@/ui/Opening";
+import { LoadingScreen, OpeningSequence } from "@/ui/Opening";
 import { StudentCard } from "@/ui/StudentCard";
 import { TopBar } from "@/ui/TopBar";
 import { DevConsole } from "./DevConsole";
@@ -276,9 +276,11 @@ function InGame() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const [sceneReady, setSceneReady] = useState(false);
   const getState = useCallback(() => runtime.runner?.sceneState(useGame.getState().selectedId) ?? null, []);
   const onScene = useCallback((scene: IslandScene | null) => {
     if (runtime.runner) runtime.runner.scene = scene;
+    setSceneReady(!!scene);
   }, []);
   const labelFor = useCallback(
     (p: { kind: "student" | "death"; id: string }): PickLabel | null => {
@@ -310,13 +312,15 @@ function InGame() {
             margin={18}
           />
           {/* Overlays */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-col items-center gap-2">
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-20">
             <PABanner a={paVisible !== null && announcement?.id === paVisible ? announcement : null} closing={phase === "ended"} />
-            <div className="w-full px-4 pt-1">
-              <Toasts toasts={toasts} />
-            </div>
+          </div>
+          {/* Toasts sit on the bottom edge: the top of the map is often where the action is. */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-9 z-20 px-4">
+            <Toasts toasts={toasts} />
           </div>
           {hud?.phase === "departure" && <DepartureHint />}
+          {!sceneReady && <LoadingScreen label="Plotting the island…" progress={0.6} />}
         </section>
         {/* Lab */}
         <section className="relative min-h-0">
@@ -357,7 +361,7 @@ function InGame() {
 
 function DepartureHint() {
   return (
-    <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 -translate-x-1/2">
+    <div className="pointer-events-none absolute left-1/2 top-4 z-10 -translate-x-1/2 whitespace-nowrap">
       <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-chalk-mute">Students leave the school one by one · click a dot to open a file</span>
     </div>
   );
