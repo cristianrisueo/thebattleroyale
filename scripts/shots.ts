@@ -4,6 +4,7 @@
  *
  *   npx tsx scripts/shots.ts [--base http://localhost:3100] [--only playground|game] [--sections a,b]
  */
+import { GAME } from "../src/config/game";
 import { mkdirSync } from "node:fs";
 import { chromium, type Page } from "playwright";
 
@@ -108,7 +109,7 @@ async function game(page: Page, dir: string) {
   await seek(140_000);
   await page.waitForTimeout(900);
   await shot("dossier-2-live");
-  for (let t = 150_000; t <= 420_000; t += 5_000) {
+  for (let t = 150_000; t <= GAME.MATCH_MS; t += 5_000) {
     await seek(t);
     p = await studentAt(pickId);
     if (!p.alive) break;
@@ -133,7 +134,7 @@ async function game(page: Page, dir: string) {
   await page.waitForTimeout(900);
   await shot("log-2-pill");
 
-  for (const [name, ms] of [["late", 330_000], ["final-minute", 400_000], ["end", 430_000]] as const) {
+  for (const [name, ms] of [["late", GAME.MATCH_MS * 0.8], ["final-minute", GAME.MATCH_MS - 50_000], ["end", GAME.MATCH_MS + 10_000]] as const) {
     await seek(ms);
     await page.waitForTimeout(name === "end" ? 6000 : 1600);
     await shot(name);

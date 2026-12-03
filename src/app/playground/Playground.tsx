@@ -28,6 +28,7 @@ import { Dossier } from "@/ui/Dossier";
 import { MapBeats } from "./MapBeats";
 import { SoundSection } from "./SoundSection";
 import { ProgramLog } from "@/ui/ProgramLog";
+import type { GameEvent } from "@/engine/events";
 import { RightSheet } from "@/ui/RightSheet";
 import type { SegHandlers } from "@/ui/Segs";
 import { TopBar } from "@/ui/TopBar";
@@ -36,17 +37,23 @@ import { TopBar } from "@/ui/TopBar";
 
 const SIM_SEED = "LIGHTHOUSE-1463";
 
-function simulate(ms: number) {
+function simulate(ms: number, coalesced = false) {
   const m = new Match({ seed: SIM_SEED });
   m.controller = new HeuristicController();
   while (!m.ended && m.t < ms) m.advance(GAME.TICK_MS, 1);
-  return { m, log: logFromEvents(m.events), students: studentViewsOf(m) };
+  const events = [...m.events];
+  if (coalesced) {
+    // A mass collar detonation in one sector (as when a whole group is caught): one expandable entry.
+    const seq = events.length;
+    m.students.filter((x) => x.alive).slice(0, 9).forEach((x, i) => events.push({ type: "death", t: m.t + i * 40, seq: seq + i, id: x.id, cause: "zone", sector: "E5", x: x.x, y: x.y } as GameEvent));
+  }
+  return { m, log: logFromEvents(events), students: studentViewsOf(m) };
 }
 
 const pgHandlers = (): SegHandlers => ({ nameOf: (id) => displayName(id), onSelect: () => {}, onSector: () => {} });
 
-function LogFrame({ at, filter = "all", label }: { at: number; filter?: LogFilter; label: string }) {
-  const sim = useMemo(() => simulate(at), [at]);
+function LogFrame({ at, filter = "all", label, coalesced = false }: { at: number; filter?: LogFilter; label: string; coalesced?: boolean }) {
+  const sim = useMemo(() => simulate(at, coalesced), [at, coalesced]);
   const { m, log } = sim;
   return (
     <div className="flex flex-col gap-2">
@@ -346,14 +353,15 @@ export default function Playground() {
         </div>
       </Section>
 
-      <Section id="topbar" title="Top bar" note="AI on · heuristic · departure ticker · spend cap · degraded · ≤10 left (red underline, moon) · ≤3 left and final minute (red numeral, pulsing clock) · progress line">
+      <Section id="topbar" title="Top bar" note="AI on · heuristic · departure ticker with the school countdown · school + next zone · spend cap · degraded · ≤10 left (red underline, moon) · ≤3 left and final minute (red numeral, pulsing clock) · progress line">
         <div className="flex flex-col gap-4">
           <TopBar hud={mockHud} model="claude-sonnet-5-5" effort="low" aiEnabled spendCap={1} />
-          <TopBar hud={{ ...mockHud, matchMs: 4_500, remaining: 42, nextZone: null, departing: "G03", phase: "departure", worldClock: "DAY 1 · 18:10" }} model={null} effort={null} aiEnabled={false} spendCap={1} departingName="Megumi Eto" />
+          <TopBar hud={{ ...mockHud, matchMs: 4_500, remaining: 42, nextZone: null, school: { sector: "E5", inMs: GAME.SCHOOL_ACTIVATES_MS - 4_500 }, departing: "G03", phase: "departure", worldClock: "DAY 1 · 18:10" }} model={null} effort={null} aiEnabled={false} spendCap={1} departingName="Megumi Eto" />
+          <TopBar hud={{ ...mockHud, matchMs: 50_000, remaining: 42, nextZone: { sector: "B2", inMs: 55_000 }, school: { sector: "E5", inMs: GAME.SCHOOL_ACTIVATES_MS - 50_000 }, departing: "B14", phase: "departure", worldClock: "DAY 1 · 21:00" }} model="claude-haiku-5-5" effort="low" aiEnabled spendCap={0.5} departingName="Hiroki Sugimura" />
           <TopBar hud={{ ...mockHud, matchMs: 372_000, remaining: 4, costUsd: 1.0012, spendCapReached: true }} model="claude-opus-5-5" effort="high" aiEnabled spendCap={1} />
           <TopBar hud={{ ...mockHud, degraded: "rate_limit" }} model="claude-fable-5-2" effort="medium" aiEnabled spendCap={2} />
-          <TopBar hud={{ ...mockHud, matchMs: 300_000, remaining: 9, dayFrac: 0.1, worldClock: "DAY 3 · 02:24" }} model={null} effort={null} aiEnabled={false} spendCap={1} />
-          <TopBar hud={{ ...mockHud, matchMs: 395_000, remaining: 2, nextZone: null, dayFrac: 0.3 }} model={null} effort={null} aiEnabled={false} spendCap={1} />
+          <TopBar hud={{ ...mockHud, matchMs: GAME.MATCH_MS - 45_000, remaining: 9, dayFrac: 0.1, worldClock: "DAY 3 · 02:24" }} model={null} effort={null} aiEnabled={false} spendCap={1} />
+          <TopBar hud={{ ...mockHud, matchMs: GAME.MATCH_MS - 25_000, remaining: 2, nextZone: null, dayFrac: 0.3 }} model={null} effort={null} aiEnabled={false} spendCap={1} />
         </div>
       </Section>
 
@@ -388,9 +396,8 @@ export default function Playground() {
             <Toasts
               align="right"
               toasts={[
-                { id: 901, kind: "collar", title: "Collar detonated — time limit", detail: "Boy No.4 Yoshitoki Kuninobu", atMs: 420_000 },
-                { id: 902, kind: "collar", title: "Collar detonated — time limit", detail: "Girl No.7 Yukie Utsumi", atMs: 420_000 },
-                { id: 903, kind: "collar", title: "Collar detonated — time limit", detail: "Boy No.12 Kazuo Kiriyama", atMs: 420_400 },
+                { id: 901, kind: "collar", title: "9 students — collar detonated in forbidden zone E5", detail: "Yoshitoki Kuninobu · Yukie Utsumi · Kazuo Kiriyama and 6 more", atMs: GAME.MATCH_MS - 120_000 },
+                { id: 903, kind: "collar", title: "Collar detonated — time limit", detail: "Boy No.12 Kazuo Kiriyama", atMs: GAME.MATCH_MS },
                 { id: 904, kind: "info", title: "Click any student to open their file", detail: "scroll to zoom · ? for keys", atMs: 0 },
               ]}
             />
@@ -431,10 +438,11 @@ export default function Playground() {
       <Section id="log" title="Program log" note="right half with no student selected · early match · busy mid-game · filtered views · end of match (real bot match, seed LIGHTHOUSE-1463)">
         <div className="flex flex-wrap items-start gap-8">
           <LogFrame at={50_000} label="Early match · 0:50" />
-          <LogFrame at={200_000} label="Busy mid-game · 3:20" />
-          <LogFrame at={300_000} filter="deaths" label="Filtered · deaths · 5:00" />
-          <LogFrame at={300_000} filter="alliances" label="Filtered · alliances & betrayals · 5:00" />
-          <LogFrame at={300_000} filter="messages" label="Filtered · messages · 5:00" />
+          <LogFrame at={360_000} label="Busy mid-game · 6:00" />
+          <LogFrame at={420_000} filter="deaths" coalesced label="Coalesced deaths · 9 collars in E5 within 1 s · click + to list the names" />
+          <LogFrame at={540_000} filter="deaths" label="Filtered · deaths · 9:00" />
+          <LogFrame at={540_000} filter="alliances" label="Filtered · alliances & betrayals · 9:00" />
+          <LogFrame at={540_000} filter="messages" label="Filtered · messages · 9:00" />
           <LogFrame at={GAME.MATCH_MS + 1000} label="End of match · full record" />
         </div>
       </Section>

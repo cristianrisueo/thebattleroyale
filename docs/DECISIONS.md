@@ -21,7 +21,7 @@ One line per non-obvious decision: what, and why.
 - ~~The open student file docks over the lab half~~ Superseded: the dossier now replaces the right-hand sheet (file swap); nothing floats over the map.
 - "Remaining" in an agent's observation counts only deaths announced on the PA, as in the novel's premise. The top bar shows the true count to spectators.
 - Default model in the config panel: Haiku 5.5 at low effort. It is the cheapest (≈ $0.25 per match) and plays well in the spike and the verification match, which fits a bring-your-own-key spectator game.
-- Scheduler: concurrency 6, priority by trigger, oldest first within a priority. The observation is rebuilt at dispatch, so time spent in the queue never feeds an agent stale data. Backpressure comes from the engine's one-pending-decision-per-student rule, so there is no queue-wait fallback: a student keeps its current intent while it waits.
+- ~~Scheduler: concurrency 6, priority by trigger, oldest first within a priority. The observation is rebuilt at dispatch, so time spent in the queue never feeds an agent stale data. Backpressure comes from the engine's one-pending-decision-per-student rule, so there is no queue-wait fallback: a student keeps its current intent while it waits.~~ Replaced for the 15-minute match: adaptive concurrency from 8, zone_threat first, timeouts from enqueue with a heuristic fallback, interim heuristic intents (see below).
 - Spend cap is checked before every dispatch against actual cost plus projected in-flight cost. Once it is reached, queued and future decisions go to the heuristics, and the top bar shows the badge.
 - Errors: a rate limit gives a 4 s dispatch backoff and the amber badge for 15 s. Network or server errors give a 2 s backoff. An auth error mid-match switches the rest of the match to heuristics. Each failed decision is still decided by the heuristic and logged with its outcome.
 - PA announcer: Haiku 5.5 at low effort, no matter which agent model is chosen. The banner waits up to 3.5 s for the rewrite, so the typewriter never restarts on new text. If the rewrite fails the fact check or times out, the template is shown. Agents then see whichever text was shown.
@@ -45,9 +45,23 @@ One line per non-obvious decision: what, and why.
 - Day/night grade as a group tint on the print container instead of a `ColorMatrixFilter`: the grade matrices are near-diagonal, and the filter cost a full-layer render pass every frame.
 - Zones stop at the coast through a baked "sea-over" sprite (the chart with land punched out) drawn above the zone layer, instead of a sprite mask (another full-layer pass per frame).
 - Map post effects (scanlines, rolling band, 12 fps grain, vignette) are CSS over the canvas with plain alpha: `mix-blend-mode` and `backdrop-filter` over a canvas that repaints every frame cost frames.
-- The 2× zoom re-bake (~6 M pixels) runs as a generator in 8 ms slices; the old chart stays up until it is ready.
+- ~~The 2× zoom re-bake (~6 M pixels) runs as a generator in 8 ms slices; the old chart stays up until it is ready.~~ The bake runs in a Web Worker (OffscreenCanvas); the time-sliced main-thread bake is the fallback.
 - Toast placement: the bottom corner away from the selected student, or away from the survivors' centroid once ten or fewer remain; bursts within 1.5 s of match time coalesce into one slip.
 - Endgame camera: frames the survivors automatically once ten or fewer remain (zoom capped at 2.4×); any wheel or drag hands control to the viewer for 12 s.
 - Red is no longer used for hover states on names and buttons (hover underlines instead): red means death or active danger only.
 - The FPS meter is on `P`, because the backtick already opens the dev console.
 - The endgame camera and micro-labels count every living student, not only the departed: counting the departed made the first seconds of departures (≤ 10 out) zoom onto the school.
+- The chart-bake worker is bundled by esbuild into `public/workers/bake.js` (prebuild/predev) and loaded by URL: Turbopack copies `new URL("./x.ts", import.meta.url)` as a raw asset instead of bundling it. Summit height labels are drawn on the main thread so they use the page font.
+- Renderer resolution capped at `min(1.5, devicePixelRatio)` (the baked chart stays at up to 2×, so the print stays sharp); `powerPreference: "high-performance"`. The profile showed canvas fill at 2× and the signal layer as the dominant GPU costs at 1920@2×.
+- Adaptive quality steps down after a 2 s average below 50 fps (grain off, then the fog cached at half resolution with its drift frozen, then 6-point trails) and back up after 10 s at ≥ 58 fps; a step down within 15 s of a step up holds the level for 60 s, so it never oscillates.
+- Identifiers never break across lines: one helper (`src/ui/glue.tsx`) wraps student numbers, sectors, times, money, seeds and hyphenated codes in nowrap spans; meta headers wrap only at " · ".
+- Match length 15:00, and every time-based value derives from `GAME.MATCH_MS` (phase thresholds as fractions in `GAME.PHASE`).
+- The zone schedule is computed backwards from the end: 57 forbiddable sectors less 2 left safe need 19 batches at ≤ 3, which a fixed 45 s cadence from 0:30 cannot fit before the last announcement at 13:00, so the gap is `clamp(time left ÷ batches left, 35 s, 45 s)`.
+- Zones are picked per batch at announcement time (edge of the safe area, connectivity kept, reachability checked at 80% speed with a 1.5× margin) instead of from a queue fixed at match start: a fixed queue cannot know where students stand.
+- A batch never activates in the same second as another (it is pushed by 2 s), so a stalemate batch never lands on a cycle batch's timer.
+- The school is announced at the first departure, with a countdown, and activates 60 s after the last departure; departures are scripted exits, and the first decision is the `arrived` on leaving the school sector, so no LLM call gates leaving.
+- Zone override at 1.3× the walking time to safety, checked every 250 ms against the path of the current plan (not only its destination), so a slow or confused agent is pulled out but a plan that already leaves is left alone.
+- Movement steers around active forbidden sectors on the way to a destination outside them: walking straight across one on the way to safety killed students in slow-LLM runs.
+- LLM timeouts count from enqueue and the controller runs on match time (`match.t`), so the same scheduler is measured headless in `balance.ts --slow` with a mock agent.
+- Program Log coalescing applies only to collar deaths (same sector within 1 s, or the time limit): combat deaths keep their own line because each has a killer and a weapon.
+

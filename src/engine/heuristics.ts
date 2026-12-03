@@ -2,10 +2,10 @@
 // Five archetypes, decided from the same Observation an LLM agent would get
 // (plus the student's own roster entry). All randomness from match.botRng.
 
-import { GAME } from "@/config/game";
+import { GAME, phaseAt } from "@/config/game";
 import { ROSTER_BY_ID } from "@/config/roster";
 import { WEAPONS, attackProfile } from "@/config/weapons";
-import { SECTOR_BY_NAME, playableSectors, sectorAt } from "./map";
+import { SCHOOL, SECTOR_BY_NAME, playableSectors, sectorAt, walkablePointIn } from "./map";
 import type { Controller, DecisionRequest, Match } from "./match";
 import { SAY_LINES, thoughtFor, type Situation } from "./thoughts";
 import type { ActInput, Archetype, Observation, StudentId, VisibleStudent } from "./types";
@@ -50,17 +50,17 @@ export function heuristicDecide(m: Match, id: StudentId, o: Observation): ActInp
   const self = o.self;
   const armedSelf = attackProfile(st.weapon).id !== "fists";
   const friends = new Set([...(me.friends ?? []), ...(me.seeks ?? [])]);
-  const late = o.matchMs > 5.5 * 60_000 || o.remaining <= 4;
-  const endgame = o.matchMs > 4.5 * 60_000;
+  const late = o.matchMs > phaseAt(GAME.PHASE.late) || o.remaining <= 4;
+  const endgame = o.matchMs > phaseAt(GAME.PHASE.endgame);
+  const desperate = phaseAt(GAME.PHASE.desperate);
   const safe = safeSectorsFor(o);
   const others = o.visible.filter((v) => !v.ally && v.weaponCategory !== "unknown");
   const threatening = (v: VisibleStudent) => v.weaponCategory === "firearm" || v.weaponCategory === "melee" || v.weaponCategory === "thrown";
   const myRange = attackProfile(st.weapon).range;
 
-  // 1) Zone threat: leave forbidden / soon-forbidden ground first.
-  const urgent = new Set([...o.zones.active, ...o.zones.announced.filter((z) => z.activatesInMs < 30_000).map((z) => z.sector)]);
-  if (urgent.has(self.sector) && safe.length) {
-    const target = nearestSector(safe, self.x, self.y);
+  // 1) Zone threat: leaving an announced or forbidden sector comes first, always.
+  if (o.zoneAlert && safe.length) {
+    const target = o.zoneAlert.safeSector && safe.includes(o.zoneAlert.safeSector) ? o.zoneAlert.safeSector : nearestSector(safe, self.x, self.y);
     if (target) return { action: "move_to", sector: target, thought: T("zone", { s: target }) };
   }
 
@@ -90,9 +90,9 @@ export function heuristicDecide(m: Match, id: StudentId, o: Observation): ActInp
   }
 
   // 4b) The very end: only allies left in sight, and only one can walk out.
-  if (!others.length && o.matchMs > 6 * 60_000) {
+  if (!others.length && o.matchMs > desperate) {
     const ally = o.visible.find((v) => v.ally);
-    const patience = arch === "pacifist" ? 6.4 * 60_000 : arch === "seeker" ? 6.2 * 60_000 : 6 * 60_000;
+    const patience = arch === "pacifist" ? phaseAt(GAME.PHASE.patiencePacifist) : arch === "seeker" ? phaseAt(GAME.PHASE.patienceSeeker) : desperate;
     if (ally && o.matchMs > patience) return { action: "attack", target_id: ally.id, thought: T("betray", { t: ally.name }) };
   }
 
@@ -104,7 +104,7 @@ export function heuristicDecide(m: Match, id: StudentId, o: Observation): ActInp
     const dangerClose = others.find((v) => threatening(v) && v.distance < 40);
 
     // Everyone gets desperate at the very end.
-    if (late && (armedSelf || HP_RANK[near.hpBand] >= 1 || o.matchMs > 6 * 60_000) && (arch !== "pacifist" || o.remaining <= 3 || o.matchMs > 6 * 60_000)) {
+    if (late && (armedSelf || HP_RANK[near.hpBand] >= 1 || o.matchMs > desperate) && (arch !== "pacifist" || o.remaining <= 3 || o.matchMs > desperate)) {
       return { action: "attack", target_id: near.id, thought: T(arch === "pacifist" ? "fight_back" : "hunt", { t: near.name }) };
     }
     if (friendInSight && arch !== "hunter" && !late) {
@@ -216,6 +216,52 @@ export function heuristicDecide(m: Match, id: StudentId, o: Observation): ActInp
       return { action: "move_to", sector: target, thought: T(isDepart ? "depart" : "roam", { s: target }) };
     }
   }
+}
+
+/**
+ * Scripted exit from the school (no decision involved): a destination that suits
+ * the archetype, spread around the compass by departure order so the class
+ * scatters. Hunters head for the middle of the island, hiders and pacifists for
+ * forest or hills, seekers toward a friend who already left, opportunists anywhere.
+ */
+export function exitDestination(m: Match, id: StudentId): { sector: string; x: number; y: number } {
+  const rng = m.botRng;
+  const me = ROSTER_BY_ID[id];
+  const order = m.departureOrder.indexOf(id);
+  const heading = order * 2.399963 + rng.range(-0.35, 0.35); // golden angle: even spread
+  const danger = new Set([...m.zones.keys()]);
+  const pool = playableSectors().filter((p) => p.name !== SCHOOL.name && !danger.has(p.name));
+  const center = { x: GAME.WORLD / 2, y: GAME.WORLD / 2 };
+  let friendAt: { x: number; y: number } | null = null;
+  if (me.archetype === "seeker") {
+    for (const f of [...(me.seeks ?? []), ...(me.friends ?? [])]) {
+      const o = m.byId.get(f);
+      if (o && o.alive && o.departed) {
+        friendAt = { x: o.intent.x, y: o.intent.y };
+        break;
+      }
+    }
+  }
+  let best = pool[0];
+  let bestK = -Infinity;
+  for (const p of pool) {
+    const dx = p.cx - SCHOOL.x, dy = p.cy - SCHOOL.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 120) continue; // at least a sector away
+    const off = Math.abs(((Math.atan2(dy, dx) - heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    let k = -off * 120 - Math.abs(d - 240) * 0.4 + rng.range(0, 40);
+    const cover = p.terrain === "forest" || p.terrain === "hills";
+    if (me.archetype === "hider" || me.archetype === "pacifist") k += cover ? 90 : -40;
+    if (me.archetype === "hunter") k += 80 - Math.hypot(p.cx - center.x, p.cy - center.y) * 0.35;
+    if (me.archetype === "opportunist" && p.terrain === "village") k += 40;
+    if (friendAt) k += 140 - Math.hypot(p.cx - friendAt.x, p.cy - friendAt.y) * 0.6;
+    if (k > bestK) {
+      bestK = k;
+      best = p;
+    }
+  }
+  const pt = walkablePointIn(best.name, best.cx + rng.range(-25, 25), best.cy + rng.range(-25, 25)) ?? { x: best.cx, y: best.cy };
+  return { sector: best.name, x: pt.x, y: pt.y };
 }
 
 /** Synchronous controller for the no-AI mode and headless balance runs. */

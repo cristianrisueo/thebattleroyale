@@ -1,12 +1,13 @@
 "use client";
 
 import { motion } from "motion/react";
-import { formatClock } from "@/config/game";
+import { GAME, formatClock } from "@/config/game";
 import { classLabel } from "@/config/roster";
 import { MODEL_BY_ID } from "@/config/models";
 import { WEAPONS } from "@/config/weapons";
 import type { MatchSettings, MatchStats, StudentView } from "@/store/view";
 import { IconRerun } from "./icons";
+import { Glue } from "./glue";
 import { Button, DossierPhoto, Kanji, Label, Stamp, WeaponLine, cx } from "./primitives";
 
 const fmtInt = (n: number) => n.toLocaleString("en-US");
@@ -17,7 +18,7 @@ function Stat({ label, value, sub }: { label: string; value: React.ReactNode; su
     <div className="border-t border-chalk/10 pt-2">
       <Label tone="faint">{label}</Label>
       <div className="tnum mt-1 font-mono text-[18px] font-medium leading-none text-chalk">{value}</div>
-      {sub && <div className="mt-1 font-mono text-[10px] leading-snug text-chalk-mute">{sub}</div>}
+      {sub && <div className="mt-1 font-mono text-[10px] leading-snug text-chalk-mute">{typeof sub === "string" ? <Glue>{sub}</Glue> : sub}</div>}
     </div>
   );
 }
@@ -46,8 +47,8 @@ export function EndScreen({
   onReview?: () => void;
 }) {
   const killers = [...students].filter((s) => s.kills > 0).sort((a, b) => b.kills - a.kills || a.number - b.number).slice(0, 5);
-  const fallbacks = stats.decisions - (stats.byOutcome.ok ?? 0) - (stats.byOutcome.heuristic ?? 0);
-  const aiDecisions = stats.decisions - (stats.byOutcome.heuristic ?? 0);
+  const fallbacks = (["fallback_timeout", "fallback_refusal", "fallback_invalid", "fallback_error"] as const).reduce((n, k) => n + (stats.byOutcome[k] ?? 0), 0);
+  const aiDecisions = (stats.byOutcome.ok ?? 0) + fallbacks;
   const fbRate = aiDecisions > 0 ? fallbacks / aiDecisions : 0;
   const spec = settings.model ? MODEL_BY_ID[settings.model] : null;
   const lastAlive = students.filter((s) => s.cause === "collar");
@@ -62,7 +63,7 @@ export function EndScreen({
     >
       {/* "The record": the map stays visible behind a 70% scrim; the paper half is covered so no text collides */}
       <div className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-bg-room/70" />
-      <div className="pointer-events-none absolute inset-y-0 right-0 w-1/2 bg-bg-room/96" />
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-1/2 bg-bg-room" />
       <div className="relative grid w-[min(1240px,94vw)] grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-10">
         {/* Hero */}
         <motion.div initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.4, delay: 0.1, ease: [0.25, 1, 0.5, 1] }}>
@@ -78,7 +79,7 @@ export function EndScreen({
               </div>
               <div className="flex min-w-0 flex-1 flex-col pt-1">
                 <Label>{prog} · winner</Label>
-                <div className="mt-3 font-display text-[14px] font-medium uppercase tracking-[0.2em] text-program">{classLabel(winner.id)}</div>
+                <div className="mt-3 whitespace-nowrap font-display text-[14px] font-medium uppercase tracking-[0.2em] text-program">{classLabel(winner.id)}</div>
                 <button type="button" onClick={() => onSelect?.(winner.id)} title="Open file" className="text-left font-display text-[44px] font-semibold uppercase leading-[0.95] text-ink underline-offset-4 transition-colors hover:underline">
                   {winner.name}
                 </button>
@@ -119,7 +120,7 @@ export function EndScreen({
                   </Stamp>
                 </div>
                 <p className="mt-9 max-w-[420px] text-[13px] leading-[1.55] text-chalk-dim">
-                  More than one student was still alive at 7:00. Under the rules of the Program, every remaining collar detonated.
+                  More than one student was still alive at {formatClock(GAME.MATCH_MS)}. Under the rules of the Program, every remaining collar detonated.
                 </p>
               </div>
               {lastAlive.length > 0 && (
@@ -174,7 +175,15 @@ export function EndScreen({
           </div>
           <div className="mt-2 grid grid-cols-3 gap-x-6 gap-y-4">
             <Stat label="Duration" value={formatClock(stats.durationMs)} />
-            <Stat label="Decisions" value={fmtInt(stats.decisions)} sub={settings.aiEnabled && spec ? `${spec.badge} · ${settings.effort}` : "heuristic bots"} />
+            <Stat
+              label="Decisions"
+              value={fmtInt(stats.decisions)}
+              sub={
+                settings.aiEnabled && spec
+                  ? `${spec.badge} · ${settings.effort}${stats.scheduler ? ` · concurrency ${stats.scheduler.concurrencyMin}–${stats.scheduler.concurrencyMax}` : ""} · ${stats.overrides} zone overrides`
+                  : `heuristic bots · ${stats.overrides} zone overrides`
+              }
+            />
             <Stat
               label="Fallback rate"
               value={settings.aiEnabled ? `${(fbRate * 100).toFixed(1)}%` : "—"}

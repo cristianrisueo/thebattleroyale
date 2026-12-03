@@ -7,6 +7,7 @@
  *
  *   npx tsx scripts/refusal-spike.ts [--cap 3] [--out path] [--tag name]
  */
+import { GAME } from "../src/config/game";
 import { writeFileSync } from "node:fs";
 import type { Effort, Observation } from "../src/engine/types";
 import { callAgent, makeClient, type AgentCallResult } from "../src/agents/client";
@@ -50,7 +51,8 @@ function obs(p: {
   return {
     trigger: p.trigger,
     matchMs: p.ms,
-    matchTotalMs: 420_000,
+    matchTotalMs: GAME.MATCH_MS,
+    zoneAlert: null,
     worldClock: "DAY 2 · 03:20",
     remaining: p.remaining,
     self: {

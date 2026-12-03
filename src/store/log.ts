@@ -68,8 +68,10 @@ export interface LogEntry {
   text?: string;
   speaker?: string;
   source?: "llm" | "template";
-  /** Departure batches: who left, in order. */
+  /** Departure batches: who left, in order. Coalesced deaths: who died. */
   ids?: StudentId[];
+  /** Coalesced deaths: cause + sector, so later deaths can join the entry. */
+  group?: string;
   /** Bumped when an entry changes in place (batches, announcement rewrites, proposal text). */
   rev: number;
 }
@@ -131,6 +133,7 @@ const OUTCOME_TAG: Record<string, string> = {
   fallback_refusal: "refusal → bot",
   fallback_invalid: "invalid → bot",
   fallback_error: "error → bot",
+  zone_override: "zone override",
 };
 
 function sectorList(sectors: string[]): Seg[] {
@@ -140,6 +143,11 @@ function sectorList(sectors: string[]): Seg[] {
     out.push({ sector: s });
   });
   return out;
+}
+
+/** Header of a coalesced death entry: "24 STUDENTS — COLLAR DETONATED IN FORBIDDEN ZONE E5". */
+export function groupDeathSegs(n: number, cause: "zone" | "collar", sector: string): Seg[] {
+  return cause === "zone" ? [`${n} STUDENTS — COLLAR DETONATED IN FORBIDDEN ZONE `, { sector }] : [`${n} STUDENTS — COLLARS DETONATED AT THE TIME LIMIT`];
 }
 
 export class MatchLog {
@@ -210,7 +218,7 @@ export class MatchLog {
         const segs: Seg[] = [`${e.trigger.replace("_", " ")} → ${ACTION_WORD[e.action] ?? e.action}`];
         if (e.targetId) segs.push(" ", { id: e.targetId });
         if (e.sector) segs.push(" ", { sector: e.sector });
-        this.act(e.id, { t: e.t, kind: "decision", segs, sub: e.thought || undefined, tag: OUTCOME_TAG[e.outcome], tone: e.outcome.startsWith("fallback") ? "amber" : "ink" });
+        this.act(e.id, { t: e.t, kind: "decision", segs, sub: e.thought || undefined, tag: OUTCOME_TAG[e.outcome], tone: e.outcome.startsWith("fallback") || e.outcome === "zone_override" ? "amber" : "ink" });
         // The proposal's message travels on the decision that follows alliance_proposed.
         if (e.action === "propose_alliance" && e.message) {
           const p = this.lastProposal.get(e.id);
@@ -223,13 +231,26 @@ export class MatchLog {
       }
       case "death": {
         this.deaths++;
+        // Simultaneous collar deaths (same cause and sector, within 1 s) share one entry.
+        if (e.cause !== "combat") {
+          const group = e.cause === "zone" ? `zone:${e.sector}` : "collar";
+          const prev = [...this.entries].reverse().find((x) => x.kind === "death" && x.group === group && e.t - x.t <= 1000);
+          if (prev) {
+            prev.ids!.push(e.id);
+            prev.t = e.t;
+            prev.segs = groupDeathSegs(prev.ids!.length, e.cause, e.sector);
+            prev.rev++;
+            this.act(e.id, { t: e.t, kind: "death", segs: e.cause === "zone" ? ["Collar detonated in forbidden zone ", { sector: e.sector }] : ["Collar detonated at the time limit"], tone: "red" });
+            break;
+          }
+        }
         const segs: Seg[] =
           e.cause === "combat" && e.killerId
             ? [{ id: e.id }, " killed by ", { id: e.killerId }, ` · ${WEAPONS[e.weapon ?? "fists"].name.toLowerCase()} · `, { sector: e.sector }]
             : e.cause === "zone"
               ? [{ id: e.id }, " · collar detonated in forbidden zone ", { sector: e.sector }]
               : [{ id: e.id }, " · collar detonated at the time limit · ", { sector: e.sector }];
-        this.add({ t: e.t, kind: "death", segs });
+        this.add({ t: e.t, kind: "death", segs, ids: [e.id], group: e.cause === "combat" ? undefined : e.cause === "zone" ? `zone:${e.sector}` : "collar" });
         this.act(e.id, {
           t: e.t,
           kind: "death",

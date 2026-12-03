@@ -59,21 +59,21 @@ If a lab feature needs data that is not in the events, write it down as an engin
 
 **Prompt vs engine**
 1. The shared prompt says bare hands deal 7 damage; the engine uses 11 (`WEAPONS.fists`, raised during balance tuning).
-2. The prompt says announcements come every 60 s; endgame announcements come every 30 s (4:10, 4:40, 5:10, 5:40), plus stalemate ones.
-3. The prompt says a stalemate adds "an extra sector"; the engine adds 2 after 30 s with no death.
-4. The prompt does not mention the 10 s collar grace in an active zone.
+2. The prompt says announcements come "roughly every 45 s"; the backward schedule can shorten the gap to 35 s when many sectors remain.
+3. ~~Stalemate wording~~ fixed: the prompt now says the next announcement comes early.
+4. ~~Collar grace missing~~ fixed: the prompt states the 10 s grace.
 Fixing these is an agents change (outside lab scope); re-run a small spike afterwards.
 
 **Event log**
 5. The announcer's rewrite is not in the event log. `announcement` events always carry the template text and `source: "template"`; the rewritten text only reaches the store's `announcement` and the match's latest-announcement text that agents read. `MatchLog` patches the shown text into its PA entry (`setAnnouncementText`), so the live Program Log is correct, but a log rebuilt from saved events (`logFromEvents`) shows the template.
-6. Queue wait is not recorded: `decision.latencyMs` is API latency only; the time between the engine's request and dispatch is not on the event.
+6. Queue wait is not recorded on the event: `decision.latencyMs` is API latency only. Requests that waited past their timeout in the queue show as `fallback_timeout` with detail "queued N s without a free slot", and `stats.scheduler.queueTimeouts` counts them.
 7. Announcer failures (fact-check rejections, timeouts) are not logged, and announcer calls do not check the spend cap (their cost is still counted).
 
 **AI runtime**
-8. A full 7-minute AI match has never been run; only a 75 s Haiku-low verification (177 decisions, 99.4% ok). At ≈ 2.4 decisions/s with concurrency 6, 42 students can trigger more decisions than the scheduler serves, so the queue grows in busy phases; nobody has measured this over a full match.
+8. One full 15-minute AI match has been run (Haiku low, cap $0.50 reached at 8:40; 87.8% ok, 0.3% fallback, concurrency 8 → 16, no 429s; see RETRO). Larger models and higher efforts are unmeasured over a full match.
 9. A mid-match auth failure switches the rest of the match to heuristics without a top-bar badge (only the decision outcomes show it).
-10. Simulation speed (dev console) changes match time but not API latency, so AI outcomes depend on speed. AI matches are not reproducible by design.
-11. No adaptive concurrency on rate limits (fixed 4 s backoff).
+10. Simulation speed (dev console) changes match time but not API latency, so AI outcomes depend on speed; since timeouts are counted in match time from enqueue, at 2×+ more decisions time out to the heuristic. AI matches are not reproducible by design.
+11. ~~No adaptive concurrency~~ fixed: concurrency starts at 8, halves on 429 or overload (floor 2) and grows by one after 12 healthy answers (ceiling 16).
 
 **Game and UI**
 12. Hunters never win under the heuristics (they fight early and wear down). LLM agents may differ.

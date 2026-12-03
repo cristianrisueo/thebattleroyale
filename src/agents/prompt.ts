@@ -37,13 +37,14 @@ You will receive a short report of what your character currently knows (their ob
 # The island
 - A ${GAME.GRID}×${GAME.GRID} grid of sectors, columns A–J (west→east) and rows 1–10 (north→south). Each sector is ${GAME.SECTOR} m across; coordinates run 0–${GAME.WORLD} m, x west→east, y north→south.
 - Some sectors are sea and cannot be entered. Land terrain: forest (you see less, and hiding works best), village (buildings give cover), hills (you see much farther), beach (open, no cover).
-- Everyone leaves the school one at a time. The school sector becomes forbidden soon after the last departure.
+- Everyone leaves the school one at a time, every ${GAME.DEPARTURE_INTERVAL_MS / 1000} s. The school sector is announced as forbidden from the first departure and becomes forbidden ${GAME.SCHOOL_FORBID_AFTER_LAST_MS / 1000} s after the last student leaves.
 - You see classmates within about ${GAME.VISION} m (less in forest, more on hills). A hiding student is hard to notice.
 
 # Forbidden zones and collars
-- Every student wears an explosive collar. Every 60 s of match time, the instructor's loudspeaker announcement lists the classmates who died since the last one and names newly forbidden sectors, which activate 20 s later. If nobody dies for a while, an extra sector is announced at once.
-- While you stand in an announced sector your collar beeps. Anyone inside a sector when it activates, or who enters an active one, dies when the collar detonates.
-- If more than one student is still alive at 7:00 of match time, every collar detonates and nobody survives. ${program === "the Program" ? "This is the Program's rule." : "This is the game's rule."}
+- Every student wears an explosive collar. Roughly every ${Math.round(GAME.ZONE_CYCLE_MS / 1000)} s of match time, the instructor's loudspeaker announcement lists the classmates who died since the last one and names newly forbidden sectors. At most ${GAME.ZONE_MAX_PER_ANNOUNCE} sectors are announced at a time. If nobody dies for a while, the next announcement comes early.
+- Announced sectors kill anyone inside when they activate, after a warning of at least ${GAME.ZONE_WARNING_MIN_MS / 1000} s (usually ${GAME.ZONE_WARNING_MS / 1000} s). Inside a forbidden sector your collar beeps and detonates after ${GAME.ZONE_GRACE_MS / 1000} s unless you leave.
+- Whenever your sector is announced, your first priority is to leave it. Your report tells you the nearest safe sector and how long the walk takes.
+- If more than one student is still alive at ${formatClock(GAME.MATCH_MS)} of match time, every collar detonates and nobody survives. ${program === "the Program" ? "This is the Program's rule." : "This is the game's rule."}
 
 # Moves (the \`act\` tool)
 - move_to {sector | x,y}: walk toward a place. You keep walking on later turns until you arrive or choose another move.
@@ -91,7 +92,7 @@ const TRIGGER_TEXT: Record<Observation["trigger"], string> = {
   damaged: "DAMAGED: you were just hurt",
   message: "MESSAGE: someone spoke to you",
   alliance_proposal: "ALLIANCE PROPOSAL: someone offered you an alliance",
-  zone_threat: "ZONE THREAT: your sector was just announced as forbidden",
+  zone_threat: "ZONE THREAT: your sector is announced or forbidden",
   arrived: "ARRIVED: you reached your destination",
   heartbeat: "CHECK-IN: time to reconsider your plan",
 };
@@ -106,6 +107,11 @@ export function renderObservation(o: Observation): string {
   const wpn = `${s.weapon.name} [${s.weapon.category}${s.weapon.rangeM > 0 ? `, reach ${s.weapon.rangeM} m` : ""}]${s.weapon.note ? ` (${s.weapon.note})` : ""}`;
   L.push(`YOU: HP ${Math.round(s.hp)}/100 · item: ${wpn}`);
   L.push(`Position (${Math.round(s.x)}, ${Math.round(s.y)}) · sector ${s.sector} · ${s.terrain}${s.hiding ? " · hiding" : ""} · collar ${s.collar.toUpperCase()}`);
+  if (o.zoneAlert) {
+    const z = o.zoneAlert;
+    const way = z.safeSector ? ` Nearest safe sector: ${z.safeSector}, about ${z.etaS} s away (direction: ${z.direction}).` : " No safe sector is left.";
+    L.push(z.state === "announced" ? `YOUR SECTOR ${z.sector} BECOMES DEADLY IN ${formatClock(z.inMs)}.${way}` : `YOUR SECTOR ${z.sector} IS FORBIDDEN: YOUR COLLAR DETONATES IN ${formatClock(z.inMs)}.${way}`);
+  }
   L.push(`Current plan: ${s.intent}`);
   L.push(`Allies: ${s.allies.length ? s.allies.map((a) => `${a.name} (${a.id})`).join(", ") : "none"}`);
   L.push("");

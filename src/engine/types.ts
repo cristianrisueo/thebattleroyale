@@ -102,6 +102,16 @@ export interface Observation {
   messages: InboxMessage[];
   proposals: InboxMessage[];
   zones: { active: string[]; announced: { sector: string; activatesInMs: number }[] };
+  /** Set when the student's own sector is announced or forbidden: plain warning with the way out. */
+  zoneAlert: {
+    sector: string;
+    state: "announced" | "active";
+    /** Until activation (announced) or until the collar detonates (active). */
+    inMs: number;
+    safeSector: string | null;
+    etaS: number | null;
+    direction: string | null;
+  } | null;
   latestAnnouncement: { atMs: number; text: string } | null;
   confirmedDead: string[]; // names announced dead so far
   memory: MemoryEntry[];

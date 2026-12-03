@@ -1,5 +1,6 @@
 // Mock data for /playground. Deterministic.
 
+import { GAME } from "@/config/game";
 import { ROSTER, resolveText } from "@/config/roster";
 import { ISSUABLE, type WeaponId } from "@/config/weapons";
 import { LAND_SECTORS, walkablePointIn } from "@/engine/map";
@@ -68,12 +69,13 @@ export const mockZones: ZoneView[] = [
 
 export const mockHud: HudView = {
   matchMs: 191_000,
-  totalMs: 420_000,
+  totalMs: GAME.MATCH_MS,
   remaining: 27,
   total: 42,
   worldClock: "DAY 2 · 18:30",
   dayFrac: 0.77,
   nextZone: { sector: "F4", inMs: 12_000 },
+  school: null,
   departing: null,
   costUsd: 0.0421,
   spendCapReached: false,
@@ -84,7 +86,7 @@ export const mockHud: HudView = {
 export const mockToasts: ToastView[] = [
   { id: 1, kind: "combat", title: "BOY No.12 YUTAKA SETO — ELIMINATED", detail: "GIRL No.11 MITSUKO SOUMA · SICKLE", atMs: 180_000 },
   { id: 2, kind: "zone", title: "COLLAR DETONATED — FORBIDDEN ZONE D4", detail: "GIRL No.5 IZUMI KANAI", atMs: 182_000 },
-  { id: 3, kind: "collar", title: "ALL COLLARS DETONATED", detail: "THE PROGRAM HAS NO SURVIVOR", atMs: 420_000 },
+  { id: 3, kind: "collar", title: "ALL COLLARS DETONATED", detail: "THE PROGRAM HAS NO SURVIVOR", atMs: GAME.MATCH_MS },
 ];
 
 export const mockAnnouncement: AnnouncementView = {
@@ -96,11 +98,13 @@ export const mockAnnouncement: AnnouncementView = {
 };
 
 export const mockStats: MatchStats = {
-  durationMs: 398_000,
+  durationMs: 774_000,
   decisions: 1284,
-  byOutcome: { ok: 1201, fallback_timeout: 41, fallback_refusal: 3, fallback_invalid: 12, fallback_error: 0, heuristic: 27 },
+  byOutcome: { ok: 1201, fallback_timeout: 41, fallback_refusal: 3, fallback_invalid: 12, fallback_error: 0, heuristic: 27, zone_override: 6 },
   refusals: 3,
   tokens: { input: 1_031_400, output: 402_800, cacheRead: 3_402_000, cacheWrite: 5_400 },
   costUsd: 0.412,
   estimate: { low: 0.28, high: 0.61 },
+  scheduler: { concurrency: 11, concurrencyMin: 6, concurrencyMax: 12, queueTimeouts: 9 },
+  overrides: 6,
 };

@@ -17,7 +17,7 @@ Student ids are stable: `B06` = Boy No.6, `G11` = Girl No.11. Names are resolved
 | `type` | Fields | When |
 |---|---|---|
 | `match_start` | `seed`, `aiEnabled`, `model`, `effort`, `weapons` (id → weapon), `departureOrder` (ids) | Once, at t=0. Weapons and departure order come only from the seed. |
-| `depart` | `id`, `weapon` | A student leaves the school (every 750 ms). |
+| `depart` | `id`, `weapon` | A student leaves the school (every 2 s) and walks toward a scripted exit destination. The first decision follows when they leave the school sector (trigger `arrived`). |
 | `decision` | `id`, `trigger`, `action`, `thought`, `targetId?`, `sector?`, `message?`, `accept?`, `outcome`, `source`, `latencyMs?`, `usage?`, `costUsd?`, `detail?` | Every decision, AI or heuristic, after it is executed. `detail` explains a degraded action (target out of sight, too far to talk, …). |
 | `refusal` | `id`, `model`, `detail?` | The model refused (`stop_reason: "refusal"` or a text-only decline). The heuristic decides instead; a `decision` with `outcome: "fallback_refusal"` follows. |
 | `spotted` | `id`, `targetId`, `distance` | A non-ally comes into a student's sight. |
@@ -31,7 +31,7 @@ Student ids are stable: `B06` = Boy No.6, `G11` = Girl No.11. Names are resolved
 | `betrayal` | `id`, `targetId` | A student attacks an ally; the alliance breaks. |
 | `pickup` | `id`, `weapon`, `dropped`, `fromId` | Swapped items with a body. |
 | `hide` | `id`, `hiding` | Started or stopped hiding. |
-| `zone_announced` | `sectors`, `activatesAt`, `reason` (`cycle` · `school` · `stalemate` · `endgame`) | Sectors will become forbidden at `activatesAt`. |
+| `zone_announced` | `sectors`, `activatesAt`, `reason` (`cycle` · `school` · `stalemate` · `endgame`) | Sectors will become forbidden at `activatesAt`: at most 3 per event, at least 60 s ahead (75 s normally). The school (`reason: "school"`) is announced at the first departure. `endgame` is kept in the type but no longer emitted: the final stretch is ordinary `cycle` batches scheduled backwards from the end. |
 | `zone_active` | `sectors` | Sectors are now forbidden. |
 | `collar` | `id`, `state` (`beeping` · `armed`), `sector` | Entered or left a forbidden sector. Beeping for 10 s detonates. |
 | `announcement` | `text`, `speaker`, `source` (`template` · `llm`), `dead`, `sectors` | A PA announcement. `dead` and `sectors` are the facts it must contain. |
@@ -39,15 +39,16 @@ Student ids are stable: `B06` = Boy No.6, `G11` = Girl No.11. Names are resolved
 
 ## Decision fields
 
-- `trigger`: `spotted` · `damaged` · `message` · `alliance_proposal` · `zone_threat` · `arrived` · `heartbeat`. One pending decision per student. Priority when several are queued: damaged > alliance_proposal > message > spotted > zone_threat > arrived > heartbeat. A student decides at most once every 3 s (1.5 s after taking damage) and at least every 10 s.
+- `trigger`: `spotted` · `damaged` · `message` · `alliance_proposal` · `zone_threat` · `arrived` · `heartbeat`. One pending decision per student. Priority when several are queued: zone_threat > damaged > spotted > alliance_proposal = message > arrived > heartbeat. A student decides at most once every 3 s (1.5 s after damage or a zone threat) and at least every 15 s.
 - `action`: `move_to` · `hide` · `attack` · `flee` · `pick_up` · `propose_alliance` · `respond_alliance` · `say` · `wait` (the `act` tool, `src/agents/tool.ts`).
 - `outcome`:
   - `ok`: the LLM's action was used.
-  - `heuristic`: no-AI mode.
-  - `fallback_timeout`: the call exceeded its timeout; the heuristic decided.
+  - `heuristic`: no-AI mode, the spend cap, or an interim heuristic intent while an LLM decision is pending (detail "interim while the decision is pending").
+  - `fallback_timeout`: no answer within the timeout, counted from when the request was queued (a request that waited too long in the queue is never sent); the heuristic decided.
   - `fallback_refusal`: the model refused; the heuristic decided.
   - `fallback_invalid`: no `act` call, or an invalid one; the heuristic decided.
   - `fallback_error`: network, rate limit, server or auth error; the heuristic decided. This value extends the outcomes in the spec.
+  - `zone_override`: the engine's safety net. The student was in an announced or forbidden sector with less than 1.3× its walking time to safety left, and its plan did not take it out in time, so the engine sent it to the nearest safe sector. Always `trigger: "zone_threat"`, `action: "move_to"`, `sector` = the safe sector, `source: "heuristic"`, `detail` "N s left, M s to D5".
 - `source`: `llm` when `outcome` is `ok`, otherwise `heuristic`.
 - `usage`: `{input, output, cacheRead, cacheWrite}` tokens; `costUsd` is computed from the prices in `src/config/models.ts`.
 

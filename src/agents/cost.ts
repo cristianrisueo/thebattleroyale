@@ -1,14 +1,19 @@
 // Pre-match cost estimate. Decisions per match are capped by the scheduler's
 // throughput (concurrency × match length ÷ latency) and by how many decisions a
-// match generates at most (heuristic balance runs: median ≈ 1,800). Latency and
-// tokens per call were measured in the M1 spike (docs/RETRO.md).
+// match generates at most (heuristic balance runs of the 15-minute match: median
+// ≈ 2,800). Latency and tokens per call were measured in the M1 spike (docs/RETRO.md).
 
+import { GAME } from "@/config/game";
 import { MODEL_BY_ID, TOKEN_PROFILE, costUsd } from "@/config/models";
 import type { Effort } from "@/engine/types";
 
-export const CONCURRENCY = 6;
-const MAX_DECISIONS = 1800;
-const MATCH_SECONDS = 375; // median match length ≈ 6:15
+/** Starting concurrency; the scheduler adapts between the min and max. */
+export const CONCURRENCY = 8;
+export const CONCURRENCY_MIN = 2;
+export const CONCURRENCY_MAX = 16;
+const MAX_DECISIONS = 2800;
+/** Median match length as a share of the hard end (balance: ≈ 12:30 of 15:00). */
+const MATCH_SECONDS = (GAME.MATCH_MS / 1000) * 0.83;
 
 /** Median seconds per call by effort (spike medians; medium/xhigh interpolated). */
 const LATENCY_S: Record<string, Record<Effort, number>> = {

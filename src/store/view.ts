@@ -77,6 +77,10 @@ export interface MatchStats {
   tokens: { input: number; output: number; cacheRead: number; cacheWrite: number };
   costUsd: number;
   estimate: { low: number; high: number } | null;
+  /** LLM scheduler: effective concurrency (current, lowest, highest) and requests dropped in the queue. */
+  scheduler: { concurrency: number; concurrencyMin: number; concurrencyMax: number; queueTimeouts: number } | null;
+  /** Zone safety-net rescues (decision outcome zone_override). */
+  overrides: number;
 }
 
 export interface HudView {
@@ -87,6 +91,8 @@ export interface HudView {
   worldClock: string;
   dayFrac: number;
   nextZone: { sector: string; inMs: number } | null;
+  /** The school's countdown, from the first departure until it is forbidden. */
+  school: { sector: string; inMs: number } | null;
   departing: StudentId | null;
   costUsd: number;
   spendCapReached: boolean;

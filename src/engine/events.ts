@@ -5,7 +5,7 @@
 import type { WeaponId } from "@/config/weapons";
 import type { ActionKind, DecisionTrigger, StudentId } from "./types";
 
-export type DecisionOutcome = "ok" | "heuristic" | "fallback_timeout" | "fallback_refusal" | "fallback_invalid" | "fallback_error";
+export type DecisionOutcome = "ok" | "heuristic" | "fallback_timeout" | "fallback_refusal" | "fallback_invalid" | "fallback_error" | "zone_override";
 export type DeathCause = "combat" | "zone" | "collar";
 export type ZoneReason = "cycle" | "school" | "stalemate" | "endgame";
 

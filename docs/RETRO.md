@@ -123,6 +123,69 @@ The scene's own CPU work stays under 1 ms; what costs frames is compositing. Rem
 
 Remaining known gap: §17.2 motion frame sequences were reviewed live in the playground "Map beats" bench (death, betrayal, zone activation, departure ping, boot, odometer) rather than exported as 12-frame strips.
 
+## Performance pass on high-density displays (profile first)
+
+Tool: `scripts/profile.ts` (Chrome trace of main thread, GC and GPU process, a JS sampling profile, WebGL draw and upload counters, and ablations that switch one layer or one CSS effect off at a time), run against the production build, late game (t = 5:30).
+
+Findings, before any change:
+- **Canvas resolution is the GPU cost on 2× screens.** 1440×900 @2×: as shipped 59.2 fps / 1% low 24.0, GPU-process WebGL work 12.8 ms per 16.7 ms frame. Same scene with the canvas at 1×: 60.0 / 59.5 and 8.3 ms. Without MSAA: 8.9 ms but no better lows. The Pixi scene itself is cheap: ~11 draw calls and ~70 KB of buffer uploads per frame, scene CPU 0.4–0.5 ms.
+- **The live layer, not the print, is where the GPU time goes.** 1920×1080 @2× bisection: empty stage 59.8 fps; chart sprite only 55.7; whole print layer 36.7; live layer without print 18.6.
+- **The zoom re-bake is the main-thread hitch.** When the endgame camera zooms past 1.6× the chart re-bakes at up to 3072² (9.4 M pixels) in 8 ms slices on the main thread: ~12 ms of JS per frame and 200–260 GCs in 6 s, for ~20 s. Whenever it overlapped a measurement window, the 1% low collapsed.
+- **Not the cause:** the CSS post layer (grain, scanlines, band, vignette: ±1 fps when removed), the paper and panel textures, the blinking REC dot, garbage collection outside the bake (8 minor GCs in 6 s, worst 0.9 ms), per-frame allocations (scene CPU < 1 ms).
+- **Measurement caveat.** On this machine (Radeon Pro 560X with automatic GPU switching, `gpuswitch 2`, under thermal load) identical 1920×1080 @2× runs drifted between 37 and 13 fps across a session, and Playwright's default headless shell gave numbers that real Chrome's compositor did not. The probes now use full Chromium (new headless), and conclusions rest only on effects that reproduced across interleaved runs. The Pixi context did not request the discrete GPU (`powerPreference` unset).
+
+Fixes justified by the profile: cap the canvas resolution at min(DPR, 1.5) while keeping the baked chart at full density; move every chart bake to a Web Worker; request `powerPreference: "high-performance"`; adaptive quality for slower GPUs (grain, then fog resolution, then trail length).
+
+
+Re-measure after the fixes (`scripts/perf.ts` against the production build, new headless Chromium with the GPU, 10 s windows at 2:00 · 6:00 · 10:30 of a Watch-without-AI match; 10:30 is the busy late game):
+
+| Viewport | DPR | 2:00 avg / 1% low | 6:00 avg / 1% low | 10:30 avg / 1% low | scene CPU per frame |
+|---|---|---|---|---|---|
+| 1440×900 | 1 | 58.9 / 21.2 | 53.9 / 10.3 | 53.4 / 11.1 | 0.5–0.6 ms |
+| 1920×1080 | 1 | 39.7 / 10.0 | 52.9 / 10.0 | 56.8 / 15.8 | 0.5 ms |
+| 1440×900 | 2 | 58.3 / 17.1 | 55.9 / 15.8 | 58.9 / 22.5 | 0.5–0.7 ms |
+| 1920×1080 | 2 | 38.7 / 10.0 | 43.3 / 13.3 | 41.8 / 14.1 | 0.5 ms |
+
+Honest reading: the target (60 average, 1% low ≥ 50) is **not met in this headless measurement**. Scene CPU stays near 0.5 ms per frame, the zoom re-bake no longer runs on the main thread, and the remaining drops are on the GPU and compositor side of headless Chromium on this laptop (the earlier profile showed the same machine swinging with thermal state and GPU switching). 1440 at either DPR averages 53–59; 1920 is the weak case. Adaptive quality steps down in real browsers where `requestAnimationFrame` timing is reliable; a measurement on a real desktop browser and display is still owed.
+## The school mass death (AI matches): confirmed root cause
+
+Reproduced before any change with the real `LLMController` and a mock client answering in 6–10 s (Haiku at high effort, timeout 22.4 s per call), driven in real time (`scripts/balance.ts --slow` now covers it in simulated time). Result: **29 of 42 students died by collar in E5** at ~0:53, and **0 decisions fell back**.
+
+Timeline: 10 s → 12 departed students idle in the school with a decision pending; 20 s → 21; 30 s → 33. The school was announced at 0:31 to activate at 0:43 (a 12 s warning), and the collars went off 10 s later.
+
+Root cause, three parts that compound:
+1. **Departure was gated on an LLM call.** On `depart` the engine set the intent to `wait` ("leaving the school") and queued a heartbeat decision; the student did not move until that decision came back.
+2. **The queue backs up.** 42 departures in 31 s against 6 requests in flight at ~8 s each (≈ 0.75 decisions per second) means the last students wait ~40 s for their first decision.
+3. **Timeouts counted from send, not from enqueue.** A request waiting in the queue never timed out, so the heuristic fallback never fired for exactly the students who needed it; and the school's 12 s warning was shorter than the queue wait.
+
+## 15-minute match, fair zones, and the school-death fix
+
+What changed (details in SYSTEM-SPEC, AGENTS, EVENTS, DECISIONS):
+- **15:00 match**, every time-based value derived from `GAME.MATCH_MS`. Departures every 2 s (last at ≈1:22.6); the school is announced at the first departure and activates 60 s after the last (≈2:22.6).
+- **Zones:** an announcement about every 45 s (35 s at the shortest, scheduled backwards from 15:00 so the last batch activates ≈0:45 before the end with 2 land sectors left), **≤ 3 sectors each, no exceptions**, 75 s warning (never below 60 s), batches on their own timers. Sectors are picked per batch from the edge of the safe area, keeping it connected, and only if every student inside can reach safe land within the warning at 80% speed with a 1.5× margin. Stalemate (45 s without a death) brings the next announcement forward under the same rules.
+- **Departure is scripted** (archetype exit destinations, golden-angle spread); the first decision is the `arrived` on leaving the school sector.
+- **No idle students:** interim heuristic intents while a decision is pending; LLM timeouts from enqueue (stale queued requests are dropped to the heuristic); priority zone_threat > damaged > spotted > alliance events > arrived > heartbeat with supersede; concurrency 8, halved on 429/overload, +1 after 12 healthy answers.
+- **Safety net:** immediate zone_threat with "YOUR SECTOR … BECOMES DEADLY IN m:ss. Nearest safe sector: …, about N s away (direction: …)"; the engine's `zone_override` at 1.3× the walking time.
+- **Program Log and toasts** coalesce collar deaths in the same sector within 1 s ("24 STUDENTS — COLLAR DETONATED IN FORBIDDEN ZONE E5", expandable).
+
+Tuning notes, in order:
+1. First heuristic run: 100% single winner, median 12:58, 0 zone deaths, but **6 sectors activating at once**: stalemate and cycle batches announced in the same tick shared a timer. Fix: a batch never activates within 1 s of another (pushed by 2 s), and stalemate never fires within 15 s of another announcement.
+2. First slow-LLM run: **26 zone deaths in the school**, 55 zone deaths in total. The override checked only the plan's destination, so a plan "to a safe sector" across a forbidden one counted as leaving, and walkers crossed active sectors on the way. Fix: steer around active sectors, and check the plan's path against the time left.
+3. Then **1 zone death** (SLOW-12): a fleeing student, boxed in by blocked directions, took the straight-step fallback into an active sector, and the override re-fired every 250 ms. Fix: chases, flights and hiding never enter an active sector (only an explicit `move_to` into it does); the boxed-in fallback is allowed only to a student already inside one; an override is not repeated while its own escape is running.
+
+Final results:
+
+| Run | Single winner | Median (min–max) | Zone deaths | School zone deaths | No reachable exit | Max per announcement · min warning · max at once | Longest lull (median · max) | zone_override |
+|---|---|---|---|---|---|---|---|---|
+| Heuristic, 60 seeds | 97% (3% collars) | 12:39 (11:18–15:00) | 0 of 2,462 (0%) | 0 | 0 | 3 · 75 s · 3 | 30 s · 44 s | 85 (1.4/match) |
+| Slow-LLM, 30 seeds (mock 6–10 s, 30% timeouts) | 100% | 13:12 (12:39–13:58) | 0 of 1,230 | 0 | 0 | 3 · 75 s · 3 | 30 s · 40 s | 112 (3.7/match) |
+
+Slow-LLM outcomes: ok 62.5% · fallback_timeout 34.8% (the mock's 30% plus queue expiries) · interim heuristic 2.4% · zone_override 0.3%. Decisions per match: heuristic median 2,426, slow-LLM median 1,361.
+
+Cost estimate re-calibrated: `MAX_DECISIONS` 2,800 (heuristic median ≈ 2,500–2,800), match seconds = 83% of 15:00, concurrency 8.
+
+Real AI match (`scripts/ai-match.ts`, headless, real time, Haiku 5.5 at low effort, cap $0.50, seed AI-15MIN-1; run on the build just before the last two movement fixes above): winner at 12:29, 41 combat deaths, **0 zone deaths, 0 in the school, 0 with no reachable exit**, longest mid-game lull 33 s. 2,349 decisions; before the cap (reached at 8:40), 1,751 decisions: ok 87.8%, fallback 0.3% (refusal 1, invalid 4, timeout 0, error 0), interim heuristic intents 206, zone_override 2 (0.1%). Mean latency 2.3 s; concurrency ramped 8 → 16 with no 429s and 0 queue timeouts. Cost $0.500 (the estimate showed $0.42–$0.85; a full uncapped match would land ≈ $0.70).
+
 ## Problems & workarounds
 - M5: the anonymized leak scan (`scripts/anon-check.ts`) found the novel's title in the anonymized agent framing ("…one character in THE BATTLE ROYALE…"). The product name was removed from that prompt; the UI wordmark stays, because it is the product name.
 - M0: Vercel CLI not installed globally → used `npx vercel@latest`. Stored CLI token had expired; `vercel whoami` ran the device-login flow and it completed.

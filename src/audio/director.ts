@@ -29,9 +29,9 @@ function musicFor(s: GameStore): { state: MusicState; intensity: number } {
   if (s.phase === "ended") return { state: s.winnerId ? "winner" : "none", intensity };
   const left = hud.totalMs - hud.matchMs;
   const closed = s.zones.filter((z) => z.state === "active").length / LAND_SECTORS.length;
-  if (left <= 60_000 || hud.remaining <= 2) return { state: "final", intensity };
+  if (left <= GAME.FINAL_MINUTE_MS || hud.remaining <= 2) return { state: "final", intensity };
   if (hud.remaining <= 10 || closed >= 0.5) return { state: "late", intensity };
-  if (hud.remaining <= 30 || hud.matchMs > hud.totalMs * 0.35) return { state: "mid", intensity };
+  if (hud.remaining <= 30 || hud.matchMs > hud.totalMs * GAME.PHASE.mid) return { state: "mid", intensity };
   return { state: "early", intensity };
 }
 

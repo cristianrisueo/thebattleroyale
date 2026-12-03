@@ -7,6 +7,7 @@ import { GAME, worldClock } from "@/config/game";
 import { ISSUABLE, WEAPONS, attackProfile, type WeaponId } from "@/config/weapons";
 import { ROSTER, ROSTER_BY_ID, displayName } from "@/config/roster";
 import { SCHOOL, SECTOR_BY_NAME, isWalkable, playableSectors, sectorAt, terrainAt, walkablePointIn, type SectorInfo } from "./map";
+import { exitDestination, heuristicDecide } from "./heuristics";
 import { Rng } from "./rng";
 import type { DeathCause, DecisionOutcome, GameEvent, GameEventBody, ZoneReason } from "./events";
 import type { ActInput, DecisionTrigger, Gender, HpBand, Observation, StudentId, VisibleStudent } from "./types";
@@ -20,6 +21,10 @@ export interface Intent {
   targetId?: StudentId;
   label: string;
   since: number;
+  /** Chosen by a decision (LLM, heuristic or override). Engine-set waits (arrived, blocked) are not. */
+  chosen?: boolean;
+  /** Set by the zone safety net: the engine is walking the student out. */
+  override?: boolean;
 }
 
 export interface StudentState {
@@ -34,6 +39,8 @@ export interface StudentState {
   alive: boolean;
   departed: boolean;
   departAt: number;
+  /** Out of the school sector (the first decision is requested only then). */
+  leftSchool: boolean;
   hiding: boolean;
   stunnedUntil: number;
   cooldownUntil: number;
@@ -48,6 +55,8 @@ export interface StudentState {
   grudges: Set<StudentId>;
   // Decisions
   pending: boolean;
+  /** Trigger of the decision in flight or queued (for replacement by a more urgent one). */
+  pendingTrigger: DecisionTrigger | null;
   lastDecisionAt: number;
   queuedTrigger: DecisionTrigger | null;
   decisions: number;
@@ -99,6 +108,10 @@ export interface DecisionMeta {
 export interface Controller {
   /** Called when a student needs a decision. Must eventually call match.applyDecision (sync or async). */
   request(match: Match, req: DecisionRequest): void;
+  /** Optional: called every tick (queue timeouts, pacing). */
+  tick?(match: Match): void;
+  /** Optional: replace a still-queued request for the same student with a more urgent one. True if replaced. */
+  supersede?(match: Match, req: DecisionRequest): boolean;
 }
 
 export interface MatchOptions {
@@ -109,12 +122,13 @@ export interface MatchOptions {
   speaker?: string;
 }
 
-const TRIGGER_PRIORITY: Record<DecisionTrigger, number> = {
-  damaged: 7,
-  alliance_proposal: 6,
-  message: 5,
-  spotted: 4,
-  zone_threat: 3,
+/** Scheduler priority: zone threats first, heartbeats last. Shared with the LLM controller. */
+export const TRIGGER_PRIORITY: Record<DecisionTrigger, number> = {
+  zone_threat: 7,
+  damaged: 6,
+  spotted: 5,
+  alliance_proposal: 4,
+  message: 4,
   arrived: 2,
   heartbeat: 1,
 };
@@ -135,6 +149,18 @@ export function hpBand(hp: number): HpBand {
 }
 
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+const DIRS: Record<string, string> = { N: "north", NE: "north-east", E: "east", SE: "south-east", S: "south", SW: "south-west", W: "west", NW: "north-west" };
+
+/** The way out of a sector: nearest safe sector, a point in it, distance and walking time. */
+export interface Escape {
+  sector: string;
+  x: number;
+  y: number;
+  distM: number;
+  etaMs: number;
+  direction: string;
+}
 
 export class Match {
   readonly seed: string;
@@ -159,15 +185,21 @@ export class Match {
   private acc = 0;
   private tick = 0;
   private listeners: ((e: GameEvent) => void)[] = [];
-  private zoneQueue: string[];
   private finalSector: string;
   private lastDeathAt = 0;
+  private lastStalemateAt = 0;
+  private lastAnnounceAt = -Infinity;
   private lastDepartureAt: number;
-  private schoolForbidden = false;
+  private schoolAnnounced = false;
+  /** Next regular announcement (null when nothing is left to forbid). */
+  private nextAnnounceAt: number | null = GAME.FIRST_CYCLE_AT_MS;
+  /** Set while a decision is being executed, so its intents count as chosen. */
+  private choosing = false;
+  /** Zone overrides per student (the lab counts rescues per model). */
+  readonly overrides = new Map<StudentId, number>();
   private deadSinceAnnouncement: StudentId[] = [];
   private announcedDead: StudentId[] = [];
   private latestAnnouncement: { atMs: number; text: string } | null = null;
-  private schedule: { at: number; kind: "announce" | "activate"; reason: ZoneReason; count?: number; keep?: number; sectors?: string[] }[] = [];
 
   constructor(opts: MatchOptions) {
     this.seed = opts.seed;
@@ -183,7 +215,7 @@ export class Match {
     // Departure order: seeded shuffle.
     this.departureOrder = this.rng.shuffle(ROSTER.map((r) => r.id));
     const departIdx = new Map(this.departureOrder.map((id, i) => [id, i]));
-    this.lastDepartureAt = GAME.DEPARTURE_START_MS + (ROSTER.length - 1) * GAME.DEPARTURE_INTERVAL_MS;
+    this.lastDepartureAt = GAME.LAST_DEPARTURE_MS;
 
     this.students = ROSTER.map((r, idx) => ({
       id: r.id,
@@ -197,6 +229,7 @@ export class Match {
       alive: true,
       departed: false,
       departAt: GAME.DEPARTURE_START_MS + departIdx.get(r.id)! * GAME.DEPARTURE_INTERVAL_MS,
+      leftSchool: false,
       hiding: false,
       stunnedUntil: 0,
       cooldownUntil: 0,
@@ -208,6 +241,7 @@ export class Match {
       lastAttacker: null,
       grudges: new Set(),
       pending: false,
+      pendingTrigger: null,
       lastDecisionAt: -Infinity,
       queuedTrigger: null,
       decisions: 0,
@@ -224,31 +258,10 @@ export class Match {
     }));
     this.byId = new Map(this.students.map((s) => [s.id, s]));
 
-    // Zone plan: the safe area contracts toward a seeded final sector.
+    // Zone plan: the safe area shrinks from its edges toward a seeded final sector
+    // (picked batch by batch at announcement time: see pickBatch).
     const playable = playableSectors().filter((s) => s.name !== SCHOOL.name);
-    const final = this.rng.pick(playable);
-    this.finalSector = final.name;
-    const ranked = playable
-      .filter((s) => s.name !== final.name)
-      .map((s) => ({ s, k: Math.hypot(s.cx - final.cx, s.cy - final.cy) + this.rng.range(-120, 120) }))
-      .sort((a, b) => b.k - a.k);
-    this.zoneQueue = ranked.map((r) => r.s.name);
-
-    for (let k = 1; k * GAME.ZONE_CYCLE_MS < GAME.ENDGAME_AT_MS; k++) {
-      const at = GAME.FIRST_CYCLE_AT_MS + (k - 1) * GAME.ZONE_CYCLE_MS;
-      this.schedule.push({ at: at - GAME.ZONE_WARNING_MS, kind: "announce", reason: "cycle", count: GAME.ZONES_PER_CYCLE[k] ?? 4 });
-    }
-    GAME.ENDGAME_KEEP.forEach((keep, i) => {
-      const at = GAME.ENDGAME_AT_MS + i * GAME.ENDGAME_STEP_MS;
-      this.schedule.push({ at: at - GAME.ZONE_WARNING_MS, kind: "announce", reason: "endgame", keep });
-    });
-    this.schedule.push({
-      at: GAME.ENDGAME_AT_MS + GAME.ENDGAME_KEEP.length * GAME.ENDGAME_STEP_MS - GAME.ZONE_WARNING_MS,
-      kind: "announce",
-      reason: "endgame",
-      keep: 0,
-    });
-    this.schedule.sort((a, b) => a.at - b.at);
+    this.finalSector = this.rng.pick(playable).name;
 
     this.emit({
       type: "match_start",
@@ -310,10 +323,17 @@ export class Match {
     while (!this.ended) this.step();
   }
 
+  /** The next announced zone to activate (the school has its own countdown: see school()). */
   nextZone(): { sector: string; inMs: number } | null {
     let best: ZoneState | null = null;
-    for (const z of this.zones.values()) if (z.state === "announced" && (!best || z.activatesAt < best.activatesAt)) best = z;
+    for (const z of this.zones.values()) if (z.state === "announced" && z.sector !== SCHOOL.name && (!best || z.activatesAt < best.activatesAt)) best = z;
     return best ? { sector: best.sector, inMs: best.activatesAt - this.t } : null;
+  }
+
+  /** The school's countdown while it is announced and not yet forbidden. */
+  school(): { sector: string; inMs: number } | null {
+    const z = this.zones.get(SCHOOL.name);
+    return z && z.state === "announced" ? { sector: z.sector, inMs: z.activatesAt - this.t } : null;
   }
 
   alliancePairs(): [StudentId, StudentId][] {
@@ -372,7 +392,7 @@ export class Match {
       if (z.state === "active") zonesActive.push(z.sector);
       else zonesAnnounced.push({ sector: z.sector, activatesInMs: Math.max(0, z.activatesAt - this.t) });
     }
-    const recent = this.t - 60_000;
+    const recent = this.t - 60_000; // messages from the last minute of match time
     return {
       trigger,
       matchMs: Math.round(this.t),
@@ -397,6 +417,7 @@ export class Match {
       messages: s.inbox.filter((m) => m.atMs >= recent).slice(-4).map((m) => ({ fromId: m.fromId, fromName: this.name(m.fromId), text: m.text, atMs: m.atMs })),
       proposals: s.proposals.map((p) => ({ fromId: p.fromId, fromName: this.name(p.fromId), text: "proposes an alliance", atMs: p.atMs })),
       zones: { active: zonesActive.sort(), announced: zonesAnnounced.sort((a, b) => a.activatesInMs - b.activatesInMs) },
+      zoneAlert: this.zoneAlert(s),
       latestAnnouncement: this.latestAnnouncement,
       confirmedDead: this.announcedDead.map((d) => this.name(d)),
       memory: s.memory.slice(-GAME.MEMORY_SIZE),
@@ -412,21 +433,64 @@ export class Match {
 
   private pumpDecisions() {
     for (const s of this.students) {
-      if (!s.alive || !s.departed || s.pending) continue;
+      // No LLM call ever gates leaving the school: the first decision comes once the student is out.
+      if (!s.alive || !s.departed || !s.leftSchool) continue;
+      if (s.pending) {
+        // A more urgent trigger replaces a request that is still waiting in the queue.
+        if (s.queuedTrigger && s.pendingTrigger && TRIGGER_PRIORITY[s.queuedTrigger] > TRIGGER_PRIORITY[s.pendingTrigger] && this.controller?.supersede) {
+          const req: DecisionRequest = { id: s.id, trigger: s.queuedTrigger, observation: this.observe(s.id, s.queuedTrigger), atMs: this.t };
+          if (this.controller.supersede(this, req)) {
+            s.pendingTrigger = s.queuedTrigger;
+            s.queuedTrigger = null;
+          }
+        }
+        continue;
+      }
       const since = this.t - s.lastDecisionAt;
       if (!s.queuedTrigger && since >= GAME.HEARTBEAT_MS) s.queuedTrigger = "heartbeat";
       if (!s.queuedTrigger) continue;
-      // Damage gets through faster than the normal gap: a hit demands a reaction.
-      const gap = s.queuedTrigger === "damaged" ? GAME.MIN_DECISION_GAP_MS * 0.5 : GAME.MIN_DECISION_GAP_MS;
+      // Damage and zone threats get through faster than the normal gap.
+      const urgent = s.queuedTrigger === "damaged" || s.queuedTrigger === "zone_threat";
+      const gap = urgent ? GAME.MIN_DECISION_GAP_MS * 0.5 : GAME.MIN_DECISION_GAP_MS;
       if (since < gap) continue;
       const trigger = s.queuedTrigger;
       s.queuedTrigger = null;
       s.pending = true;
+      s.pendingTrigger = trigger;
       s.lastDecisionAt = this.t;
       const req: DecisionRequest = { id: s.id, trigger, observation: this.observe(s.id, trigger), atMs: this.t };
       if (this.controller) this.controller.request(this, req);
       else s.pending = false;
+      // Never idle without an intent while a decision is pending: the heuristic acts meanwhile.
+      if (s.pending && s.alive && this.hasNoIntent(s)) this.interim(s, trigger);
     }
+  }
+
+  /** Waiting because the engine stopped the student (arrived, blocked, lost the target), not by choice. */
+  hasNoIntent(s: StudentState): boolean {
+    return s.intent.kind === "wait" && !s.intent.chosen;
+  }
+
+  /** Heuristic move while an LLM decision is pending (the decision still applies when it arrives). */
+  private interim(s: StudentState, trigger: DecisionTrigger) {
+    const act = heuristicDecide(this, s.id, this.observe(s.id, trigger));
+    this.choosing = true;
+    const detail = this.execute(s, act);
+    this.choosing = false;
+    this.emit({
+      type: "decision",
+      id: s.id,
+      trigger,
+      action: act.action,
+      thought: act.thought,
+      targetId: act.target_id,
+      sector: act.sector,
+      message: act.message,
+      accept: act.accept,
+      outcome: "heuristic",
+      source: "heuristic",
+      detail: ["interim while the decision is pending", detail].filter(Boolean).join("; "),
+    });
   }
 
   /** Execute a decision (from any controller). Invalid parts degrade to "wait" with a detail. */
@@ -434,10 +498,13 @@ export class Match {
     const s = this.byId.get(id);
     if (!s) return;
     s.pending = false;
+    s.pendingTrigger = null;
     if (!s.alive || this.ended) return;
     s.decisions++;
     s.thought = { text: act.thought, atMs: this.t, source: meta.source };
+    this.choosing = true;
     const detail = this.execute(s, act);
+    this.choosing = false;
     const actionDesc = this.describe(act);
     s.memory.push({ atMs: Math.round(this.t), action: actionDesc, thought: act.thought });
     if (s.memory.length > 12) s.memory.shift();
@@ -476,7 +543,7 @@ export class Match {
   }
 
   private setIntent(s: StudentState, kind: IntentKind, x: number, y: number, label: string, targetId?: StudentId) {
-    s.intent = { kind, x, y, label, targetId, since: this.t };
+    s.intent = { kind, x, y, label, targetId, since: this.t, chosen: this.choosing };
     s.stuckSince = this.t;
     s.lastProgressD = Infinity;
     if (kind !== "hide" && s.hiding) {
@@ -644,8 +711,10 @@ export class Match {
     if (this.tick % 4 === 0) this.updateVision();
     this.combat();
     this.collars();
+    if (this.tick % 5 === 0) this.zoneSafetyNet();
     this.stalemate();
     this.pumpDecisions();
+    this.controller?.tick?.(this);
     this.checkEnd();
   }
 
@@ -653,6 +722,11 @@ export class Match {
     for (const s of this.students) {
       if (s.departed || this.t < s.departAt) continue;
       s.departed = true;
+      // The school is announced from the first departure, with its countdown, like any other zone.
+      if (!this.schoolAnnounced) {
+        this.schoolAnnounced = true;
+        this.announceZones([SCHOOL.name], GAME.SCHOOL_ACTIVATES_MS, "school", false);
+      }
       // Spread out of the school door a little.
       const a = this.rng.range(0, Math.PI * 2);
       const p = { x: SCHOOL.x + Math.cos(a) * 6, y: SCHOOL.y + Math.sin(a) * 6 };
@@ -660,13 +734,12 @@ export class Match {
         s.x = p.x;
         s.y = p.y;
       }
-      s.intent = { kind: "wait", x: s.x, y: s.y, label: "leaving the school", since: this.t };
+      // Scripted exit: walk out toward a destination that suits the archetype. No decision is asked yet.
+      const exit = exitDestination(this, s.id);
+      this.choosing = true;
+      this.setIntent(s, "move", exit.x, exit.y, `leaving the school toward ${exit.sector}`);
+      this.choosing = false;
       this.emit({ type: "depart", id: s.id, weapon: s.weapon });
-      this.want(s, "heartbeat");
-    }
-    if (!this.schoolForbidden && this.t >= this.lastDepartureAt) {
-      this.schoolForbidden = true;
-      this.announceZones([SCHOOL.name], this.t + GAME.SCHOOL_FORBID_AFTER_LAST_MS, "school", false);
     }
   }
 
@@ -679,15 +752,33 @@ export class Match {
     return v;
   }
 
+  /**
+   * An active forbidden sector the student would walk into. Chases, flights
+   * and hiding never enter one; only an explicit move_to whose destination is
+   * inside does (a deliberate choice, with the collar's 10 s grace).
+   */
+  private blockedByZone(s: StudentState, nx: number, ny: number, tx: number, ty: number): boolean {
+    const to = sectorAt(nx, ny).name;
+    const z = this.zones.get(to);
+    if (!z || z.state !== "active") return false;
+    if (to === sectorAt(s.x, s.y).name) return false; // already inside: keep walking out
+    return !(s.intent.kind === "move" && to === sectorAt(tx, ty).name);
+  }
+
   private stepToward(s: StudentState, tx: number, ty: number, maxD: number): boolean {
     const d = Math.hypot(tx - s.x, ty - s.y);
     if (d < 0.01) return true;
     const stepD = Math.min(maxD, d);
     const ang = Math.atan2(ty - s.y, tx - s.x);
-    for (const off of [0, 0.45, -0.45, 0.9, -0.9, 1.4, -1.4, 2.0, -2.0]) {
-      const nx = s.x + Math.cos(ang + off) * stepD;
-      const ny = s.y + Math.sin(ang + off) * stepD;
-      if (isWalkable(nx, ny)) {
+    // Walk around forbidden sectors on the way. Boxed in, only a student already
+    // inside a forbidden sector may cross another one; anyone else stops (and rethinks).
+    const inside = this.zones.get(sectorAt(s.x, s.y).name)?.state === "active";
+    for (const avoidZones of inside ? [true, false] : [true]) {
+      for (const off of [0, 0.45, -0.45, 0.9, -0.9, 1.4, -1.4, 2.0, -2.0]) {
+        const nx = s.x + Math.cos(ang + off) * stepD;
+        const ny = s.y + Math.sin(ang + off) * stepD;
+        if (!isWalkable(nx, ny)) continue;
+        if (avoidZones && this.blockedByZone(s, nx, ny, tx, ty)) continue;
         s.x = nx;
         s.y = ny;
         return false;
@@ -699,6 +790,11 @@ export class Match {
   private moveAll(dtSec: number) {
     for (const s of this.students) {
       if (!s.alive || !s.departed) continue;
+      if (!s.leftSchool && sectorAt(s.x, s.y).name !== SCHOOL.name) {
+        // Out of the school sector: now the agent decides (trigger "arrived").
+        s.leftSchool = true;
+        this.want(s, "arrived");
+      }
       if (this.t < s.stunnedUntil) continue;
       const it = s.intent;
       if (it.kind === "attack" && it.targetId) {
@@ -860,6 +956,7 @@ export class Match {
     s.hp = 0;
     s.hiding = false;
     s.pending = false;
+    s.pendingTrigger = null;
     s.cause = cause;
     s.deathMs = this.t;
     s.deathSector = sectorAt(s.x, s.y).name;
@@ -899,14 +996,8 @@ export class Match {
   // ───────── Zones ─────────
 
   private runSchedule() {
-    while (this.schedule.length && this.schedule[0].at <= this.t) {
-      const ev = this.schedule.shift()!;
-      if (ev.kind === "announce") {
-        const sectors = this.pickZones(ev);
-        if (sectors.length) this.announceZones(sectors, ev.at + GAME.ZONE_WARNING_MS, ev.reason, true);
-      }
-    }
-    // Activations.
+    if (this.nextAnnounceAt !== null && this.t >= this.nextAnnounceAt) this.announceBatch("cycle");
+    // Activations: each batch on its own timer.
     const activated: string[] = [];
     for (const z of this.zones.values()) {
       if (z.state === "announced" && z.activatesAt <= this.t) {
@@ -921,22 +1012,211 @@ export class Match {
     }
   }
 
-  private safeSectors(): string[] {
-    return playableSectors().map((s) => s.name).filter((n) => !this.zones.has(n));
+  /** Land sectors that are neither announced nor forbidden (the school is handled on its own). */
+  private safeSet(): Set<string> {
+    return new Set(playableSectors().map((p) => p.name).filter((n) => n !== SCHOOL.name && !this.zones.has(n)));
   }
 
-  private pickZones(ev: { reason: ZoneReason; count?: number; keep?: number }): string[] {
-    const safe = new Set(this.safeSectors());
-    const queue = this.zoneQueue.filter((n) => safe.has(n));
-    let count: number;
-    if (ev.reason === "endgame") {
-      const target = ev.keep === 0 ? GAME.FINAL_SAFE_SECTORS : Math.max(GAME.FINAL_SAFE_SECTORS, Math.ceil(safe.size * (ev.keep ?? 0.5)));
-      count = Math.max(0, safe.size - target);
-    } else {
-      // Never eat into the endgame reserve before the endgame.
-      count = Math.min(ev.count ?? 3, Math.max(0, safe.size - 12));
+  /**
+   * One announcement: at most ZONE_MAX_PER_ANNOUNCE sectors, full warning, and the
+   * next one scheduled backwards from the end so the last batch activates
+   * FINAL_LEAD_MS before the hard end with FINAL_SAFE_SECTORS left.
+   */
+  private announceBatch(reason: ZoneReason) {
+    const safe = this.safeSet();
+    const toForbid = safe.size - GAME.FINAL_SAFE_SECTORS;
+    if (toForbid <= 0) {
+      this.nextAnnounceAt = null;
+      return;
     }
-    return queue.slice(0, count);
+    const last = GAME.LAST_ANNOUNCE_MS;
+    const slots = Math.max(1, Math.floor(Math.max(0, last - this.t) / GAME.ZONE_CYCLE_MS) + 1);
+    const count = Math.min(GAME.ZONE_MAX_PER_ANNOUNCE, Math.max(1, Math.ceil(toForbid / slots)));
+    // Past the planned last announcement, the warning shrinks toward the final lead but never below the minimum.
+    const warning = Math.max(GAME.ZONE_WARNING_MIN_MS, Math.min(GAME.ZONE_WARNING_MS, GAME.MATCH_MS - GAME.FINAL_LEAD_MS - this.t));
+    const sectors = this.pickBatch(safe, count, warning);
+    // Each batch activates on its own timer: never in the same second as another batch.
+    let at = this.t + warning;
+    while ([...this.zones.values()].some((z) => z.state === "announced" && Math.abs(z.activatesAt - at) < 1000)) at += 2000;
+    if (sectors.length) {
+      this.lastAnnounceAt = this.t;
+      this.announceZones(sectors, at, reason, true);
+    }
+    const left = toForbid - sectors.length;
+    const batches = Math.ceil(left / GAME.ZONE_MAX_PER_ANNOUNCE);
+    if (left <= 0 || batches <= 0) this.nextAnnounceAt = null;
+    else {
+      const gap = Math.max(GAME.ZONE_CYCLE_MIN_MS, Math.min(GAME.ZONE_CYCLE_MS, (last - this.t) / batches));
+      // Nothing fit (everyone would be trapped): try again soon rather than skipping a cycle.
+      this.nextAnnounceAt = this.t + (sectors.length ? gap : 5_000);
+    }
+  }
+
+  /** Neighbours (4-way) of a sector name. */
+  private neighbours(n: string): string[] {
+    const c = SECTOR_BY_NAME[n];
+    const out: string[] = [];
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const col = c.col + dc, row = c.row + dr;
+      if (col < 0 || row < 0 || col >= GAME.GRID || row >= GAME.GRID) continue;
+      out.push(`${"ABCDEFGHIJ"[col]}${row + 1}`);
+    }
+    return out;
+  }
+
+  private connected(set: Set<string>): boolean {
+    if (set.size <= 2) return true;
+    const start = set.values().next().value as string;
+    const seen = new Set([start]);
+    const stack = [start];
+    while (stack.length) {
+      const n = stack.pop()!;
+      for (const m of this.neighbours(n)) if (set.has(m) && !seen.has(m)) {
+        seen.add(m);
+        stack.push(m);
+      }
+    }
+    return seen.size === set.size;
+  }
+
+  /**
+   * Fair selection: sectors on the edge of the safe area, far from the final
+   * sector, that keep the safe area in one piece, and that every student inside
+   * can leave within the warning time with a REACH_MARGIN margin.
+   */
+  private pickBatch(safe: Set<string>, count: number, warningMs: number): string[] {
+    const fin = SECTOR_BY_NAME[this.finalSector];
+    const ranked = [...safe]
+      .filter((n) => n !== this.finalSector)
+      .map((n) => {
+        const c = SECTOR_BY_NAME[n];
+        const edge = 4 - this.neighbours(n).filter((m) => safe.has(m)).length;
+        return { n, k: edge * 160 + Math.hypot(c.cx - fin.cx, c.cy - fin.cy) + this.rng.range(-50, 50) };
+      })
+      .sort((a, b) => b.k - a.k);
+    const chosen: string[] = [];
+    for (const { n } of ranked) {
+      if (chosen.length >= count) break;
+      const rest = new Set(safe);
+      for (const c of [...chosen, n]) rest.delete(c);
+      if (rest.size < GAME.FINAL_SAFE_SECTORS || !this.connected(rest)) continue;
+      const batch = new Set([...chosen, n]);
+      let ok = true;
+      for (const s of this.students) {
+        if (!s.alive || !s.departed) continue;
+        if (!batch.has(sectorAt(s.x, s.y).name)) continue;
+        const e = this.escapeTo(s, rest);
+        if (!e || e.etaMs * GAME.REACH_MARGIN > warningMs) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) chosen.push(n);
+    }
+    return chosen;
+  }
+
+  /** Walking speed used for escape times: normal speed, slowed by wounds. */
+  private escapeSpeed(s: StudentState): number {
+    return GAME.SAFE_SPEED * (0.6 + 0.4 * Math.max(0, s.hp) / GAME.HP);
+  }
+
+  /** Nearest sector in `safe` from the student's position, with a point in it and the walking time. */
+  escapeTo(s: StudentState, safe: Set<string>): Escape | null {
+    let best: Escape | null = null;
+    for (const n of safe) {
+      const c = SECTOR_BY_NAME[n];
+      const x0 = c.col * GAME.SECTOR, y0 = c.row * GAME.SECTOR;
+      // Nearest point of the sector square, a little inside it.
+      const px = Math.max(x0 + 8, Math.min(x0 + GAME.SECTOR - 8, s.x));
+      const py = Math.max(y0 + 8, Math.min(y0 + GAME.SECTOR - 8, s.y));
+      const d = Math.hypot(px - s.x, py - s.y) * 1.15; // detours around sea and slopes
+      if (!best || d < best.distM) best = { sector: n, x: px, y: py, distM: d, etaMs: 0, direction: "" };
+    }
+    if (!best) return null;
+    const p = isWalkable(best.x, best.y) ? { x: best.x, y: best.y } : walkablePointIn(best.sector, best.x, best.y);
+    if (p) {
+      best.x = p.x;
+      best.y = p.y;
+    }
+    best.etaMs = (best.distM / this.escapeSpeed(s)) * 1000;
+    best.direction = DIRS[bearing(best.x - s.x, best.y - s.y)] ?? "";
+    return best;
+  }
+
+  /** The way out of the student's current danger, if any (used by the observation and the override). */
+  escapeFor(s: StudentState): Escape | null {
+    const safe = new Set(playableSectors().map((p) => p.name).filter((n) => !this.zones.has(n)));
+    return this.escapeTo(s, safe);
+  }
+
+  private zoneAlert(s: StudentState): Observation["zoneAlert"] {
+    const sec = sectorAt(s.x, s.y).name;
+    const z = this.zones.get(sec);
+    if (!z || !s.departed) return null;
+    const e = this.escapeFor(s);
+    const inMs = z.state === "announced" ? Math.max(0, z.activatesAt - this.t) : Math.max(0, GAME.ZONE_GRACE_MS - (s.collar === "beeping" ? this.t - s.beepSince : 0));
+    return { sector: sec, state: z.state, inMs: Math.round(inMs), safeSector: e?.sector ?? null, etaS: e ? Math.max(1, Math.round(e.etaMs / 1000)) : null, direction: e?.direction ?? null };
+  }
+
+  /** True when the current plan walks the student onto safe ground within `withinMs` (sampled along the path). */
+  private planLeaves(s: StudentState, withinMs: number): boolean {
+    const it = s.intent;
+    if (it.kind === "wait") return false;
+    if (it.kind === "hide" && Math.hypot(it.x - s.x, it.y - s.y) < 2) return false;
+    let tx = it.x, ty = it.y;
+    if (it.kind === "attack" && it.targetId) {
+      const tg = this.byId.get(it.targetId);
+      if (!tg) return false;
+      tx = tg.x;
+      ty = tg.y;
+    }
+    const reach = (this.escapeSpeed(s) * withinMs) / 1000;
+    const d = Math.hypot(tx - s.x, ty - s.y);
+    for (let k = 10; k <= Math.min(d, reach); k += 10) {
+      const x = s.x + ((tx - s.x) * k) / d, y = s.y + ((ty - s.y) * k) / d;
+      if (!this.zones.has(sectorAt(x, y).name)) return true;
+    }
+    return d <= reach && !this.zones.has(sectorAt(tx, ty).name);
+  }
+
+  /**
+   * Safety net: a student in an announced or forbidden sector whose remaining
+   * time is below OVERRIDE_MARGIN × its walking time to safety, and whose plan
+   * keeps it inside, is sent to the nearest safe sector (outcome zone_override).
+   */
+  private zoneSafetyNet() {
+    for (const s of this.students) {
+      if (!s.alive || !s.departed || this.t < s.stunnedUntil) continue;
+      const sec = sectorAt(s.x, s.y).name;
+      const z = this.zones.get(sec);
+      if (!z) continue;
+      const remaining = z.state === "announced" ? z.activatesAt - this.t : GAME.ZONE_GRACE_MS - (s.collar === "beeping" ? this.t - s.beepSince : 0);
+      const e = this.escapeFor(s);
+      if (!e) continue;
+      if (s.intent.override) continue; // already walking out on the engine's orders
+      if (remaining >= GAME.OVERRIDE_MARGIN * e.etaMs || this.planLeaves(s, remaining / GAME.OVERRIDE_MARGIN)) continue;
+      this.choosing = true;
+      this.setIntent(s, "move", e.x, e.y, `escaping ${sec} toward ${e.sector}`);
+      this.choosing = false;
+      s.intent.override = true;
+      this.overrides.set(s.id, (this.overrides.get(s.id) ?? 0) + 1);
+      const thought = `${sec} is closing. Out, toward ${e.sector}, now.`;
+      s.thought = { text: thought, atMs: this.t, source: "heuristic" };
+      s.memory.push({ atMs: Math.round(this.t), action: `was pulled out of ${sec} toward ${e.sector}`, thought: "" });
+      if (s.memory.length > 12) s.memory.shift();
+      this.emit({
+        type: "decision",
+        id: s.id,
+        trigger: "zone_threat",
+        action: "move_to",
+        thought,
+        sector: e.sector,
+        outcome: "zone_override",
+        source: "heuristic",
+        detail: `${Math.round(remaining / 1000)} s left, ${Math.round(e.etaMs / 1000)} s to ${e.sector}`,
+      });
+    }
   }
 
   private announceZones(sectors: string[], activatesAt: number, reason: ZoneReason, announce: boolean) {
@@ -971,14 +1251,14 @@ export class Match {
     if (this.latestAnnouncement) this.latestAnnouncement.text = text;
   }
 
+  /** No deaths for STALEMATE_MS brings the next announcement forward (same cap, full warning). */
   private stalemate() {
-    if (this.phase !== "play" || this.t >= GAME.ENDGAME_AT_MS - GAME.ZONE_WARNING_MS) return;
-    if (this.t - this.lastDeathAt < GAME.STALEMATE_MS) return;
-    // Skip when a scheduled announcement is imminent.
-    if (this.schedule.length && this.schedule[0].at - this.t < 8000) return;
-    this.lastDeathAt = this.t;
-    const sectors = this.pickZones({ reason: "stalemate", count: GAME.STALEMATE_SECTORS });
-    if (sectors.length) this.announceZones(sectors, this.t + GAME.ZONE_WARNING_MS, "stalemate", true);
+    if (this.phase !== "play" || this.nextAnnounceAt === null) return;
+    if (this.t - this.lastDeathAt < GAME.STALEMATE_MS || this.t - this.lastStalemateAt < GAME.STALEMATE_MS) return;
+    if (this.nextAnnounceAt - this.t < 10_000) return; // the next one is imminent anyway
+    if (this.t - this.lastAnnounceAt < 15_000) return; // one just went out
+    this.lastStalemateAt = this.t;
+    this.announceBatch("stalemate");
   }
 
   // ───────── End ─────────

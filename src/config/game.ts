@@ -9,32 +9,63 @@ export const GAME = {
     return this.GRID * this.SECTOR;
   },
 
-  MATCH_MS: 7 * 60_000,
+  /** One source of truth for time: every time-based value below and in the UI derives from it. */
+  MATCH_MS: 15 * 60_000,
   TICK_MS: 50, // fixed timestep (20 Hz)
 
-  // Departure
-  DEPARTURE_INTERVAL_MS: 750,
-  SCHOOL_FORBID_AFTER_LAST_MS: 12_000,
+  // Departure: scripted (no LLM call gates leaving the school)
+  DEPARTURE_START_MS: 600,
+  DEPARTURE_INTERVAL_MS: 2_000,
+  /** The school activates this long after the last student leaves (announced from the first departure). */
+  SCHOOL_FORBID_AFTER_LAST_MS: 60_000,
 
-  // Zone cycle
-  ZONE_CYCLE_MS: 60_000,
-  ZONE_WARNING_MS: 20_000,
-  FIRST_CYCLE_AT_MS: 60_000,
-  STALEMATE_MS: 30_000,
-  ENDGAME_AT_MS: 4.5 * 60_000,
-  /** Sectors forbidden per regular cycle, by cycle index (1-based). */
-  ZONES_PER_CYCLE: [0, 3, 4, 6, 8, 10, 12, 14] as number[],
+  // Forbidden zones
+  /** Target cadence between announcements (the backward scheduler may tighten it to fit the final stretch). */
+  ZONE_CYCLE_MS: 45_000,
+  /** Floor for the cadence when the scheduler has to catch up. */
+  ZONE_CYCLE_MIN_MS: 35_000,
+  /** First regular announcement. */
+  FIRST_CYCLE_AT_MS: 30_000,
+  /** Announcement → activation. Never below ZONE_WARNING_MIN_MS. */
+  ZONE_WARNING_MS: 75_000,
+  ZONE_WARNING_MIN_MS: 60_000,
+  /** At most this many sectors per announcement, with no exceptions. */
+  ZONE_MAX_PER_ANNOUNCE: 3,
+  /** The last batch activates this long before the hard end. */
+  FINAL_LEAD_MS: 45_000,
   /** Land sectors left safe at the very end. */
-  FINAL_SAFE_SECTORS: 1,
-  /** Endgame: activations every ENDGAME_STEP_MS from ENDGAME_AT_MS; fraction of safe sectors kept at each step. */
-  ENDGAME_STEP_MS: 30_000,
-  ENDGAME_KEEP: [0.5, 0.42, 0.34] as number[],
-  /** Sectors added by the stalemate rule. */
-  STALEMATE_SECTORS: 2,
+  FINAL_SAFE_SECTORS: 2,
+  /** No deaths for this long brings the next announcement forward. */
+  STALEMATE_MS: 45_000,
+  /** Reachability: every student in a candidate sector must reach safe land within warning ÷ margin. */
+  REACH_MARGIN: 1.5,
+  /** Zone override: remaining time below margin × time-to-safety and the plan keeps you inside. */
+  OVERRIDE_MARGIN: 1.3,
+  /** "Normal speed" for reachability and the safety net: open ground at the slowest land terrain. */
+  get SAFE_SPEED() {
+    return this.SPEED * 0.8;
+  },
   /** Time a collar beeps inside a forbidden zone before it detonates. */
   ZONE_GRACE_MS: 10_000,
-  /** Students start leaving the school this long after the match clock starts. */
-  DEPARTURE_START_MS: 600,
+  /** The red final minute (top bar, music). */
+  FINAL_MINUTE_MS: 60_000,
+
+  /** Students in Class B. */
+  CLASS_SIZE: 42,
+  /** Derived: when the last student leaves, and when the school activates. */
+  get LAST_DEPARTURE_MS() {
+    return this.DEPARTURE_START_MS + (this.CLASS_SIZE - 1) * this.DEPARTURE_INTERVAL_MS;
+  },
+  get SCHOOL_ACTIVATES_MS() {
+    return this.LAST_DEPARTURE_MS + this.SCHOOL_FORBID_AFTER_LAST_MS;
+  },
+  /** Derived: the last regular announcement (its batch activates FINAL_LEAD_MS before the end). */
+  get LAST_ANNOUNCE_MS() {
+    return this.MATCH_MS - this.FINAL_LEAD_MS - this.ZONE_WARNING_MS;
+  },
+
+  /** Phases as fractions of the match, for the bots and the music. */
+  PHASE: { mid: 0.35, endgame: 0.64, late: 0.79, desperate: 0.86, patienceSeeker: 0.886, patiencePacifist: 0.914 },
 
   // Movement & senses
   SPEED: 15, // m/s on open ground
@@ -55,16 +86,19 @@ export const GAME = {
   SKILL: { hunter: 1.2, opportunist: 1.05, seeker: 1, hider: 0.95, pacifist: 0.85 } as Record<string, number>,
 
   // Agents
-  HEARTBEAT_MS: 10_000,
+  HEARTBEAT_MS: 15_000,
   MIN_DECISION_GAP_MS: 3_000,
   THOUGHT_MAX: 140,
   MESSAGE_MAX: 160,
   MEMORY_SIZE: 5,
 
-  // In-world clock: the novel's ~3 days compressed into the 7 minutes.
+  // In-world clock: the novel's ~3 days compressed into the match.
   WORLD_START_HOUR: 18, // DAY 1 · 18:00
   WORLD_HOURS: 54,
 } as const;
+
+/** Match time at a fraction of the match (GAME.PHASE). */
+export const phaseAt = (frac: number) => frac * GAME.MATCH_MS;
 
 export function worldClock(matchMs: number): { day: number; hour: number; minute: number; label: string; dayFrac: number } {
   const totalHours = GAME.WORLD_START_HOUR + (Math.min(matchMs, GAME.MATCH_MS) / GAME.MATCH_MS) * GAME.WORLD_HOURS;

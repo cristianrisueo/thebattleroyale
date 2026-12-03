@@ -12,7 +12,7 @@ Fan project, not affiliated with the author or publishers. Contains stylized, no
 - **Or watch without AI.** Heuristic bots with five archetypes (hunter, hider, seeker, opportunist, pacifist) play the match for free.
 - **Each student is an agent.** It decides from a partial observation: what it can see, its messages and alliance proposals, the zone announcements, and its last five moves. It answers with one `act` tool call: move, hide, attack, flee, pick up, propose or answer an alliance, say something, or wait. Each answer includes a one-line thought, shown on the student's file.
 - **Failures never stall a match.** A timeout, refusal, invalid answer or API error hands that one decision to the heuristic bot, and the outcome is logged. When the spend cap is reached, the bots take over for the rest of the match.
-- **Rules.** 7:00 match clock, departures every 0.75 s, forbidden zones announced 20 s before they activate, a stalemate rule, an endgame that shrinks to one sector, collars that detonate after 10 s in a forbidden zone, and every collar at once if more than one student is alive at 7:00.
+- **Rules.** 15:00 match clock, departures every 2 s, forbidden zones announced in batches of at most 3 sectors, 75 s before they activate (never under 60 s), picked so nobody is trapped, a stalemate rule that brings the next announcement forward, a final stretch that leaves two sectors, collars that detonate after 10 s in a forbidden zone, and every collar at once if more than one student is alive at 15:00.
 - **Same seed, same island.** A seed fixes the weapons, departure order and zones. With bots, RERUN SAME SEED replays the exact match.
 
 ## Stack

@@ -48,10 +48,11 @@ Built by `Match.observe(id, trigger)` (`src/engine/match.ts`), rendered as compa
 
 ```
 TURN — SPOTTED: a classmate just came into view
-Match clock 2:14 of 7:00 · in-world DAY 2 · 05:10 · 36 students remain (per announcements)
+Match clock 4:48 of 15:00 · in-world DAY 2 · 05:10 · 36 students remain (per announcements)
 
 YOU: HP 72/100 · item: Walther PPK [firearm, reach 55 m]
 Position (412, 538) · sector E6 · forest · collar ARMED
+YOUR SECTOR E6 BECOMES DEADLY IN 0:58. Nearest safe sector: E7, about 9 s away (direction: south).
 Current plan: moving to F7
 Allies: Noriko Nakagawa (G15)
 
@@ -75,15 +76,20 @@ Choose your move now by calling the act tool.
 - In sight: students within vision (≤ 8, nearest first) plus, with a GPS tracker, students within 220 m out of sight (carrying `unknown`). HP is a band (`unhurt` > 75, `lightly wounded` > 45, `badly wounded` > 20, `near death`); items show as a category (`unarmed` for items without an attack).
 - "Remaining" and "Announced dead" count only deaths read out on the PA, as in the novel's premise. The top bar shows spectators the true count.
 - The observation is rebuilt at dispatch time, so time spent in the queue never feeds stale data.
+- Zone alert (`zoneAlert`): when the student's own sector is announced or forbidden, the observation carries the time left (until activation, or until the collar detonates) and always the nearest safe sector with the walking time and compass direction, rendered as the capitalised line above. The school appears in the forbidden-sector list with its countdown from the first departure.
 
 ## Triggers and scheduling
 
-The engine decides when a student needs a decision (see [SYSTEM-SPEC.md](SYSTEM-SPEC.md#decisions)): trigger priority `damaged` 7 > `alliance_proposal` 6 > `message` 5 > `spotted` 4 > `zone_threat` 3 > `arrived` 2 > `heartbeat` 1 (every 10 s); minimum gap 3 s (1.5 s after damage); one pending decision per student.
+The engine decides when a student needs a decision (see [SYSTEM-SPEC.md](SYSTEM-SPEC.md#decisions)): trigger priority (`TRIGGER_PRIORITY`, shared by engine and controller) `zone_threat` 7 > `damaged` 6 > `spotted` 5 > `alliance_proposal` = `message` 4 > `arrived` 2 > `heartbeat` 1 (after 15 s); minimum gap 3 s (1.5 s after damage or a zone threat); one pending decision per student. Departure is scripted: the first decision is the `arrived` that fires when the student leaves the school sector, so no call ever gates leaving.
 
-`LLMController` (`src/agents/controller.ts`):
-- Concurrency **6** in-flight calls. Queue ordered by trigger priority, then oldest first.
+No student idles without an intent: if a student with no intent of its own (arrived, blocked, lost its target) asks for a decision, the heuristic gives it an interim intent at once (outcome `heuristic`, detail "interim while the decision is pending"); the LLM decision replaces it when it arrives. The engine's zone safety net (outcome `zone_override`) can still pull a student out of a closing sector whatever the pending decision.
+
+`LLMController` (`src/agents/controller.ts`), clocked in match time (`match.t`) so the same scheduler runs headless in `balance.ts --slow`:
+- Concurrency starts at **8**; on 429 or overload it halves (floor 2) and backs off 4 s / 2 s; after 12 healthy answers in a row it grows by one (ceiling 16). The effective value (current, lowest, highest) and the queue timeouts are in the match stats (`stats.scheduler`).
+- Queue ordered by trigger priority, then oldest first. A newer, more urgent trigger for the same student replaces its queued request (`supersede`), keeping the original enqueue time.
+- Timeouts count from **enqueue**: a queued request whose age reaches its timeout (less 1.5 s) is dropped and the heuristic acts (`fallback_timeout`, detail "queued N s without a free slot"); a request sent late gets only the time it has left.
 - Before each dispatch: spend-cap check, backoff check, skip students who died while queued.
-- Backpressure is the engine's one-pending-per-student rule; a waiting student keeps its current intent. There is no queue-wait timeout.
+- The agent call is injectable (`call`), so `balance.ts --slow` drives the real controller with a mock 6–10 s agent and 30% timeouts.
 - `stop()` aborts in-flight calls and clears the queue (on NEW MATCH / RERUN).
 - Simulation speed (dev console) does not change API latency, so at 2×+ agents act less often relative to match time.
 
@@ -174,7 +180,9 @@ Total: 216 calls, $2.106 (cap $3).
 
 Findings: no refusals and no invalid outputs on any model or effort, so the honest framing needed no revision. The cache worked (≈2.7K prefix tokens read per call). One fix came out of it: Haiku sometimes sent an empty or "placeholder" thought, so the prompt now insists on a real sentence and the validator drops placeholders.
 
-M4 verification (`scripts/ai-check.ts`, real key, Haiku low, 75 s of match time): 177 decisions, 176 `ok`, 1 `fallback_invalid` (a `say` without `target_id`), 0 refusals, median latency 2.2 s, ≈ 2.4 decisions/s at concurrency 6, $0.051. A full 7-minute AI match has not been run yet. Details: [RETRO.md](RETRO.md).
+M4 verification (`scripts/ai-check.ts`, real key, Haiku low, 75 s of match time): 177 decisions, 176 `ok`, 1 `fallback_invalid` (a `say` without `target_id`), 0 refusals, median latency 2.2 s, ≈ 2.4 decisions/s at concurrency 6, $0.051.
+
+15-minute match verification (`scripts/ai-match.ts`, headless, real time, real key): see [RETRO.md](RETRO.md#15-minute-match-fair-zones-and-the-school-death-fix).
 
 ## Known gaps in the prompt
-The shared rules block simplifies some engine rules (see [PHASE-2-HANDOFF.md](PHASE-2-HANDOFF.md#known-gaps-bugs-and-tech-debt)): it says bare hands deal 7 damage (the engine uses 11), that announcements come every 60 s (endgame ones come every 30 s), and that a stalemate adds "an extra sector" (the engine adds 2 after 30 s with no death). It does not mention the 10 s collar grace.
+The shared rules block simplifies some engine rules (see [PHASE-2-HANDOFF.md](PHASE-2-HANDOFF.md#known-gaps-bugs-and-tech-debt)): it says bare hands deal 7 damage (the engine uses 11) and that announcements come "roughly every 45 s" (the backward schedule can shorten the gap to 35 s). Zone rules are stated as the engine applies them: departures from the school, the school forbidden 60 s after the last departure, at most 3 sectors per announcement, a warning of at least 60 s, the 10 s collar grace, and leaving as the first priority when your sector is announced.

@@ -33,7 +33,7 @@ flowchart LR
     M -->|onEvent| RUN
     M -->|DecisionRequest| CTRL{Controller}
     CTRL -->|HeuristicController<br/>sync| M
-    CTRL -->|LLMController<br/>async, concurrency 6| SDK[Anthropic SDK<br/>browser mode]
+    CTRL -->|LLMController<br/>async, adaptive concurrency 8| SDK[Anthropic SDK<br/>browser mode]
     SDK -->|act tool call| CTRL
     CTRL -->|applyDecision| M
     RUN -->|snapshot ~10/s| ST[(zustand useGame)]

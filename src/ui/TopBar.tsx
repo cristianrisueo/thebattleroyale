@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { formatClock } from "@/config/game";
+import { GAME, formatClock } from "@/config/game";
 import { MODEL_BY_ID } from "@/config/models";
 import { classLabel } from "@/config/roster";
 import type { Effort } from "@/engine/types";
@@ -113,7 +113,7 @@ export function TopBar({
   departingName?: string;
 }) {
   const left = hud.totalMs - hud.matchMs;
-  const urgent = left <= 60_000 && hud.phase !== "ended";
+  const urgent = left <= GAME.FINAL_MINUTE_MS && hud.phase !== "ended";
   const spec = model ? MODEL_BY_ID[model] : null;
   return (
     <header className="panel relative z-30 flex h-16 shrink-0 items-center gap-4 whitespace-nowrap border-b border-chalk/10 px-6 [&>*]:shrink-0">
@@ -128,7 +128,19 @@ export function TopBar({
           <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-chalk-mute">{hud.worldClock}</span>
         </span>
       </div>
-      {hud.nextZone && (
+      {hud.school && hud.phase !== "ended" && (
+        <>
+          <Divider />
+          <div className="flex items-center gap-2" title="The school becomes forbidden 60 s after the last departure">
+            <span className="h-2 w-2 border border-amber" />
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-chalk-mute">School</span>
+            <span className="tnum font-mono text-[13px] font-medium text-amber">
+              {hud.school.sector} · {formatClock(hud.school.inMs)}
+            </span>
+          </div>
+        </>
+      )}
+      {hud.nextZone && hud.phase !== "ended" && (
         <>
           <Divider />
           <div className="flex items-center gap-2">

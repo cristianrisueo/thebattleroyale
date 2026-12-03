@@ -6,6 +6,7 @@
 // Movement and decisions are deliberately absent (they live in the dossier).
 
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { glue } from "./glue";
 import { audio, fx } from "@/audio/engine";
 import { formatClock, worldClock } from "@/config/game";
 import { LOG_FILTERS, matchesFilter, type LogEntry, type LogFilter, type MatchLog } from "@/store/log";
@@ -54,6 +55,25 @@ function departSegs(ids: string[]): LogEntry["segs"] {
   return [head, { id: ids[0] }, n > 2 ? " … " : " and ", { id: ids[n - 1] }];
 }
 
+/** Coalesced deaths: one line, expandable to the clickable list of names. */
+function GroupDeath({ e, h, fresh }: { e: LogEntry; h: SegHandlers; fresh: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ids = e.ids ?? [];
+  return (
+    <div className={cx("font-mono text-[11.5px] leading-[1.45] text-ink", fresh && "type-in")}>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="text-left hover:underline" title={open ? "Hide names" : "Show names"}>
+        <span aria-hidden className="mr-1 inline-block w-2 text-ink-faint">{open ? "−" : "+"}</span>
+      </button>
+      <Segs segs={e.segs} h={h} />
+      {open && (
+        <div className="mt-0.5 pl-3 text-[11px] text-ink-soft">
+          <Segs segs={ids.flatMap((id, i) => (i ? [", ", { id }] : [{ id }]))} h={h} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 const Row = memo(function Row({ e, h, fresh }: { e: LogEntry; rev: number; h: SegHandlers; fresh: boolean }) {
   const times = (
     <>
@@ -75,7 +95,7 @@ const Row = memo(function Row({ e, h, fresh }: { e: LogEntry; rev: number; h: Se
             {formatClock(e.t)} · {inWorld(e.t)}
           </span>
         </div>
-        <p className={cx("mt-1 font-mono text-[11.5px] leading-[1.5] text-ink", fresh && "type-in")}>{e.text}</p>
+        <p className={cx("mt-1 font-mono text-[11.5px] leading-[1.5] text-ink", fresh && "type-in")}>{glue(e.text ?? "")}</p>
       </div>
     );
   }
@@ -102,10 +122,14 @@ const Row = memo(function Row({ e, h, fresh }: { e: LogEntry; rev: number; h: Se
       {times}
       <Marker kind={e.kind} />
       <div className={cx("min-w-0", rule)}>
+        {e.kind === "death" && (e.ids?.length ?? 0) > 1 ? (
+          <GroupDeath e={e} h={h} fresh={fresh} />
+        ) : (
         <div className={cx("font-mono text-[11.5px] leading-[1.45]", tone, quoted && "truncate", fresh && "type-in")} title={quoted ? e.quote : undefined}>
           <Segs segs={e.kind === "depart" ? departSegs(e.ids ?? []) : e.segs} h={h} />
           {quoted && e.quote && <span className="text-ink"> “{e.quote}”</span>}
         </div>
+        )}
       </div>
     </div>
   );

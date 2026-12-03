@@ -17,7 +17,7 @@ A desktop browser spectator game at https://thebattleroyale.net. The 42 students
 | Pre-game | `PreGame` in `src/app/Game.tsx`, `src/ui/ConfigPanel.tsx` | Blurred class-photo wall of 42 ID cards behind an authorization form (fields 01–07: key, model, effort, names, seed, estimate, spend cap). Key status: `empty` (under 20 chars) · `checking` (450 ms debounce, then `models.list`) · `valid` (models list intersected with `models.ts`) · `denied` (401/403) · Models API unreachable (shown as valid with the default list and a note). Model and effort are disabled until a key is valid. Estimate shown only for a valid key. Amber warning when the cap is below the high estimate. Buttons: **Begin the Program** (needs a valid key) and **Watch without AI** (always enabled). |
 | Opening | `src/ui/Opening.tsx` | Full-screen memo: three typewritten lines (Republic of Greater East Asia / Shiroiwa Junior High / "42 students · 1 survivor"), then a stamp; closes 1.5 s after the last line. Click, Esc, Enter or Space skips. The match clock starts when the opening ends. |
 | In game | `InGame` in `src/app/Game.tsx` | 64 px top bar (wordmark · remaining / 42 odometer, red underline at ≤ 10, red at ≤ 3 · match clock, red and pulsing in the last minute · sun/moon and in-world clock · departing ticker or next-zone countdown · model/effort badge or "Heuristic bots · No AI" · cost / cap in AI mode · red "Spend cap reached" badge · amber "Rate limited" / "Network trouble" badge). Left: the island in its sheet frame (see DESIGN.md §Pixi island: gutters, legend, compass, scale bar, cursor readout, wheel zoom and drag pan, keys `0` `F` `H` `?` `P`), a 2.4 s boot sequence after the opening memo (skipped with it), the 96 px PA band across the frame (9 s, typewriter), up to 3 coalescing 360 px toasts in the bottom corner away from the action (5.2 s combat/collar, 4.2 s zone), a one-time onboarding slip, and an island loading screen until Pixi is ready. On the last kill the map slows to 0.3× and the camera settles on the winner; behind the end screen the record replays. Right: `RightPanel` (`src/app/RightPanel.tsx` → `src/ui/RightSheet.tsx`): the Program Log, or the selected student's dossier, swapped like a pulled file (old sheet slides out left, new one drops in). Clicking a dot, a death mark or any name in the UI opens that dossier; another student swaps directly. Esc, a click on empty map or the close mark returns to the log with its scroll and filter preserved. Backtick toggles the dev console. |
-| Program Log | `src/ui/ProgramLog.tsx`, data from `src/store/log.ts` | Header: "Program log · file 1997-B", remaining / 42, deaths, alliances formed and broken, active forbidden zones, in-world time. Filters (stamp toggles with counts): All · Deaths · Alliances & betrayals · Zones · Announcements · Messages. Entries newest first under in-world hour headers ("DAY 1 · 21:00"), each with match time and in-world time: deaths (red mark and rule; victim, killer, weapon, sector; own wording for zone and time-limit collars), PA announcements (boxed, full shown text), alliances formed / declined, betrayals (red), zones announced (amber) and activated, messages and proposals (quoted, from → to), departures (one batch entry), start and end. No movement or decisions. Names open the dossier; sector codes flash the sector on the map (~1.1 s). New entries slide in and type out. At the top the list follows new entries; scrolled down it keeps its place and shows an "↑ N new entries" pill. States: early · busy · filtered · ended ("Record closed"). |
+| Program Log | `src/ui/ProgramLog.tsx`, data from `src/store/log.ts` | Header: "Program log · file 1997-B", remaining / 42, deaths, alliances formed and broken, active forbidden zones, in-world time. Filters (stamp toggles with counts): All · Deaths · Alliances & betrayals · Zones · Announcements · Messages. Entries newest first under in-world hour headers ("DAY 1 · 21:00"), each with match time and in-world time: deaths (red mark and rule; victim, killer, weapon, sector; own wording for zone and time-limit collars; collar deaths with the same cause and sector within 1 s share one entry, "24 STUDENTS — COLLAR DETONATED IN FORBIDDEN ZONE E5", expandable with + to the clickable names, and the toast coalesces the same way), PA announcements (boxed, full shown text), alliances formed / declined, betrayals (red), zones announced (amber) and activated, messages and proposals (quoted, from → to), departures (one batch entry), start and end. No movement or decisions. Names open the dossier; sector codes flash the sector on the map (~1.1 s). New entries slide in and type out. At the top the list follows new entries; scrolled down it keeps its place and shows an "↑ N new entries" pill. States: early · busy · filtered · ended ("Record closed"). |
 | Student dossier | `src/ui/Dossier.tsx` | Live from the store and the match log. Header: photo, BOY/GIRL No., name, three tags, pitch. Issued item with class mark, HP bar, status (ALIVE / IN HIDING / DECEASED + cause), sector, collar (ARMED, BEEPING in amber, DETONATED), kills, allies and killer (clickable). "Thinking…" / "Thinking" / "Final thought" with typewriter, model badge + effort or HEURISTIC (plus "bot fallback" when the last AI decision fell back) and decision count. Last said with recipient. AI mode only: decisions and fallbacks, average latency, tokens, cost. Activity log, newest first, scrollable: decisions (trigger → action + thought, fallback tag), messages in and out, proposals, alliances, betrayals, attacks dealt and received, stuns, pick-ups, collar, death. When the student dies the file stays open and the DECEASED stamp thumps in. |
 | Island hover | `IslandView` | Hover label on dots: class label + name, weapon · current intent. On death marks: cause and time. |
 | End screen | `src/ui/EndScreen.tsx` | Appears 2.6 s after `match_end`. Winner dossier with SURVIVOR stamp, or a no-survivor result. Top 5 killers. Match record: duration, decisions, fallback rate, refusals, tokens, actual cost vs estimate, seed. **RERUN SAME SEED** (same settings; reuses the in-memory key in AI mode) and **NEW MATCH** (back to pre-game). The winner's name and each top killer open their dossier; "Review the full record" dismisses the overlay to the board with the Program Log ("Record closed") and a "Match over · show results" chip under the map. |
@@ -45,29 +45,23 @@ A desktop browser spectator game at https://thebattleroyale.net. The 42 students
 - Talk range: 45 m (accepted up to 67.5 m). Pick-up range: 6 m.
 
 ### Timeline
-- Match length **7:00**. Fixed step 50 ms (20 Hz).
-- In-world clock: DAY 1 · 18:00 to DAY 4 · 00:00, 54 in-world hours compressed into 7 minutes (drives the day/night grade and vision).
-- **Departure:** seeded order, one student every 750 ms from 0:00.6; the last leaves at ≈0:31.4. Students wait in the school until they leave.
-- **School:** sector E5 is announced when the last student leaves and activates 12 s later (no PA announcement; no toast).
+All times derive from `GAME.MATCH_MS` in `src/config/game.ts`; change it and every schedule, phase threshold, heartbeat, UI cue, music state and cost estimate follows.
+- Match length **15:00**. Fixed step 50 ms (20 Hz).
+- In-world clock: DAY 1 · 18:00 to DAY 4 · 00:00, 54 in-world hours compressed into the match (drives the day/night grade and vision).
+- **Departure (scripted):** seeded order, one student every **2 s** from 0:00.6; the last leaves at ≈1:22.6. Each student walks out toward an exit destination picked for their archetype (hunters toward the middle of the island, hiders and pacifists toward forest or hills, seekers toward a friend who already left, opportunists toward villages), spread around the compass by departure order (golden-angle headings). No decision is requested until the student has left the school sector (trigger `arrived`), so no LLM call ever gates leaving.
+- **School:** sector E5 is announced from the first departure, with its countdown in the top bar, the log and every observation, and activates **60 s after the last departure** (≈2:22.6). No PA announcement for the school.
 
 ### Zones
-The safe area shrinks toward a seeded final sector (never the school). The other playable sectors are queued farthest-first from it, with ±120 m seeded jitter; zones are always taken from the front of the queue.
-
-| Announced | Activates | Kind | Sectors |
-|---|---|---|---|
-| 0:40 | 1:00 | cycle 1 | 3 |
-| 1:40 | 2:00 | cycle 2 | 4 |
-| 2:40 | 3:00 | cycle 3 | 6 |
-| 3:40 | 4:00 | cycle 4 | 8 |
-| 4:10 | 4:30 | endgame | keep ⌈50%⌉ of safe sectors |
-| 4:40 | 5:00 | endgame | keep ⌈42%⌉ |
-| 5:10 | 5:30 | endgame | keep ⌈34%⌉ |
-| 5:40 | 6:00 | endgame | keep 1 (the final sector) |
-
-- Every zone is announced 20 s before it activates. Before the endgame a cycle never takes the safe area below 12 sectors.
-- Each announcement (except the school) comes with a PA announcement listing the students who died since the previous one.
-- **Stalemate rule:** during play and before 4:10, if 30 s pass with no death (and no scheduled announcement is due within 8 s), 2 more sectors are announced at once (activating in 20 s), with an announcement ("Too quiet out there…").
-- **Collars:** standing in an active zone makes the collar beep. Leaving stops it. After **10 s** of continuous beeping the collar detonates (death cause `zone`). Being in an announced (not yet active) zone triggers a `zone_threat` decision but no beep.
+The safe area shrinks from its edges toward a seeded final sector (never the school), batch by batch.
+- **Cadence:** first announcement at 0:30, then about every **45 s**, with the PA announcement following it. The schedule is computed backwards from 15:00: the last batch is announced at 13:00 at the latest (15:00 − 45 s lead − 75 s warning) and activates ≈0:45 before the end, leaving **2** land sectors safe. When more sectors remain than 45 s slots can take at the cap, the gap shortens (never below 35 s).
+- **Cap:** at most **3 sectors per announcement**, with no exceptions (stalemate and endgame included).
+- **Warning:** **75 s**, never below 60 s. Batches overlap; each activates on its own timer, never in the same second as another batch.
+- **Fair selection:** candidates are sectors on the edge of the safe area (fewer safe neighbours first), far from the final sector, with seeded jitter. A candidate is skipped if it would split the safe area in two, or if any student inside could not reach safe land within the warning at 80% of normal speed (slower when wounded) with a **1.5×** margin. Nobody is ever trapped by an announcement.
+- **Stalemate:** 45 s without a death brings the next announcement forward (same cap, full warning, at most once per 45 s, not within 15 s of another announcement).
+- **Zone threat:** a student whose sector is announced or forbidden gets an immediate top-priority `zone_threat` decision. Its observation says, for example, "YOUR SECTOR D4 BECOMES DEADLY IN 0:58. Nearest safe sector: D5, about 9 s away (direction: south)."
+- **Zone override (safety net):** every 250 ms, a student in an announced or forbidden sector whose remaining time is below **1.3×** its walking time to the nearest safe sector, and whose current plan does not take it onto safe ground in time, is sent there by the engine. This is a decision event with outcome `zone_override` (source `heuristic`).
+- **Walking around zones:** movement steers around active forbidden sectors on the way to a destination outside them (straight through only when boxed in or when the destination is inside).
+- **Collars:** standing in an active zone makes the collar beep. Leaving stops it. After **10 s** of continuous beeping the collar detonates (death cause `zone`).
 
 ### Combat
 - Attacks happen only while a student's intent is `attack` and the target is within the weapon's reach, after the weapon cooldown, and not while stunned. The attacker chases a seen target (melee closes to 80% of reach, ranged to 70%), loses it after 4 s out of sight and gives up after 20 s.
@@ -107,25 +101,25 @@ One item per student, drawn with replacement from the seeded engine stream, weig
 | Bare hands (fallback) | melee | NON-LETHAL | 1.6 | 11 | 0.75 | 1.0 | 0 | used by items without an attack |
 
 ### Decisions
-- A student asks for a decision on a trigger: `damaged` > `alliance_proposal` > `message` > `spotted` > `zone_threat` > `arrived` > `heartbeat` (every 10 s without one). Only the highest-priority pending trigger is kept.
-- Minimum 3 s between decisions (1.5 s for `damaged`). One decision pending at a time per student; while it is pending the student keeps its current intent.
+- A student asks for a decision on a trigger: `zone_threat` > `damaged` > `spotted` > `alliance_proposal` = `message` > `arrived` > `heartbeat` (after 15 s without one). Only the highest-priority pending trigger is kept; a more urgent trigger replaces a request still waiting in the LLM queue.
+- Minimum 3 s between decisions (1.5 s for `damaged` and `zone_threat`). One decision pending at a time per student. While it is pending the student keeps its current intent; a student with no intent of its own (arrived, blocked, lost its target) gets an interim heuristic intent at once (decision outcome `heuristic`, detail "interim while the decision is pending"), and the pending decision still applies when it arrives.
 - Actions: `move_to`, `hide`, `attack`, `flee`, `pick_up`, `propose_alliance`, `respond_alliance`, `say`, `wait`. Invalid parts degrade to `wait` with a `detail` on the decision event (target out of sight, too far to talk, no walkable ground…).
-- Agent details: [AGENTS.md](AGENTS.md). Bot logic: `src/engine/heuristics.ts` (priority: zone escape → pending proposals → fight or flee when hurt → opportunist betrayal → allies turn on each other after 6:00 (patience by archetype) → reaction to others in sight by archetype → loot a better item → archetype routine, converging on the safe centroid late).
+- Agent details: [AGENTS.md](AGENTS.md). Bot logic: `src/engine/heuristics.ts` (priority: zone escape → pending proposals → fight or flee when hurt → opportunist betrayal → allies turn on each other in the last ~2:00 (patience by archetype; thresholds are fractions of the match in `GAME.PHASE`) → reaction to others in sight by archetype → loot a better item → archetype routine, converging on the safe centroid late).
 
 ### Death causes
 | Cause | When |
 |---|---|
 | `combat` | HP reaches 0 from an attack. Killer and weapon recorded; killer's kill count +1. |
 | `zone` | Collar beeped 10 s in an active forbidden zone. |
-| `collar` | Time limit: at 7:00 every collar still alive detonates. |
+| `collar` | Time limit: at 15:00 every collar still alive detonates. |
 
 ### End conditions
 - **Winner:** exactly one student alive after the last departure (`reason: "winner"`).
 - **All dead:** nobody left alive (`reason: "all_dead"`).
-- **Time limit:** at 7:00 with more than one alive, all remaining students die (`collar`), no winner (`reason: "collars"`).
+- **Time limit:** at 15:00 with more than one alive, all remaining students die (`collar`), no winner (`reason: "collars"`).
 - The final PA announcement (template) and `match_end` follow; the end screen appears 2.6 s later.
 
-Balance with bots (60 seeds, M3): 100% single winner, median 6:13 (5:49–6:40). See [RETRO.md](RETRO.md).
+Balance with bots (60 seeds, 15-minute match): 100% single winner, median 12:36 (11:18–13:55), 0 zone deaths. Slow-LLM mode (30 seeds, mock 6–10 s latency, 30% timeouts): 0 school zone deaths, 0 deaths with no reachable exit. See [RETRO.md](RETRO.md).
 
 ## Out of scope (Phase 1)
 - The lab: decision feed, relationship graph, per-model metrics (placeholder only; Phase 2).

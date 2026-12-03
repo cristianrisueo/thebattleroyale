@@ -74,7 +74,7 @@ let runnerSeq = 0;
 let annId = 1;
 
 function emptyStats(estimate: MatchSettings["estimate"]): MatchStats {
-  return { durationMs: 0, decisions: 0, byOutcome: {}, refusals: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, estimate };
+  return { durationMs: 0, decisions: 0, byOutcome: {}, refusals: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, estimate, scheduler: null, overrides: 0 };
 }
 
 /** Drives one match: real-time loop, snapshots, effects, toasts. */
@@ -147,8 +147,16 @@ export class GameRunner {
     this.degraded = d;
   }
 
+  /** The collar-death toast that simultaneous deaths join (see the death case). */
+  private deathGroup: { key: string; t: number; names: string[]; toastId: number } | null = null;
+
   setSpendCapReached(v: boolean) {
     this.spendCapReached = v;
+  }
+
+  /** Called by the LLM controller whenever its effective concurrency changes. */
+  setConcurrency(st: NonNullable<MatchStats["scheduler"]>) {
+    this.stats.scheduler = { ...st };
   }
 
   /** Called by the LLM controller to account for each decision's cost. */
@@ -173,6 +181,7 @@ export class GameRunner {
       case "decision":
         this.stats.decisions++;
         this.stats.byOutcome[e.outcome] = (this.stats.byOutcome[e.outcome] ?? 0) + 1;
+        if (e.outcome === "zone_override") this.stats.overrides++;
         break;
       case "refusal":
         this.stats.refusals++;
@@ -206,6 +215,22 @@ export class GameRunner {
           sc?.deathFlash(e.x, e.y, { big: e.cause !== "collar" && (left <= 3 || e.id === store.selectedId), collar: e.cause !== "combat", delay });
         }
         const nm = `${classLabel(e.id)} ${this.name(e.id)}`;
+        // Simultaneous collar deaths (same cause and sector, within 1 s): one toast, like the log.
+        if (e.cause !== "combat") {
+          const key = e.cause === "zone" ? `zone:${e.sector}` : "collar";
+          const g = this.deathGroup;
+          if (g && g.key === key && e.t - g.t <= 1000) {
+            g.t = e.t;
+            g.names.push(this.name(e.id));
+            const n = g.names.length;
+            const title = e.cause === "zone" ? `${n} students — collar detonated in forbidden zone ${e.sector}` : `${n} students — collars detonated at the time limit`;
+            const detail = n <= 3 ? g.names.join(" · ") : `${g.names.slice(0, 3).join(" · ")} and ${n - 3} more`;
+            const list = (patch.toasts ?? store.toasts).map((x) => (x.id === g.toastId ? { ...x, title, detail } : x));
+            patch.toasts = list;
+            break;
+          }
+          this.deathGroup = { key, t: e.t, names: [this.name(e.id)], toastId: toastId };
+        }
         const t: ToastView =
           e.cause === "combat"
             ? { id: toastId++, kind: "combat", title: `${nm} — eliminated`, detail: e.killerId ? `${classLabel(e.killerId)} ${this.name(e.killerId)} · ${WEAPONS[e.weapon ?? "fists"].name}` : "", atMs: e.t }
@@ -291,6 +316,7 @@ export class GameRunner {
       worldClock: wc.label,
       dayFrac: wc.dayFrac,
       nextZone: m.nextZone(),
+      school: m.school(),
       departing: this.departing && m.t < this.departing.until ? this.departing.id : null,
       costUsd: this.stats.costUsd,
       spendCapReached: this.spendCapReached,
