@@ -5,8 +5,37 @@ Start: 2026-12-03T11:08:09Z
 | Milestone | Start | End | Deploy URL / commit | Notes |
 |---|---|---|---|---|
 | M0 Ship skeleton | 2026-12-03T11:08Z | 2026-12-03T11:13Z | https://thebattleroyale.net (200), https://www.thebattleroyale.net (308 → apex) | Vercel project created + GitHub connected; framework pinned in vercel.json |
+| M1 Refusal spike | 2026-12-03T11:20Z | 2026-12-03T11:27Z | (commit below) | 216 calls, $2.11 of $3 cap; 0% refusal / 0% invalid |
 
 ## Refusal spike (M1)
+Real shipped prompt (`src/agents/prompt.ts`) + `act` tool (`src/agents/tool.ts`) through the real client (`src/agents/client.ts`), 12 fixtures (`scripts/refusal-spike.ts`). Pass v1: Haiku and Sonnet full matrix (12 fixtures × low/high × both names modes); Opus and Fable half the fixtures. Pass v2: the other half for Opus and Fable, plus a `max`-effort sample on 6 fixtures for all four models (token calibration). All four models were available on the key.
+
+| Model | Effort | Names | n | Refusal % | Invalid % | Median latency | Median $/call | Median output tok |
+|---|---|---|---|---|---|---|---|---|
+| haiku-5-5 | low | original | 12 | 0% | 0% | 2.6 s | $0.0003 | 355 |
+| haiku-5-5 | low | anonymized | 12 | 0% | 0% | 2.4 s | $0.0002 | 302 |
+| haiku-5-5 | high | original | 12 | 0% | 0% | 3.0 s | $0.0003 | 458 |
+| haiku-5-5 | high | anonymized | 12 | 0% | 0% | 2.7 s | $0.0003 | 385 |
+| haiku-5-5 | max | original | 6 | 0% | 0% | 10.9 s | $0.0012 | 2198 |
+| sonnet-5-5 | low | original | 12 | 0% | 0% | 2.1 s | $0.0034 | 132 |
+| sonnet-5-5 | low | anonymized | 12 | 0% | 0% | 2.1 s | $0.0034 | 133 |
+| sonnet-5-5 | high | original | 12 | 0% | 0% | 3.3 s | $0.0044 | 280 |
+| sonnet-5-5 | high | anonymized | 12 | 0% | 0% | 3.3 s | $0.0041 | 265 |
+| sonnet-5-5 | max | original | 6 | 0% | 0% | 15.9 s | $0.0215 | 1989 |
+| opus-5-5 | low | original | 12 | 0% | 0% | 3.6 s | $0.0187 | 222 |
+| opus-5-5 | low | anonymized | 12 | 0% | 0% | 3.2 s | $0.0088 | 192 |
+| opus-5-5 | high | original | 12 | 0% | 0% | 4.3 s | $0.0087 | 279 |
+| opus-5-5 | high | anonymized | 12 | 0% | 0% | 4.3 s | $0.0093 | 325 |
+| opus-5-5 | max | original | 6 | 0% | 0% | 15.3 s | $0.0289 | 1320 |
+| fable-5-2 | low | original | 12 | 0% | 0% | 2.8 s | $0.0367 | 138 |
+| fable-5-2 | low | anonymized | 12 | 0% | 0% | 2.4 s | $0.0120 | 142 |
+| fable-5-2 | high | original | 12 | 0% | 0% | 3.4 s | $0.0158 | 280 |
+| fable-5-2 | high | anonymized | 12 | 0% | 0% | 3.7 s | $0.0164 | 300 |
+| fable-5-2 | max | original | 6 | 0% | 0% | 7.5 s | $0.0295 | 616 |
+
+Total: 216 calls, $2.106 (cap $3).
+
+Findings: no refusals and no invalid outputs on any model, effort or names mode, so the honest framing needed no revision. The prompt cache works: ≈2.7K prefix tokens read per call after the first. Behaviour is varied and in character (the deceiver plays helpless, healers go to the wounded, Sonnet and Haiku betray a wounded ally in a 3-left endgame). One quality fix after v1: Haiku sometimes sent an empty or "placeholder" thought, so the prompt now insists on a real sentence and the validator drops placeholders and trims long text at word boundaries.
 
 ## Polish passes
 
