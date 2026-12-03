@@ -30,6 +30,8 @@ export function EndScreen({
   nameOf,
   onRerun,
   onNew,
+  onSelect,
+  onReview,
 }: {
   winner: StudentView | null;
   students: StudentView[];
@@ -38,6 +40,10 @@ export function EndScreen({
   nameOf: (id: string) => string;
   onRerun: () => void;
   onNew: () => void;
+  /** Open a student's dossier (dismisses the overlay to the board). */
+  onSelect?: (id: string) => void;
+  /** Dismiss the overlay to browse the Program Log and dossiers. */
+  onReview?: () => void;
 }) {
   const killers = [...students].filter((s) => s.kills > 0).sort((a, b) => b.kills - a.kills || a.number - b.number).slice(0, 5);
   const fallbacks = stats.decisions - (stats.byOutcome.ok ?? 0) - (stats.byOutcome.heuristic ?? 0);
@@ -70,7 +76,9 @@ export function EndScreen({
               <div className="flex min-w-0 flex-1 flex-col pt-1">
                 <Label>{prog} · winner</Label>
                 <div className="mt-3 font-display text-[14px] font-medium uppercase tracking-[0.2em] text-program">{classLabel(winner.id)}</div>
-                <div className="font-display text-[44px] font-semibold uppercase leading-[0.95] text-ink">{winner.name}</div>
+                <button type="button" onClick={() => onSelect?.(winner.id)} title="Open file" className="text-left font-display text-[44px] font-semibold uppercase leading-[0.95] text-ink transition-colors hover:text-program">
+                  {winner.name}
+                </button>
                 <div className="mt-6">
                   <Label>Issued item</Label>
                   <div className="mt-2">
@@ -134,7 +142,13 @@ export function EndScreen({
           <div className="mt-2 flex flex-col gap-1.5">
             {killers.length === 0 && <div className="font-mono text-[12px] text-chalk-mute">No combat kills were recorded.</div>}
             {killers.map((s, i) => (
-              <div key={s.id} className={cx("flex items-center gap-3 border border-chalk/10 bg-room-850 px-3 py-1.5", i === 0 && "border-chalk/25")}>
+              <button
+                type="button"
+                key={s.id}
+                onClick={() => onSelect?.(s.id)}
+                title="Open file"
+                className={cx("flex items-center gap-3 border border-chalk/10 bg-room-850 px-3 py-1.5 text-left transition-colors hover:border-chalk/40", i === 0 && "border-chalk/25")}
+              >
                 <span className="tnum w-4 font-mono text-[11px] text-chalk-mute">{i + 1}</span>
                 <DossierPhoto seed={s.avatarSeed} gender={s.gender} width={30} deceased={!s.alive} />
                 <div className="min-w-0 flex-1">
@@ -145,7 +159,7 @@ export function EndScreen({
                   </div>
                 </div>
                 <span className="tnum font-display text-[24px] font-semibold text-chalk">{s.kills}</span>
-              </div>
+              </button>
             ))}
           </div>
 
@@ -193,6 +207,11 @@ export function EndScreen({
             Same island, same items, same departure order — only the agents&apos; decisions differ.
             {!settings.aiEnabled && " With heuristic bots, the rerun replays this exact match."}
           </p>
+          {onReview && (
+            <button type="button" onClick={onReview} className="mt-4 self-start border-b border-chalk/30 pb-0.5 font-mono text-[10.5px] uppercase tracking-[0.18em] text-chalk-dim transition-colors hover:border-chalk hover:text-chalk">
+              Review the full record · {settings.namesMode === "anonymized" ? "exercise" : "program"} log and student files →
+            </button>
+          )}
           <span className="sr-only">{nameOf("B01")}</span>
         </motion.div>
       </div>

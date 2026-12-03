@@ -49,23 +49,79 @@ async function game(page: Page, dir: string) {
   await page.waitForTimeout(2200);
   await page.screenshot({ path: `${dir}/game-1-opening.png` });
   await page.keyboard.press("Escape");
-  // The game exposes a dev hook to fast-forward in shots mode.
-  const moments: [string, number][] = [
-    ["departure", 9_000],
-    ["early", 75_000],
-    ["mid", 190_000],
-    ["late", 330_000],
-    ["end", 430_000],
-  ];
-  for (const [name, ms] of moments) {
-    await page.evaluate((t) => (window as unknown as { __br?: { seek: (ms: number) => void } }).__br?.seek(t), ms);
-    await page.waitForTimeout(name === "end" ? 6000 : 1600);
-    if (name === "mid") {
-      await page.evaluate(() => (window as unknown as { __br?: { selectFirstAlive: () => void } }).__br?.selectFirstAlive());
-      await page.waitForTimeout(900);
-    }
+  // The game exposes a dev hook (window.__br) to fast-forward in shots mode.
+  type BR = { seek: (ms: number) => void; runner: () => { match: { t: number; ended: boolean; students: { id: string; x: number; y: number; alive: boolean; departed: boolean }[] } } | null };
+  const seek = (ms: number) => page.evaluate((t) => (window as unknown as { __br: BR }).__br.seek(t), ms);
+  const shot = async (name: string) => {
     await page.screenshot({ path: `${dir}/game-${name}.png` });
     console.log(`  ${dir}/game-${name}.png`);
+  };
+  const studentAt = (id: string) =>
+    page.evaluate((sid) => {
+      const r = (window as unknown as { __br: BR }).__br.runner()!;
+      const s = r.match.students.find((x) => x.id === sid)!;
+      const c = document.querySelector("canvas")!.getBoundingClientRect();
+      const k = c.width / 1000;
+      return { x: c.left + s.x * k, y: c.top + s.y * k, alive: s.alive, t: r.match.t };
+    }, id);
+
+  for (const [name, ms] of [["departure", 9_000], ["early", 75_000]] as const) {
+    await seek(ms);
+    await page.waitForTimeout(1600);
+    await shot(name);
+  }
+
+  // Dossier flow: click a real dot on the map (not the dev hook), watch it update, let the student die,
+  // swap to their killer from the file, close back to the Program Log.
+  await seek(120_000);
+  await page.waitForTimeout(600);
+  const pickId = await page.evaluate(() => {
+    const r = (window as unknown as { __br: BR }).__br.runner()!;
+    const alive = r.match.students.filter((x) => x.alive && x.departed);
+    return alive[Math.floor(alive.length / 2)].id;
+  });
+  let p = await studentAt(pickId);
+  await page.mouse.click(p.x, p.y);
+  await page.waitForTimeout(900);
+  await shot("dossier-1-open");
+  await seek(140_000);
+  await page.waitForTimeout(900);
+  await shot("dossier-2-live");
+  for (let t = 150_000; t <= 420_000; t += 5_000) {
+    await seek(t);
+    p = await studentAt(pickId);
+    if (!p.alive) break;
+  }
+  await page.waitForTimeout(1200);
+  await shot("dossier-3-deceased");
+  const killer = page.locator("article:visible button[title$='open file']").first();
+  if (await killer.count()) {
+    await killer.click();
+    await page.waitForTimeout(900);
+    await shot("dossier-4-swap");
+  }
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(900);
+  await shot("log-1-back");
+  // Scroll the log down, let entries arrive: the pill must appear and the view must not jump.
+  await page.mouse.move(p.x + 900, 500);
+  await page.mouse.wheel(0, 900);
+  await page.waitForTimeout(300);
+  const now = await page.evaluate(() => (window as unknown as { __br: BR }).__br.runner()!.match.t);
+  await seek(now + 25_000);
+  await page.waitForTimeout(900);
+  await shot("log-2-pill");
+
+  for (const [name, ms] of [["late", 330_000], ["end", 430_000]] as const) {
+    await seek(ms);
+    await page.waitForTimeout(name === "end" ? 6000 : 1600);
+    await shot(name);
+  }
+  const review = page.getByRole("button", { name: /review the full record/i });
+  if (await review.count()) {
+    await review.click();
+    await page.waitForTimeout(1200);
+    await shot("review");
   }
 }
 

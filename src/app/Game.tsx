@@ -4,7 +4,7 @@
 // memo, in-game layout (top bar · island left · lab right), end screen.
 
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { formatClock } from "@/config/game";
 import { EFFORTS, MODELS } from "@/config/models";
 import { ROSTER, classLabel, displayName } from "@/config/roster";
@@ -24,11 +24,10 @@ import { ConfigPanel, type KeyStatus } from "@/ui/ConfigPanel";
 import { EndScreen } from "@/ui/EndScreen";
 import { PABanner, Toasts } from "@/ui/Feed";
 import { IdCard } from "@/ui/IdCard";
-import { LabPlaceholder } from "@/ui/LabPlaceholder";
 import { LoadingScreen, OpeningSequence } from "@/ui/Opening";
-import { StudentCard } from "@/ui/StudentCard";
 import { TopBar } from "@/ui/TopBar";
 import { DevConsole } from "./DevConsole";
+import { RightPanel, selectStudent } from "./RightPanel";
 
 const PA_VISIBLE_MS = 9000;
 
@@ -248,14 +247,13 @@ function InGame() {
   const students = useGame((s) => s.students);
   const toasts = useGame((s) => s.toasts);
   const announcement = useGame((s) => s.announcement);
-  const selectedId = useGame((s) => s.selectedId);
   const phase = useGame((s) => s.phase);
   const winnerId = useGame((s) => s.winnerId);
   const stats = useGame((s) => s.stats);
   const devOpen = useGame((s) => s.devOpen);
+  const reviewing = useGame((s) => s.reviewing);
 
   const nameOf = useCallback((id: string) => displayName(id, settings.namesMode), [settings.namesMode]);
-  const selected = useMemo(() => students.find((s) => s.id === selectedId) ?? null, [students, selectedId]);
 
   // PA banner shows for a while, then folds away.
   const [paVisible, setPaVisible] = useState<number | null>(null);
@@ -269,7 +267,7 @@ function InGame() {
   // Keyboard: Esc closes the card, backtick opens the dev console.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") useGame.setState({ selectedId: null });
+      if (e.key === "Escape") selectStudent(null);
       if (e.key === "`") useGame.setState((s) => ({ devOpen: !s.devOpen }));
     };
     window.addEventListener("keydown", onKey);
@@ -303,14 +301,9 @@ function InGame() {
       {hud && <TopBar hud={hud} model={settings.model} effort={settings.effort} aiEnabled={settings.aiEnabled} spendCap={settings.spendCapUsd} departingName={departingName} />}
       <div className="grid min-h-0 flex-1 grid-cols-2">
         {/* Island */}
-        <section className="relative min-h-0 border-r border-chalk/10 bg-room-950" onClick={() => useGame.setState({ selectedId: null })}>
-          <IslandView
-            getState={getState}
-            onScene={onScene}
-            labelFor={labelFor}
-            onPick={(p) => useGame.setState({ selectedId: p ? (p.id as StudentId) : null })}
-            margin={18}
-          />
+        <section className="relative min-h-0 border-r border-chalk/10 bg-room-950">
+          {/* A pick selects a student (dot or death mark); empty map closes the file. */}
+          <IslandView getState={getState} onScene={onScene} labelFor={labelFor} onPick={(p) => selectStudent(p ? (p.id as StudentId) : null)} margin={18} />
           {/* Overlays */}
           <div className="pointer-events-none absolute inset-x-0 top-0 z-20">
             <PABanner a={paVisible !== null && announcement?.id === paVisible ? announcement : null} closing={phase === "ended"} />
@@ -320,24 +313,27 @@ function InGame() {
             <Toasts toasts={toasts} />
           </div>
           {hud?.phase === "departure" && <DepartureHint />}
+          {phase === "ended" && reviewing && (
+            <div className="absolute bottom-4 left-1/2 z-30 -translate-x-1/2">
+              <button
+                type="button"
+                onClick={() => useGame.setState({ reviewing: false, selectedId: null })}
+                className="flex h-9 items-center gap-2 bg-chalk px-4 font-display text-[12px] font-semibold uppercase tracking-[0.18em] text-room-900 shadow-[0_10px_24px_-10px_rgba(0,0,0,0.9)] hover:bg-program hover:text-paper"
+              >
+                Match over · show results
+              </button>
+            </div>
+          )}
           {!sceneReady && <LoadingScreen label="Plotting the island…" progress={0.6} />}
         </section>
-        {/* Lab */}
+        {/* Right half: Program Log, or the selected student's dossier */}
         <section className="relative min-h-0">
-          <LabPlaceholder />
-          {/* The open file docks over the lab half so the island stays unobstructed. */}
-          <AnimatePresence>
-            {selected && (
-              <div className="absolute left-6 top-5 z-30" key="card">
-                <StudentCard s={selected} nameOf={nameOf} model={settings.aiEnabled ? settings.model : null} onClose={() => useGame.setState({ selectedId: null })} />
-              </div>
-            )}
-          </AnimatePresence>
+          <RightPanel />
         </section>
       </div>
 
       <AnimatePresence>
-        {phase === "ended" && stats && (
+        {phase === "ended" && stats && !reviewing && (
           <EndScreen
             key="end"
             winner={winner}
@@ -346,10 +342,12 @@ function InGame() {
             settings={settings}
             nameOf={nameOf}
             onRerun={() => rerun(settings)}
+            onSelect={(id) => useGame.setState({ reviewing: true, selectedId: id })}
+            onReview={() => useGame.setState({ reviewing: true })}
             onNew={() => {
               runtime.runner?.stop();
               runtime.runner = null;
-              useGame.setState({ phase: "pregame", settings: null, hud: null, students: [], zones: [], stats: null, winnerId: null });
+              useGame.setState({ phase: "pregame", settings: null, hud: null, students: [], zones: [], stats: null, winnerId: null, reviewing: false });
             }}
           />
         )}
@@ -359,9 +357,10 @@ function InGame() {
   );
 }
 
+/** Sits in the free band under the map frame, clear of the coordinate labels at both viewports. */
 function DepartureHint() {
   return (
-    <div className="pointer-events-none absolute left-1/2 top-4 z-10 -translate-x-1/2 whitespace-nowrap">
+    <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap">
       <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-chalk-mute">Students leave the school one by one · click a dot to open a file</span>
     </div>
   );

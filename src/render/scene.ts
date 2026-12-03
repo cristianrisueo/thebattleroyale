@@ -56,6 +56,7 @@ export type Fx = (
   | { kind: "melee"; x: number; y: number; t: number; life: number }
   | { kind: "pulse"; id: string; t: number; life: number }
   | { kind: "sectorFlash"; sector: string; t: number; life: number }
+  | { kind: "highlight"; sector: string; t: number; life: number }
   | { kind: "snap"; a: string; b: string; t: number; life: number }
   | { kind: "speech"; id: string; t: number; life: number }
   | { kind: "deathFlash"; x: number; y: number; t: number; life: number }
@@ -235,6 +236,11 @@ export class IslandScene {
   }
   sectorFlash(sector: string) {
     this.fx.push({ kind: "sectorFlash", sector, t: 0, life: 600 });
+  }
+  /** Chalk outline on a sector for ~1 s (clicked sector codes in the log). */
+  highlightSector(sector: string) {
+    this.fx = this.fx.filter((f) => !(f.kind === "highlight" && f.sector === sector));
+    this.fx.push({ kind: "highlight", sector, t: 0, life: 1100 });
   }
   deathFlash(x: number, y: number) {
     this.fx.push({ kind: "deathFlash", x, y, t: 0, life: 300 });
@@ -469,6 +475,14 @@ export class IslandScene {
           const z = parseSector(f.sector);
           if (!z) break;
           this.flashG.rect(z.col * S, z.row * S, S, S).fill({ color: COLOR.red, alpha: (1 - p) * 0.45 });
+          break;
+        }
+        case "highlight": {
+          const z = parseSector(f.sector);
+          if (!z) break;
+          const a = p < 0.15 ? p / 0.15 : 1 - Math.max(0, (p - 0.6) / 0.4);
+          fg.rect(z.col * S, z.row * S, S, S).fill({ color: COLOR.chalk, alpha: 0.1 * a });
+          fg.rect(z.col * S + 1, z.row * S + 1, S - 2, S - 2).stroke({ width: 2, color: COLOR.chalk, alpha: 0.95 * a });
           break;
         }
         case "snap": {

@@ -18,7 +18,7 @@ One line per non-obvious decision: what, and why.
 - A collar beeps for 10 s in an active zone before it detonates. That leaves time to see the danger and react.
 - Heuristic bots read the same Observation an LLM gets, plus the student's own roster entry. They use a separate PRNG stream (`bots:<seed>`), so an AI match on the same seed keeps identical weapons, departure order and zones.
 - Combat skill multiplier by archetype (hunter 1.2 … pacifist 0.85), plus a late-game betrayal rule: after 6:00, allies turn on each other with patience by archetype. Both come from balance tuning.
-- The open student file docks over the lab half, not the island, so the map is never covered. Phase 2 can move it once the Lab is real.
+- ~~The open student file docks over the lab half~~ Superseded: the dossier now replaces the right-hand sheet (file swap); nothing floats over the map.
 - "Remaining" in an agent's observation counts only deaths announced on the PA, as in the novel's premise. The top bar shows the true count to spectators.
 - Default model in the config panel: Haiku 5.5 at low effort. It is the cheapest (≈ $0.25 per match) and plays well in the spike and the verification match, which fits a bring-your-own-key spectator game.
 - Scheduler: concurrency 6, priority by trigger, oldest first within a priority. The observation is rebuilt at dispatch, so time spent in the queue never feeds an agent stale data. Backpressure comes from the engine's one-pending-decision-per-student rule, so there is no queue-wait fallback: a student keeps its current intent while it waits.
@@ -28,3 +28,13 @@ One line per non-obvious decision: what, and why.
 - Key storage: sessionStorage by default, localStorage only when "Remember on this device" is ticked. The key is verified with a Models API list call, which also supplies the model list (intersected with models.ts). If the Models API fails for a reason other than auth, the default list is shown with a note and Begin stays enabled.
 - Estimate: decisions per match = min(1,800, 6 × 375 s ÷ median latency), × per-call cost from the measured token profile, with a 0.64×–1.3× band. The verification match landed inside the band.
 - Anonymized mode: names, pitches, prompts, the opening memo, the PA speaker ("The Instructor") and the end screen ("The Exercise") all switch. The fan-project disclaimer under the config panel keeps naming the novel in both modes, because it is attribution rather than game content.
+- The right half is one paper sheet: the live Program Log with no selection, the student's dossier when one is selected. The "lab access pending" placeholder is gone; the lab returns as tabs on this sheet.
+- The Program Log stays mounted (hidden) under an open dossier, so closing the file restores its exact scroll position and filter without saving state.
+- Program Log and dossier data come from one incremental `MatchLog` (src/store/log.ts) fed by the event stream, not from `eventTail` (trimmed) and not from engine internals. React re-renders through `useGame.logVersion`.
+- Program Log scope: deaths, PA texts, alliances, betrayals, zones, messages and proposals; departures collapse into a single batch entry that moves to the top as students leave. Movement and decisions are left out (decisions live in each dossier).
+- The log shows the PA text that was actually shown (announcer rewrite), patched in via `setAnnouncementText`, even though the event still carries the template.
+- Newest-first log with manual scroll compensation: at the top it follows new entries; scrolled down it keeps the reader's place and counts unseen entries in an "↑ N new entries" pill.
+- Red on the log is reserved for deaths, betrayals and the death counter; zone announcements use amber, everything else ink.
+- Map clicks no longer bubble to the island section: the old section-level "clear selection" handler swallowed every dot click. Empty-map clicks close the file through the pick handler instead.
+- The departure hint sits in the band under the map frame, the only place clear of the A–J labels at both 1440×900 and 1920×1080.
+- End screen: names open dossiers and "Review the full record" dismisses the overlay (`reviewing`), with a "Match over · show results" chip to bring it back. The log is the full record of the finished match.

@@ -14,6 +14,7 @@ import { Match, type Controller } from "@/engine/match";
 import { sectorAt } from "@/engine/map";
 import type { NamesMode, StudentId } from "@/engine/types";
 import type { IslandScene, SceneState } from "@/render/scene";
+import { MatchLog } from "./log";
 import type { AnnouncementView, HudView, MatchSettings, MatchStats, StudentView, ToastView, ZoneView } from "./view";
 
 export type Phase = "pregame" | "opening" | "playing" | "ended";
@@ -31,6 +32,10 @@ export interface GameStore {
   winnerId: StudentId | null;
   devOpen: boolean;
   eventTail: GameEvent[];
+  /** Bumped when the runner's MatchLog changes (Program Log, dossier activity). */
+  logVersion: number;
+  /** End screen dismissed to review the board (log + dossiers). */
+  reviewing: boolean;
   set: (p: Partial<GameStore>) => void;
 }
 
@@ -47,10 +52,13 @@ export const useGame = create<GameStore>((set) => ({
   winnerId: null,
   devOpen: false,
   eventTail: [],
+  logVersion: 0,
+  reviewing: false,
   set: (p) => set(p),
 }));
 
 let toastId = 1;
+let runnerSeq = 0;
 let annId = 1;
 
 function emptyStats(estimate: MatchSettings["estimate"]): MatchStats {
@@ -59,8 +67,12 @@ function emptyStats(estimate: MatchSettings["estimate"]): MatchStats {
 
 /** Drives one match: real-time loop, snapshots, effects, toasts. */
 export class GameRunner {
+  /** Unique per runner (each match, each rerun). */
+  readonly id = ++runnerSeq;
   readonly match: Match;
   readonly settings: MatchSettings;
+  /** Program Log + per-student activity, derived from the event stream. */
+  readonly log: MatchLog;
   scene: IslandScene | null = null;
   speed = 1;
   paused = false;
@@ -81,6 +93,9 @@ export class GameRunner {
     this.stats = emptyStats(settings.estimate);
     this.match = new Match({ seed: settings.seed, namesMode: settings.namesMode, aiEnabled: settings.aiEnabled, model: settings.model, effort: settings.effort });
     this.match.controller = controller ?? new HeuristicController();
+    this.log = new MatchLog(settings.namesMode);
+    // match_start is emitted in the Match constructor, before any listener.
+    for (const e of this.match.events) this.log.ingest(e);
     this.off = this.match.onEvent((e) => this.onEvent(e));
   }
 
@@ -140,6 +155,7 @@ export class GameRunner {
     const tail = store.eventTail.length > 400 ? store.eventTail.slice(-300) : store.eventTail.slice();
     tail.push(e);
     const patch: Partial<GameStore> = { eventTail: tail };
+    this.log.ingest(e);
     switch (e.type) {
       case "decision":
         this.stats.decisions++;
@@ -192,7 +208,10 @@ export class GameRunner {
       }
       case "announcement": {
         const id = annId++;
-        const show = (text: string, source: "llm" | "template") => useGame.setState({ announcement: { id, atMs: e.t, speaker: e.speaker, text, source } });
+        const show = (text: string, source: "llm" | "template") => {
+          this.log.setAnnouncementText(e.seq, text, source);
+          useGame.setState({ announcement: { id, atMs: e.t, speaker: e.speaker, text, source }, logVersion: this.log.version });
+        };
         if (!this.announcer) {
           patch.announcement = { id, atMs: e.t, speaker: e.speaker, text: e.text, source: e.source };
           break;
@@ -232,43 +251,12 @@ export class GameRunner {
   // ───────── Snapshots ─────────
 
   studentViews(): StudentView[] {
-    const m = this.match;
-    const mode: NamesMode = this.settings.namesMode;
-    return m.students.map((s) => {
-      const r = ROSTER_BY_ID[s.id];
-      const name = displayName(s.id, mode);
-      return {
-        id: s.id,
-        number: s.number,
-        gender: s.gender,
-        name,
-        avatarSeed: name,
-        tags: r.tags,
-        pitch: resolveText(r.pitch, mode),
-        archetype: r.archetype,
-        weaponId: s.weapon,
-        hp: Math.max(0, s.hp),
-        kills: s.kills,
-        allies: [...s.allies],
-        alive: s.alive,
-        departed: s.departed,
-        cause: s.cause,
-        killedBy: s.killedBy,
-        killedWith: s.killedWith,
-        deathSector: s.deathSector,
-        deathMs: s.deathMs,
-        sector: sectorAt(s.x, s.y).name,
-        x: s.x,
-        y: s.y,
-        collar: s.collar,
-        hiding: s.hiding,
-        intent: s.alive && s.intent.kind !== "wait" ? { x: s.intent.x, y: s.intent.y, label: s.intent.label } : s.alive ? { x: s.x, y: s.y, label: s.intent.label } : undefined,
-        lastSaid: s.lastSaid ?? undefined,
-        thought: s.thought ?? undefined,
-        decisions: s.decisions,
-        pending: s.pending,
-      };
-    });
+    return studentViewsOf(this.match, this.settings.namesMode);
+  }
+
+  /** Flash a sector on the map (clicked sector codes). */
+  highlightSector(sector: string) {
+    this.scene?.highlightSector(sector);
   }
 
   hud(): HudView {
@@ -293,7 +281,7 @@ export class GameRunner {
   snapshot() {
     const m = this.match;
     const zones: ZoneView[] = [...m.zones.values()].map((z) => ({ sector: z.sector, state: z.state, activatesAtMs: z.activatesAt }));
-    useGame.setState({ students: this.studentViews(), hud: this.hud(), zones });
+    useGame.setState({ students: this.studentViews(), hud: this.hud(), zones, logVersion: this.log.version });
   }
 
   sceneState(selectedId: StudentId | null): SceneState {
@@ -317,6 +305,45 @@ export class GameRunner {
   }
 }
 
+/** View models for every student of a match (live runner and playground). */
+export function studentViewsOf(m: Match, mode: NamesMode): StudentView[] {
+  return m.students.map((s) => {
+    const r = ROSTER_BY_ID[s.id];
+    const name = displayName(s.id, mode);
+    return {
+      id: s.id,
+      number: s.number,
+      gender: s.gender,
+      name,
+      avatarSeed: name,
+      tags: r.tags,
+      pitch: resolveText(r.pitch, mode),
+      archetype: r.archetype,
+      weaponId: s.weapon,
+      hp: Math.max(0, s.hp),
+      kills: s.kills,
+      allies: [...s.allies],
+      alive: s.alive,
+      departed: s.departed,
+      cause: s.cause,
+      killedBy: s.killedBy,
+      killedWith: s.killedWith,
+      deathSector: s.deathSector,
+      deathMs: s.deathMs,
+      sector: sectorAt(s.x, s.y).name,
+      x: s.x,
+      y: s.y,
+      collar: s.collar,
+      hiding: s.hiding,
+      intent: s.alive && s.intent.kind !== "wait" ? { x: s.intent.x, y: s.intent.y, label: s.intent.label } : s.alive ? { x: s.x, y: s.y, label: s.intent.label } : undefined,
+      lastSaid: s.lastSaid ?? undefined,
+      thought: s.thought ?? undefined,
+      decisions: s.decisions,
+      pending: s.pending,
+    };
+  });
+}
+
 /** The single live runner (module scope, outside React). */
 export const runtime: { runner: GameRunner | null } = { runner: null };
 
@@ -332,7 +359,9 @@ export function startMatch(settings: MatchSettings, controller?: Controller): Ga
     selectedId: null,
     stats: null,
     winnerId: null,
+    reviewing: false,
     eventTail: runner.match.events.slice(),
+    logVersion: runner.log.version,
   });
   runner.snapshot();
   return runner;

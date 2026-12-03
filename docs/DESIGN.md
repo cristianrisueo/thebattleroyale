@@ -6,7 +6,7 @@ The visual language as implemented. Tokens live in `src/app/globals.css` (`@them
 
 A government file on a dark control-room desk. Two material families:
 - **Control room**: near-black surfaces with fine grain and faint CRT scanlines. Off-white "chalk" text. The island chart, the top bar, toasts, PA banner, end-screen stats.
-- **Paper**: warm off-white dossier sheets with fiber grain and ink. The authorization form, student files, the winner dossier, the lab placeholder.
+- **Paper**: warm off-white dossier sheets with fiber grain and ink. The authorization form, the Program Log and student dossiers on the right sheet, the winner dossier.
 
 Signals are rare and meaningful: Program red for death, danger and stamps; amber for warnings, announced zones and beeping collars. No loot colors, no gradients-as-decoration, no rounded corners (radius 0–1 px). Japanese accents (バトル・ロワイアル, 極秘, 生存者, 校内放送) are set in a serif JP face as small marginal marks.
 
@@ -96,10 +96,11 @@ Library: `motion/react`. Two easings: `--ease-out-quart` `cubic-bezier(0.25, 1, 
 | Top bar | AI on · heuristic · departure ticker · spend cap reached · degraded |
 | Config panel | No key · key verified · denied (401) · Models API down · cap below estimate |
 | Roster | The 42 dossier ID cards (the pre-game photo wall) |
-| Student card | Alive · beeping collar · deceased |
+| Student dossier | Alive (heuristic) · beeping collar · deceased · AI mode with stats (live data from a real bot match) |
 | Toasts & PA banner | Combat · zone · collar toasts; typewriter announcement |
 | Island | Announced and active zones, death flash, dots, alliance line, betrayal snap, tracers, melee, hit pulse, X marks, beeping collar, speech glyph, vision and intent (effects pinned mid-animation) |
-| Lab placeholder | The right half of the in-game screen |
+| Program log | Early match · busy mid-game · filtered (deaths, alliances & betrayals, messages) · end of match (real bot match, seed LIGHTHOUSE-1463) |
+| Right panel | Interactive file swap: click a name in the log to pull a dossier, close to return |
 | End screen | Winner · no survivors |
 | Opening sequence & loading | Frozen at the stamp · anonymized variant · loading screen |
 | Avatar candidates | DiceBear styles compared under the dossier treatment (why notionists) |

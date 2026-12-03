@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import type { NamesMode } from "@/engine/types";
 import { Kanji, Label, Stamp } from "./primitives";
-import { useTypewriter } from "./StudentCard";
+import { useTypewriter } from "./useTypewriter";
 
 /** Only details from the novel we are certain of. No island name, no Program number. */
 export function openingLines(mode: NamesMode): string[] {

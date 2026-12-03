@@ -9,9 +9,9 @@ A fully static Next.js site. The browser runs the whole game: the simulation, th
 | Config | `src/config/` | Tuning constants (`game.ts`), weapon pool (`weapons.ts`), model catalogue, prices, timeouts and token profile (`models.ts`), the 42-student roster and name resolution (`roster.ts`). | nothing |
 | Engine | `src/engine/` | Pure TypeScript simulation. No React, DOM or Pixi. `match.ts` (20 Hz fixed-step match, observations, decision execution, combat, zones, collars, end), `map.ts` (fixed island layout + noise fields), `heuristics.ts` (bot controller), `events.ts` (event types), `rng.ts` (seeded PRNG), `thoughts.ts` (canned bot thoughts), `types.ts`. | config |
 | Agents | `src/agents/` | Everything LLM: prompt building (`prompt.ts`), the `act` tool and validator (`tool.ts`), one agent call (`client.ts`), the scheduler/controller (`controller.ts`), cost estimate (`cost.ts`), PA announcer (`announcer.ts`), key storage and verification (`keys.ts`). | engine, config, `@anthropic-ai/sdk` |
-| Store | `src/store/` | `game.ts`: the zustand store `useGame` and `GameRunner`, which owns the live `Match`, runs the real-time loop, turns events into toasts, banner text and Pixi effects, and publishes view snapshots. `view.ts`: plain view-model types. | engine, config, render types |
+| Store | `src/store/` | `game.ts`: the zustand store `useGame` and `GameRunner`, which owns the live `Match`, runs the real-time loop, turns events into toasts, banner text and Pixi effects, and publishes view snapshots. `log.ts`: `MatchLog`, which derives the Program Log entries, per-student activity and per-student AI stats incrementally from events. `view.ts`: plain view-model types. | engine, config, render types |
 | Render | `src/render/` | PixiJS v8 island. `scene.ts` (`IslandScene`, imperative, framework-free), `chart.ts` (bakes the terrain chart to a canvas), `IslandView.tsx` (React wrapper: mounts Pixi, pulls `SceneState` every frame, picking and hover labels). | engine/map, config |
-| UI | `src/ui/` | React components of the design system: top bar, config panel, student card, toasts and PA banner, end screen, opening sequence, lab placeholder, ID cards, primitives, icons, avatars, mock data for `/playground`. | store/view types, config |
+| UI | `src/ui/` | React components of the design system: top bar, config panel, right sheet (Program Log, student dossier, file-swap container, clickable name/sector segments), toasts and PA banner, end screen, opening sequence, ID cards, primitives, icons, avatars, mock data for `/playground`. | store/view types, config |
 | App | `src/app/` | Routes: `/` (`page.tsx` → `Game.tsx`), `/playground`, `/og`. `Game.tsx` composes screens and wires the AI match (`beginAI`). `DevConsole.tsx` is the backtick console. `layout.tsx` holds fonts and metadata. | everything above |
 | Scripts | `scripts/` | Node-side tools run with `npx tsx`: balance runs, screenshot loop, refusal spike, AI check, anonymized leak check, OG render, roster doc. | engine, agents, Playwright |
 
@@ -35,8 +35,10 @@ flowchart LR
     SDK -->|act tool call| CTRL
     CTRL -->|applyDecision| M
     RUN -->|snapshot ~10/s| ST[(zustand useGame)]
-    RUN -->|toasts · banner · eventTail| ST
-    ST --> UI[React UI<br/>TopBar · StudentCard · Feed · EndScreen · Lab]
+    RUN -->|toasts · banner · eventTail · logVersion| ST
+    M -->|onEvent| LOG[MatchLog<br/>log entries · activity · AI stats]
+    LOG --> UI
+    ST --> UI[React UI<br/>TopBar · Feed · EndScreen<br/>RightPanel: ProgramLog · Dossier]
     RUN -->|sceneState every frame| PX[IslandScene<br/>PixiJS]
     RUN -->|effects: tracer · melee · pulse …| PX
     RUN -->|announcement| ANN[announcer<br/>Haiku rewrite + fact check]
@@ -48,7 +50,7 @@ flowchart LR
 1. **Start.** The pre-game form builds a `MatchSettings`. `startMatch(settings, controller?)` creates a `GameRunner`, which creates a `Match` and attaches a controller (heuristic by default; `LLMController` in AI mode via `beginAI` in `src/app/Game.tsx`). The opening memo plays, then `runner.start()` begins the loop.
 2. **Simulation.** Each animation frame, `GameRunner` calls `match.advance(dt × speed)`. The match runs fixed 50 ms ticks: schedule → departures → movement → vision (every 4 ticks) → combat → collars → stalemate → decision pump → end check.
 3. **Decisions.** When a student needs a decision, the match builds an `Observation` and calls `controller.request(match, req)`. The controller eventually calls `match.applyDecision(id, act, meta)`. The heuristic controller answers synchronously; the LLM controller queues, calls the API and answers when the reply arrives (or falls back). The match keeps running meanwhile; the student keeps its current intent.
-4. **Events.** Every visible state change is emitted as a typed event ([EVENTS.md](EVENTS.md)) to `match.events` (full log) and to listeners. `GameRunner.onEvent` turns events into Pixi effects, toasts, the PA banner, stats and the store's `eventTail` (last ~300–400 events).
+4. **Events.** Every visible state change is emitted as a typed event ([EVENTS.md](EVENTS.md)) to `match.events` (full log) and to listeners. `GameRunner.onEvent` turns events into Pixi effects, toasts, the PA banner, stats and the store's `eventTail` (last ~300–400 events), and feeds `runner.log` (`MatchLog`), whose `version` is mirrored to `useGame.logVersion` for the Program Log and dossiers.
 5. **Views.** Every ~100 ms the runner writes `students`, `hud` and `zones` snapshots to the store; React renders from the store. Pixi pulls `runner.sceneState(selectedId)` every frame through `IslandView`'s `getState` callback, so the map is smooth without React re-renders.
 6. **Anthropic.** All calls go from the browser straight to `api.anthropic.com` through `@anthropic-ai/sdk` (`dangerouslyAllowBrowser: true`, `maxRetries: 0`). The key lives in sessionStorage (or localStorage when "Remember" is ticked) and in memory for RERUN.
 
@@ -56,13 +58,13 @@ flowchart LR
 
 ```
 src/
-  app/        routes (/, /playground, /og), Game.tsx, DevConsole.tsx, layout, globals.css (design tokens), icon.svg
+  app/        routes (/, /playground, /og), Game.tsx, RightPanel.tsx, DevConsole.tsx, layout, globals.css (design tokens), icon.svg
   config/     game.ts · weapons.ts · models.ts · roster.ts
   engine/     match.ts · map.ts · heuristics.ts · events.ts · rng.ts · thoughts.ts · types.ts
   agents/     prompt.ts · tool.ts · client.ts · controller.ts · cost.ts · announcer.ts · keys.ts
-  store/      game.ts (useGame, GameRunner, runtime, startMatch) · view.ts (view models)
+  store/      game.ts (useGame, GameRunner, runtime, startMatch) · log.ts (MatchLog) · view.ts (view models)
   render/     scene.ts (IslandScene) · chart.ts (terrain bake) · IslandView.tsx
-  ui/         TopBar · ConfigPanel · StudentCard · Feed · EndScreen · Opening · LabPlaceholder · IdCard · primitives · icons · avatar · mock
+  ui/         TopBar · ConfigPanel · RightSheet · ProgramLog · Dossier · Segs · Feed · EndScreen · Opening · IdCard · primitives · icons · avatar · useTypewriter · mock
 scripts/      balance · shots · refusal-spike · ai-check · anon-check · og · roster-doc
 public/       og.png
 docs/         this documentation

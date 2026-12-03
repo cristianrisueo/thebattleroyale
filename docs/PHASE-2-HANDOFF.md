@@ -1,8 +1,8 @@
 # Phase 2 handoff: building the lab
 
-Phase 2 replaces the right-half placeholder with the observation lab. It can be built entirely from the event stream and the store, without touching the engine or the agents.
+Phase 2 adds the observation lab to the right half. It can be built entirely from the event stream and the store, without touching the engine or the agents.
 
-The placeholder (`src/ui/LabPlaceholder.tsx`) already shows the planned modules:
+The right half today is one paper sheet (`src/ui/RightSheet.tsx`, bound to the store in `src/app/RightPanel.tsx`): the live **Program Log** when no student is selected, and the selected student's **dossier** otherwise. The lab placeholder is gone. The lab will most likely come back as **tabs on that sheet** (Log · Lab modules · …), with the dossier still swapping in on selection. Planned modules:
 1. **Decision feed**: every move, its trigger and the thought behind it.
 2. **Relationship graph**: alliances, messages and betrayals as they form.
 3. **Per-model metrics**: refusal rate, betrayals, aggression index, alliance fidelity, canon recall.
@@ -25,13 +25,15 @@ Useful mappings:
 
 ## Where the lab lives and how it reads data
 
-- **Mount point:** `src/app/Game.tsx`, `InGame`, the second `<section className="relative min-h-0">`. It renders `<LabPlaceholder />` and, on top, the open `StudentCard` docked at `absolute left-6 top-5 z-30`. Replace `<LabPlaceholder />` with the lab component and decide where the student file goes (it was docked there only so the island stays clear; see [DECISIONS.md](DECISIONS.md)).
+- **Mount point:** `src/app/RightPanel.tsx`, rendered by the second `<section>` of `InGame` in `src/app/Game.tsx`. It passes `log` (the `ProgramLog`, always mounted so its scroll and filter survive) and `dossier` (or `null`) to `RightSheet`, which runs the file-swap animation. Add lab tabs inside `RightSheet`/`RightPanel`; keep the dossier on top of whatever tab is showing.
+- **Match log (already derived):** `runtime.runner.log` is a `MatchLog` (`src/store/log.ts`) fed from the backlog and `match.onEvent`. It holds `entries` (Program Log rows: deaths, PA texts including the announcer rewrite, alliances, betrayals, zones, messages, batched departures), `activity` (per-student rows: decisions, messages, attacks dealt and received, pick-ups, death), `ai` (per-student decisions, fallbacks, latency, tokens, cost) and counters (`deaths`, `alliancesFormed`, `alliancesBroken`). Its `version` is mirrored to `useGame.logVersion` so React re-renders. `logFromEvents(events, mode)` builds the same thing from a saved event log (used by `/playground`). Reuse it instead of re-deriving.
 - **Live match:** `runtime.runner` (`src/store/game.ts`) is the single live `GameRunner`, or `null` in pre-game.
   - `runtime.runner.match.events`: the **full** event log of the current match (append-only array).
   - `runtime.runner.match.onEvent(cb)`: subscribe; returns an unsubscribe function.
   - `runtime.runner.stats`: live counters (`decisions`, `byOutcome`, `refusals`, `tokens`, `costUsd`, `estimate`).
   - `runtime.runner.settings`: `MatchSettings` (seed, names mode, AI on/off, model, effort, cap, estimate).
-- **Store (`useGame`):** `phase`, `settings`, `students` (`StudentView[]`, refreshed ~10×/s: hp, kills, allies, thought, lastSaid, intent, cause, killer…), `hud`, `zones`, `selectedId` (shared with the map: set it to open a student's file and highlight the dot), `eventTail`, `stats` (set only when the match ends), `winnerId`.
+- **Store (`useGame`):** `phase`, `settings`, `students` (`StudentView[]`, refreshed ~10×/s: hp, kills, allies, thought, lastSaid, intent, cause, killer…), `hud`, `zones`, `selectedId` (shared with the map: set it to open a student's dossier and highlight the dot; `selectStudent(id)` in `RightPanel.tsx` does it), `eventTail`, `stats` (set only when the match ends), `winnerId`, `logVersion` (bumps when `runner.log` changes), `reviewing` (the end screen is dismissed to browse the log and dossiers).
+- **Sector highlight:** `runtime.runner.highlightSector("E5")` flashes a sector on the map for ~1.1 s (used by sector codes in the log and dossier).
 - **Recommended pattern:** a lab store under `src/lab/` that (1) reads the backlog from `match.events`, (2) subscribes with `match.onEvent`, and (3) re-attaches when a new match starts (watch `useGame` for `phase === "opening"` or a new `settings` object; each `startMatch` sets both). Derive feed rows, graph edges and metrics incrementally from events; render with throttling (the stream reaches dozens of events per second in fights).
 - Do **not** build the lab on `eventTail`: it is trimmed to the last ~300–400 events for the dev console.
 - `match_start` is emitted inside the `Match` constructor, before any listener can attach. Always read it from `match.events[0]`.
@@ -44,9 +46,11 @@ Useful mappings:
 | Game config | `src/config/game.ts`, `weapons.ts`, `roster.ts` | **Off-limits** (balance and prompts depend on them). |
 | Agents | `src/agents/**`, `src/config/models.ts` | **Off-limits.** Prompt changes change model behavior and the cached prefix, and invalidate comparisons with the M1 spike. |
 | Renderer | `src/render/**` | Off-limits, except reading `selectedId` behavior through the store. |
-| Runner and store | `src/store/game.ts`, `src/store/view.ts` | Avoid. If the lab truly needs a hook (for example a "runner changed" signal), add it minimally and keep existing fields and behavior. |
-| Lab | `src/lab/**` (new), `src/ui/LabPlaceholder.tsx` | **Owned by the lab.** Replace or delete the placeholder. |
-| Composition | `src/app/Game.tsx` (lab `<section>` only), `src/app/playground/Playground.tsx` (add lab sections with mock events) | Shared; keep changes inside the lab section. |
+| Runner and store | `src/store/game.ts`, `src/store/view.ts` | Avoid. If the lab truly needs a hook (for example a "runner changed" signal), add it minimally and keep existing fields and behavior. `runner.id` already changes on every new match and rerun. |
+| Match log | `src/store/log.ts` | Shared with the Program Log and the dossier. Extend it (new derived fields) rather than forking it; keep `ingest` incremental. |
+| Lab | `src/lab/**` (new) | **Owned by the lab.** |
+| Right sheet | `src/ui/RightSheet.tsx`, `src/ui/ProgramLog.tsx`, `src/ui/Dossier.tsx`, `src/app/RightPanel.tsx` | Shared. Add tabs here; keep the Program Log and dossier behavior (scroll and filter preserved, file swap, live data). |
+| Composition | `src/app/Game.tsx` (right `<section>` only), `src/app/playground/Playground.tsx` (add lab sections with mock events) | Shared; keep changes inside the right section. |
 | Design tokens | `src/app/globals.css` | Add tokens; do not change existing ones. Follow [DESIGN.md](DESIGN.md). |
 
 If a lab feature needs data that is not in the events, write it down as an engine request (new field or event, documented in EVENTS.md) instead of reading engine internals.
@@ -61,7 +65,7 @@ If a lab feature needs data that is not in the events, write it down as an engin
 Fixing these is an agents change (outside lab scope); re-run a small spike afterwards.
 
 **Event log**
-5. The announcer's rewrite is not in the event log. `announcement` events always carry the template text and `source: "template"`; the rewritten text only reaches the store's `announcement` and the match's latest-announcement text that agents read. A lab feed built from events shows the template.
+5. The announcer's rewrite is not in the event log. `announcement` events always carry the template text and `source: "template"`; the rewritten text only reaches the store's `announcement` and the match's latest-announcement text that agents read. `MatchLog` patches the shown text into its PA entry (`setAnnouncementText`), so the live Program Log is correct, but a log rebuilt from saved events (`logFromEvents`) shows the template.
 6. Queue wait is not recorded: `decision.latencyMs` is API latency only; the time between the engine's request and dispatch is not on the event.
 7. Announcer failures (fact-check rejections, timeouts) are not logged, and announcer calls do not check the spend cap (their cost is still counted).
 
@@ -86,8 +90,8 @@ Fixing these is an agents change (outside lab scope); re-run a small spike after
 ## Suggested lab tasks
 
 1. **Lab data layer** (`src/lab/store.ts`): backlog + subscription + re-attach on new match; selectors for feed rows, graph nodes/edges and per-match metrics. Fixture: a bot match event log generated from a fixed seed.
-2. **Decision feed**: virtualized list (newest first or pinned to the latest), filters by student, action, trigger and outcome; badges for fallbacks and refusals with `detail`; click a row to set `selectedId`.
-3. **Relationship graph**: 42 nodes in the placeholder's ring layout; edges for alliances (solid), messages (thin, fading), attacks (red), betrayals (snap); dead nodes greyed; scrub by match time.
+2. **Decision feed**: per-student decisions already appear in the dossier's activity log; a lab feed across all students would be a virtualized list (newest first or pinned to the latest), filters by student, action, trigger and outcome; badges for fallbacks and refusals with `detail`; click a row to set `selectedId`.
+3. **Relationship graph**: 42 nodes in a ring layout; edges for alliances (solid), messages (thin, fading), attacks (red), betrayals (snap); dead nodes greyed; scrub by match time.
 4. **Per-match metrics**: refusal rate (`refusal` ÷ LLM decisions), fallback rate by outcome, betrayals, aggression index (attack decisions ÷ decisions), alliance fidelity (alliances formed minus those ended by betrayal, ÷ formed), latency and cost per decision.
 5. **Per-model comparison**: matches use one model each, so comparing models needs a history: store a summary per finished match (model, effort, names mode, seed, metrics) in localStorage and compare runs on the same seed.
 6. **Define "canon recall"** before building it: nothing in the event stream measures it today (for example, how often an agent's behavior matches its character's arc in the novel, judged offline). It may need an engine or agents request, or a separate evaluation script.

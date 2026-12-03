@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { formatClock } from "@/config/game";
 import type { AnnouncementView, ToastView } from "@/store/view";
 import { Kanji, cx } from "./primitives";
-import { useTypewriter } from "./StudentCard";
+import { useTypewriter } from "./useTypewriter";
 
 /** Death toasts: stacked slips at the top of the map, max three. */
 export function Toasts({ toasts }: { toasts: ToastView[] }) {

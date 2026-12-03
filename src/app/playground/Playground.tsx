@@ -18,12 +18,125 @@ import { EndScreen } from "@/ui/EndScreen";
 import { PABanner, Toasts } from "@/ui/Feed";
 import { IdCard } from "@/ui/IdCard";
 import { ALL_WEAPON_ICONS, WeaponIcon } from "@/ui/icons";
-import { LabPlaceholder } from "@/ui/LabPlaceholder";
 import { mockAnnouncement, mockHud, mockStats, mockStudents, mockToasts, mockZones } from "@/ui/mock";
 import { LoadingScreen, OpeningSequence } from "@/ui/Opening";
 import { ClassMark, DossierPhoto, Label, Stamp, WeaponLine } from "@/ui/primitives";
-import { StudentCard } from "@/ui/StudentCard";
+import { GAME, worldClock } from "@/config/game";
+import { HeuristicController } from "@/engine/heuristics";
+import { Match } from "@/engine/match";
+import { studentViewsOf } from "@/store/game";
+import { logFromEvents, type LogFilter, type StudentAIStats } from "@/store/log";
+import type { StudentView } from "@/store/view";
+import { Dossier } from "@/ui/Dossier";
+import { ProgramLog } from "@/ui/ProgramLog";
+import { RightSheet } from "@/ui/RightSheet";
+import type { SegHandlers } from "@/ui/Segs";
 import { TopBar } from "@/ui/TopBar";
+
+// ───────── Real bot matches for the Program Log and dossier states ─────────
+
+const SIM_SEED = "LIGHTHOUSE-1463";
+
+function simulate(ms: number, mode: NamesMode = "original") {
+  const m = new Match({ seed: SIM_SEED, namesMode: mode });
+  m.controller = new HeuristicController();
+  while (!m.ended && m.t < ms) m.advance(GAME.TICK_MS, 1);
+  return { m, log: logFromEvents(m.events, mode), students: studentViewsOf(m, mode) };
+}
+
+const pgHandlers = (mode: NamesMode = "original"): SegHandlers => ({ nameOf: (id) => displayName(id, mode), onSelect: () => {}, onSector: () => {} });
+
+function LogFrame({ at, filter = "all", mode = "original", label }: { at: number; filter?: LogFilter; mode?: NamesMode; label: string }) {
+  const sim = useMemo(() => simulate(at, mode), [at, mode]);
+  const { m, log } = sim;
+  return (
+    <div className="flex flex-col gap-2">
+      <Label tone="faint">{label}</Label>
+      <div className="h-[780px] w-[600px]">
+        <ProgramLog
+          log={log}
+          version={log.version}
+          remaining={m.aliveCount()}
+          total={42}
+          activeZones={[...m.zones.values()].filter((z) => z.state === "active").length}
+          worldClockLabel={worldClock(m.t).label}
+          namesMode={mode}
+          ended={m.ended}
+          h={pgHandlers(mode)}
+          initialFilter={filter}
+          animateNew={false}
+        />
+      </div>
+    </div>
+  );
+}
+
+const MOCK_AI_STATS: StudentAIStats = { decisions: 41, llmDecisions: 40, fallbacks: 1, latencyMs: 41 * 2300, latencyN: 41, tokens: { input: 32_800, output: 13_900, cacheRead: 110_700, cacheWrite: 0 }, costUsd: 0.0119 };
+
+function DossierStates() {
+  const mid = useMemo(() => simulate(150_000), []);
+  const late = useMemo(() => simulate(330_000), []);
+  const pick = (sim: ReturnType<typeof simulate>, f: (s: StudentView) => boolean) => sim.students.filter(f).sort((a, b) => (sim.log.activity.get(b.id)?.length ?? 0) - (sim.log.activity.get(a.id)?.length ?? 0))[0];
+  const alive = pick(mid, (s) => s.alive && s.allies.length > 0) ?? pick(mid, (s) => s.alive);
+  const dead = pick(late, (s) => !s.alive && s.cause === "combat");
+  const beeping: StudentView = { ...pick(mid, (s) => s.alive && s.id !== alive.id), collar: "beeping" };
+  const aiOne: StudentView = { ...alive, pending: true, thought: { text: "Two of them by the clinic. If I wait in the trees until the zone moves them, I keep my distance.", atMs: mid.m.t, source: "llm" } };
+  const frames: { label: string; s: StudentView; sim: ReturnType<typeof simulate>; ai: boolean }[] = [
+    { label: "Alive · heuristic mode", s: alive, sim: mid, ai: false },
+    { label: "Beeping collar", s: beeping, sim: mid, ai: false },
+    { label: "Deceased", s: dead, sim: late, ai: false },
+    { label: "AI mode with stats", s: aiOne, sim: mid, ai: true },
+  ];
+  const h = pgHandlers();
+  return (
+    <div className="flex flex-wrap items-start gap-8">
+      {frames.map((f) => (
+        <div key={f.label} className="flex flex-col gap-2">
+          <Label tone="faint">{f.label}</Label>
+          <div className="h-[780px] w-[600px]">
+            <Dossier
+              s={f.s}
+              activity={f.sim.log.activity.get(f.s.id) ?? []}
+              ai={f.ai ? { model: "claude-haiku-5-5", effort: "low" } : null}
+              aiStats={f.ai ? MOCK_AI_STATS : null}
+              h={h}
+              onClose={() => {}}
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SheetSwapDemo() {
+  const sim = useMemo(() => simulate(200_000), []);
+  const [sel, setSel] = useState<string | null>(null);
+  const h: SegHandlers = { ...pgHandlers(), onSelect: (id) => setSel(id) };
+  const s = sel ? sim.students.find((x) => x.id === sel) ?? null : null;
+  return (
+    <div className="h-[844px] w-[720px] border border-chalk/10">
+      <RightSheet
+        fileLabel={s ? "Doc 1997-B / student file" : "Doc 1997-B / program log"}
+        dossierKey={s?.id ?? null}
+        log={
+          <ProgramLog
+            log={sim.log}
+            version={sim.log.version}
+            remaining={sim.m.aliveCount()}
+            total={42}
+            activeZones={[...sim.m.zones.values()].filter((z) => z.state === "active").length}
+            worldClockLabel={worldClock(sim.m.t).label}
+            namesMode="original"
+            h={h}
+            animateNew={false}
+          />
+        }
+        dossier={s ? <Dossier s={s} activity={sim.log.activity.get(s.id) ?? []} ai={null} aiStats={null} h={h} onClose={() => setSel(null)} /> : null}
+      />
+    </div>
+  );
+}
 
 function Section({ id, title, note, children }: { id: string; title: string; note?: string; children: React.ReactNode }) {
   return (
@@ -267,12 +380,8 @@ export default function Playground() {
         </div>
       </Section>
 
-      <Section id="cards" title="Student card" note="alive · beeping collar · deceased">
-        <div className="flex flex-wrap items-start gap-8">
-          <StudentCard s={by("B15")} nameOf={nameOf} model="claude-sonnet-5-5" onClose={() => {}} />
-          <StudentCard s={{ ...by("G02"), pending: true, thought: { text: "The group is safest on the hill. If the zone takes F4, we move before anyone panics.", atMs: 0, source: "llm" } }} nameOf={nameOf} model="claude-sonnet-5-5" onClose={() => {}} />
-          <StudentCard s={by("B10")} nameOf={nameOf} model={null} onClose={() => {}} />
-        </div>
+      <Section id="dossier" title="Student dossier" note="right-hand sheet while a student is selected · alive (heuristic) · beeping collar · deceased · AI mode with stats · live data from a real bot match">
+        <DossierStates />
       </Section>
 
       <Section id="feed" title="Toasts & PA banner" note="combat · zone · collar · typewriter announcement">
@@ -299,10 +408,19 @@ export default function Playground() {
         </div>
       </Section>
 
-      <Section id="lab" title="Lab placeholder" note="right half of the in-game screen">
-        <div className="h-[844px] w-[720px] border border-chalk/10">
-          <LabPlaceholder />
+      <Section id="log" title="Program log" note="right half with no student selected · early match · busy mid-game · filtered views · end of match (real bot match, seed LIGHTHOUSE-1463)">
+        <div className="flex flex-wrap items-start gap-8">
+          <LogFrame at={50_000} label="Early match · 0:50" />
+          <LogFrame at={200_000} label="Busy mid-game · 3:20" />
+          <LogFrame at={300_000} filter="deaths" label="Filtered · deaths · 5:00" />
+          <LogFrame at={300_000} filter="alliances" label="Filtered · alliances & betrayals · 5:00" />
+          <LogFrame at={300_000} filter="messages" label="Filtered · messages · 5:00" />
+          <LogFrame at={GAME.MATCH_MS + 1000} label="End of match · full record" />
         </div>
+      </Section>
+
+      <Section id="sheet" title="Right panel" note="file swap: click a name in the log to pull that student's dossier; close returns to the log">
+        <SheetSwapDemo />
       </Section>
 
       <Section id="end" title="End screen" note="winner · no survivors">
