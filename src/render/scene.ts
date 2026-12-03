@@ -449,8 +449,10 @@ export class IslandScene {
     } else if (this.time > this.manualUntil) {
       this.cam.auto = true;
       // auto: the whole island, or the endgame cluster when few remain
+      // count everyone alive (not just the departed) so the opening departures never trigger the endgame frame
+      const total = s.students.filter((x) => x.alive).length;
       const alive = s.students.filter((x) => x.alive && x.departed);
-      if (alive.length > 0 && alive.length <= 10) {
+      if (alive.length > 0 && total <= 10) {
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (const a of alive) {
           x0 = Math.min(x0, a.x); y0 = Math.min(y0, a.y); x1 = Math.max(x1, a.x); y1 = Math.max(y1, a.y);
@@ -778,7 +780,7 @@ export class IslandScene {
     dg.clear();
     const blinkOn = Math.floor(this.time / 260) % 2 === 0;
     const breathe = this.reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time / 700);
-    const aliveCount = s.students.filter((x) => x.alive && x.departed).length;
+    const aliveCount = s.students.filter((x) => x.alive).length; // endgame labels: everyone alive, not just the departed
     const usedTags = new Set<string>();
     const labelRects: { x: number; y: number; w: number; h: number }[] = [];
     // marks themselves are obstacles for labels

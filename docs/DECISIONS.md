@@ -50,3 +50,4 @@ One line per non-obvious decision: what, and why.
 - Endgame camera: frames the survivors automatically once ten or fewer remain (zoom capped at 2.4×); any wheel or drag hands control to the viewer for 12 s.
 - Red is no longer used for hover states on names and buttons (hover underlines instead): red means death or active danger only.
 - The FPS meter is on `P`, because the backtick already opens the dev console.
+- 2026-12-03 · The endgame camera and micro-labels count every living student, not only the departed: counting the departed made the first seconds of departures (≤ 10 out) zoom onto the school.
