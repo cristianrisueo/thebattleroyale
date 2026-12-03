@@ -73,6 +73,56 @@ Observation: hunters never win under the heuristics. They pick fights early and 
 
 6. **M6 pass 3 (on production, https://thebattleroyale.net, full no-AI match at 1440 and 1920).** The deployed build matches local: loading state, opening, departures, zones, the PA banner and the end screen all render, with no page errors. At 1440×900 the bottom toast stack covered the bottom island rows (rows 9–10), so the toast slips are now more compact (5 px padding, tighter line height, 4 px gap) and sit lower.
 
+## Award build (art & UX polish pass, portraits, sound)
+
+Original names only (anonymized mode removed), procedural manga-ink portraits, Instructor Sakamochi in the PA banner, procedural sound, then the award-build pass (spec §0–§18) over the map, frame, HUD and beats. Bot balance after the pass (`balance.ts --n 60`): 100% single winner, median 6:13 (5:49–6:40) — unchanged, as expected: the ≥ 30% land rule selects the same 58 sectors.
+
+### Performance (§16, `scripts/perf.ts`, Chromium + ANGLE Metal, Radeon Pro 560X, 10 s windows after a seek)
+
+| Viewport | t | Avg fps | 1% low | Scene CPU / frame |
+|---|---|---|---|---|
+| 1440×900 @2× | 2:00 | 58.8 | 24.0 | 0.6 ms |
+| 1440×900 @2× | 5:30 | 57.7 | 21.2 | 0.5 ms |
+| 1920×1080 @1× | 2:00 | 59.9 | 51.1 | 0.5 ms |
+| 1920×1080 @1× | 5:30 | 58.7 | 25.7 | 0.5 ms |
+| 1920×1080 @2× | 5:30 | 36.5 | 15.0 | 0.5 ms |
+
+The scene's own CPU work stays under 1 ms; what costs frames is compositing. Removed on the way: the `ColorMatrixFilter` grade (now a group tint), the sprite mask on zones (now a baked sea-over), `mix-blend-mode` post overlays and `backdrop-filter` on toasts (plain alpha), and a synchronous ~6 M-pixel re-bake on zoom (now sliced in 8 ms steps; the first bake too, which used to freeze the opening memo for ~2.5 s). 1920×1080 at 2× DPR (a 4K composite) remains below 60 fps on this GPU; 1080p screens normally run at 1×.
+
+### Review passes (§17)
+
+**Pass 1 — first full render (1440×900, departure, early, dossier, late, end).**
+1. One focal point? No: the legend sat under the PA band and the onboarding slip merged into a death slip. Fixed (legend moved, info slips never coalesce).
+2. States at a glance? Yes: wounded core, hiding ring, amber beeping ring, combat rim, reticle.
+3. Print printed, signal live? No: night grade washed the chart grey-blue; hillshade showed faceted blotches (per-cell gradient of a bilinear field); waterlines invisible (sub-pixel coast estimate). Fixed: softer night matrix, smoothed gradient field, waterlines from the chamfer sea distance in metres.
+4. Red/amber discipline? Mostly; red hover states on names and buttons removed (underline instead).
+5. Default-looking UI? The legend was a wide box with a hint row; compacted.
+6. Aliasing / collisions? Active-zone hatch drew a single diagonal (clipping bug) — rewritten as one clipped-hatch helper; odometer digits overlapped (em width of an inherited small font) — fixed width.
+7. Press image? Not yet (see 3).
+8. Night vs day, tension? Night too flat; fixed with the grade.
+
+**Pass 2 — endgame and zoom (1440 and 1920, 2× DPR close-ups, 7× wheel zoom, 5:45 endgame).**
+1. Focal point? No: toasts sat on the survivors' cluster; now they take the far corner from the selected student, or from the survivors' centroid at ≤ 10 alive.
+2. States at a glance? Micro-labels overlapped in the final cluster; greedy four-corner placement with marks as obstacles.
+3. Printed vs live? Yes; zones now stop at the coast.
+4. Red/amber? Yes: announced amber "/" crawl + brackets + chip, forbidden red "\\" + edge only against open land.
+5. Template look? No.
+6. Pixelation? Chart re-bakes at 2× once zoom passes 1.6×; sharp at 4×.
+7. Press image? The late-game frame (camera on the safe area, labels, red edge) works on its own.
+8. Tension? Endgame auto camera only framed ≤ 6; changed to ≤ 10 so the closing zones and survivors fill the frame.
+
+**Pass 3 — final build (both viewports: departure, early, hover, photo mode, keys, dossier, late, final minute, end, review; playground map beats).**
+1. Focal point? End screen: the Program Log showed through the stats column behind the new 70% scrim. Fixed: 70% over the map half (the record replays there), 96% over the paper half.
+2. States at a glance? Yes, including the final-kill beat (others at 15%, winner ring) and the record (X marks re-light in order, winner's last 60 s path).
+3. Printed vs live? Yes.
+4. Red/amber? Yes.
+5. Template look? No.
+6. Collisions? The boot sequence never showed when the scene was rebuilt mid-session: the first bake blocked the main thread. Fixed with the sliced first bake.
+7. Press image? Yes: photo mode, late game, final minute, end screen.
+8. Night vs day, tension? Yes: moon glyph and cooler print at night, clock pulse and red counter in the final minute, the map visibly shrinking under red.
+
+Remaining known gap: §17.2 motion frame sequences were reviewed live in the playground "Map beats" bench (death, betrayal, zone activation, departure ping, boot, odometer) rather than exported as 12-frame strips.
+
 ## Problems & workarounds
 - M5: the anonymized leak scan (`scripts/anon-check.ts`) found the novel's title in the anonymized agent framing ("…one character in THE BATTLE ROYALE…"). The product name was removed from that prompt; the UI wordmark stays, because it is the product name.
 - M0: Vercel CLI not installed globally → used `npx vercel@latest`. Stored CLI token had expired; `vercel whoami` ran the device-login flow and it completed.

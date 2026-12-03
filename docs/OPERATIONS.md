@@ -23,13 +23,17 @@ Run with `npx tsx <script> [flags]`.
 
 | Script | Purpose | Flags | Needs |
 |---|---|---|---|
-| `scripts/shots.ts` | Screenshot loop for visual QA. Playground sections and a full no-AI match (pregame, opening, departure, early; then a real dot click opening a dossier, live updates, the student's death, a swap to the killer, Esc back to the Program Log, the "new entries" pill while scrolled down; late, end, review mode; via `__br.seek`) into `shots/<viewport>/` (gitignored). | `--base http://localhost:3100` · `--only playground\|game` · `--sections a,b` · `--vp 1440x900,1920x1080` | dev server, or `--base https://thebattleroyale.net` for production |
+| `scripts/shots.ts` | Screenshot loop for visual QA. Playground sections and a full no-AI match (pregame, opening, departure, early; then a real dot click opening a dossier, live updates, the student's death, a swap to the killer, Esc back to the Program Log, the "new entries" pill while scrolled down; a hover tooltip, photo mode and the keys overlay; late, final minute, end, review mode; via `__br.seek`) into `shots/<viewport>/` (gitignored). | `--base http://localhost:3100` · `--only playground\|game` · `--sections a,b` · `--vp 1440x900,1920x1080` | dev server, or `--base https://thebattleroyale.net` for production |
 | `scripts/balance.ts` | Headless bot matches, no rendering: single-winner rate, median/min/max duration, decisions per match, alive counts at 3:00/5:00/6:00, death causes, winner archetypes. Targets: ≥ 90% single winner, median 5:30–7:00. | `--n 60` · `--prefix BAL` (seeds `BAL-1…`) | nothing |
-| `scripts/refusal-spike.ts` | M1 refusal spike: the real prompt, tool and client over 12 fixtures × models × effort × names mode. Budget-capped from response usage. | `--cap 3` · `--plan v1\|v2` · `--tag name` · `--out path` (always pass `--out`: the default points to a session scratch dir) | `BR_SPIKE_KEY` |
+| `scripts/refusal-spike.ts` | M1 refusal spike: the real prompt, tool and client over 12 fixtures × models × effort. Budget-capped from response usage. | `--cap 3` · `--plan v1\|v2` · `--tag name` · `--out path` (always pass `--out`: the default points to a session scratch dir) | `BR_SPIKE_KEY` |
 | `scripts/ai-check.ts` | One short real AI match in the dev browser; types the key into the masked field and never prints it. | `--seconds 75` · `--cap 0.30` · `--model claude-haiku-5-5` | dev server, `BR_SPIKE_KEY` |
-| `scripts/anon-check.ts` | Anonymized-mode leak scan: 42 prompts, 200 observations and a full match log checked for novel names and references. | — | nothing |
 | `scripts/og.ts` | Renders `/og` to `public/og.png` (1200×630). | `--base http://localhost:3100` | dev server |
 | `scripts/roster-doc.ts` | Regenerates [ROSTER.md](ROSTER.md) from `src/config/roster.ts`. | — | nothing |
+| `scripts/gen-portraits.ts` | Writes the 42 portraits and the instructor to `public/portraits/*.svg` from the specs. Runs automatically as `prebuild` (`npm run portraits` by hand). | — | nothing |
+| `scripts/portrait-sheet.ts` | Contact sheet of portraits for art review into `shots/`. | ids | dev server |
+| `scripts/audio-check.ts` | Renders the 60 s score arc offline in a real browser (winner and no-survivor endings) and checks peak ≤ −0.3 dBFS, no NaN, DC < 1e-3, tail decays, RMS between −40 and −12 dBFS; writes `shots/audio/*.wav`. | — | dev server |
+| `scripts/perf.ts` | Frame-rate probe: live no-AI match in Chromium with the GPU, average fps and 1% low over 10 s windows at 2:00 and 5:30, plus scene CPU per frame (results in [RETRO.md](RETRO.md)). | `[viewports] [photo\|nopost\|nopanel]` · `DPR=1` · `BASE=` | dev server |
+| `scripts/contrast.ts` | Checks the map signal color against every chart fill (≥ 4.5:1 directly or through the ink keyline). | — | nothing |
 
 ## Environment variables
 

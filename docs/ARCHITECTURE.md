@@ -9,11 +9,13 @@ A fully static Next.js site. The browser runs the whole game: the simulation, th
 | Config | `src/config/` | Tuning constants (`game.ts`), weapon pool (`weapons.ts`), model catalogue, prices, timeouts and token profile (`models.ts`), the 42-student roster and name resolution (`roster.ts`). | nothing |
 | Engine | `src/engine/` | Pure TypeScript simulation. No React, DOM or Pixi. `match.ts` (20 Hz fixed-step match, observations, decision execution, combat, zones, collars, end), `map.ts` (fixed island layout + noise fields), `heuristics.ts` (bot controller), `events.ts` (event types), `rng.ts` (seeded PRNG), `thoughts.ts` (canned bot thoughts), `types.ts`. | config |
 | Agents | `src/agents/` | Everything LLM: prompt building (`prompt.ts`), the `act` tool and validator (`tool.ts`), one agent call (`client.ts`), the scheduler/controller (`controller.ts`), cost estimate (`cost.ts`), PA announcer (`announcer.ts`), key storage and verification (`keys.ts`). | engine, config, `@anthropic-ai/sdk` |
-| Store | `src/store/` | `game.ts`: the zustand store `useGame` and `GameRunner`, which owns the live `Match`, runs the real-time loop, turns events into toasts, banner text and Pixi effects, and publishes view snapshots. `log.ts`: `MatchLog`, which derives the Program Log entries, per-student activity and per-student AI stats incrementally from events. `view.ts`: plain view-model types. | engine, config, render types |
-| Render | `src/render/` | PixiJS v8 island. `scene.ts` (`IslandScene`, imperative, framework-free), `chart.ts` (bakes the terrain chart to a canvas), `IslandView.tsx` (React wrapper: mounts Pixi, pulls `SceneState` every frame, picking and hover labels). | engine/map, config |
-| UI | `src/ui/` | React components of the design system: top bar, config panel, right sheet (Program Log, student dossier, file-swap container, clickable name/sector segments), toasts and PA banner, end screen, opening sequence, ID cards, primitives, icons, avatars, mock data for `/playground`. | store/view types, config |
+| Store | `src/store/` | `ui.ts`: view-only UI state (`useUi`: cross-highlight hover, photo mode, keys overlay, camera status, FPS meter). `game.ts`: the zustand store `useGame` and `GameRunner`, which owns the live `Match`, runs the real-time loop, turns events into toasts, banner text and Pixi effects, and publishes view snapshots. `log.ts`: `MatchLog`, which derives the Program Log entries, per-student activity and per-student AI stats incrementally from events. `view.ts`: plain view-model types. | engine, config, render types |
+| Render | `src/render/` | PixiJS v8 island. `scene.ts` (`IslandScene`, imperative, framework-free: print and signal layers, camera, effects), `chart.ts` (bakes the printed chart to a canvas, sync or time-sliced), `landmarks.ts` (named places derived from the fixed island), `palette.ts` (canvas mirror of the design tokens, motion tokens, layer order), `IslandView.tsx` (React wrapper: sheet frame, gutters, legend, compass, scale bar, readout, post layer, boot sequence, wheel/drag/keys, picking). | engine/map, config |
+| Portrait | `src/portrait/` | Procedural manga-ink SVG portraits from specs (`render.ts`, `geom.ts`); baked to `public/portraits/` by `scripts/gen-portraits.ts`. | config |
+| Audio | `src/audio/` | Procedural Web Audio: `core.ts` (mixer, buses, reverbs, noise), `sfx.ts`, `ambience.ts`, `score.ts` (seven music states), `engine.ts` (context, settings, unlock), `director.ts` (store and events → sound), `offline.ts` (offline render and measurement). | store (director only) |
+| UI | `src/ui/` | React components of the design system: top bar, config panel, right sheet (Program Log, student dossier, file-swap container, clickable name/sector segments), toasts and PA banner, end screen, opening sequence, ID cards, sound controls, primitives, icons, mock data for `/playground`. | store/view types, config |
 | App | `src/app/` | Routes: `/` (`page.tsx` → `Game.tsx`), `/playground`, `/og`. `Game.tsx` composes screens and wires the AI match (`beginAI`). `DevConsole.tsx` is the backtick console. `layout.tsx` holds fonts and metadata. | everything above |
-| Scripts | `scripts/` | Node-side tools run with `npx tsx`: balance runs, screenshot loop, refusal spike, AI check, anonymized leak check, OG render, roster doc. | engine, agents, Playwright |
+| Scripts | `scripts/` | Node-side tools run with `npx tsx`: balance runs, screenshot loop, refusal spike, AI check, OG render, roster doc. | engine, agents, Playwright |
 
 Dependency direction is one-way: `config ← engine ← agents/store ← render/ui ← app`. The engine never imports from agents, store, render or UI.
 
@@ -62,11 +64,13 @@ src/
   config/     game.ts · weapons.ts · models.ts · roster.ts
   engine/     match.ts · map.ts · heuristics.ts · events.ts · rng.ts · thoughts.ts · types.ts
   agents/     prompt.ts · tool.ts · client.ts · controller.ts · cost.ts · announcer.ts · keys.ts
-  store/      game.ts (useGame, GameRunner, runtime, startMatch) · log.ts (MatchLog) · view.ts (view models)
-  render/     scene.ts (IslandScene) · chart.ts (terrain bake) · IslandView.tsx
-  ui/         TopBar · ConfigPanel · RightSheet · ProgramLog · Dossier · Segs · Feed · EndScreen · Opening · IdCard · primitives · icons · avatar · useTypewriter · mock
-scripts/      balance · shots · refusal-spike · ai-check · anon-check · og · roster-doc
-public/       og.png
+  store/      game.ts (useGame, GameRunner, runtime, startMatch) · log.ts (MatchLog) · view.ts (view models) · ui.ts (useUi)
+  render/     scene.ts (IslandScene) · chart.ts (chart bake) · landmarks.ts · palette.ts · IslandView.tsx
+  portrait/   render.ts · geom.ts (procedural SVG portraits)
+  audio/      core · sfx · ambience · score · engine · director · offline
+  ui/         TopBar · ConfigPanel · RightSheet · ProgramLog · Dossier · Segs · Feed · EndScreen · Opening · IdCard · SoundControls · primitives · icons · useTypewriter · mock
+scripts/      balance · shots · refusal-spike · ai-check · og · roster-doc · gen-portraits · portrait-sheet · audio-check · contrast
+public/       og.png · portraits/ (generated SVGs)
 docs/         this documentation
 ```
 

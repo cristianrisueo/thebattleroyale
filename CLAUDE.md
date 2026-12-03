@@ -3,7 +3,7 @@
 Spectator browser game: the 42 students of Class B (Koushun Takami's *Battle Royale*) are each played by an LLM agent (the player's own Anthropic key, called from the browser) or a heuristic bot, on a shrinking island. Players only watch. Live at https://thebattleroyale.net. Phase 1 (game) is done; Phase 2 builds the observation lab in the right half of the screen.
 
 ## Stack
-Next.js 16.5 static export (no API routes, no server key) · TypeScript strict · Tailwind 4 · PixiJS 8 + pixi-filters · motion · zustand · `@anthropic-ai/sdk` (browser mode) · DiceBear notionists · Playwright (scripts only). Hosted on Vercel; every push to `main` deploys to production.
+Next.js 16.5 static export (no API routes, no server key) · TypeScript strict · Tailwind 4 · PixiJS 8 + pixi-filters · motion · zustand · `@anthropic-ai/sdk` (browser mode) · procedural SVG portraits (src/portrait) · procedural Web Audio (src/audio) · Playwright (scripts only). Hosted on Vercel; every push to `main` deploys to production.
 
 ## Folder map
 ```
@@ -11,10 +11,12 @@ src/engine/   pure-TS simulation (match, map, heuristics, events, rng): no React
 src/config/   game constants, weapons, models (prices/efforts), roster
 src/agents/   prompt, act tool, client, LLM controller, cost, announcer, keys
 src/store/    zustand store (useGame) + GameRunner (owns the live Match)
-src/render/   Pixi island scene, chart bake, IslandView
+src/render/   Pixi island scene (print + signal layers, camera), chart bake, landmarks, palette, IslandView
+src/portrait/ procedural manga-ink SVG portraits (baked to public/portraits by scripts/gen-portraits.ts)
+src/audio/    procedural Web Audio: score, ambience, SFX, director
 src/ui/       design-system components (all shown in /playground)
 src/app/      routes (/, /playground, /og), Game.tsx, DevConsole, globals.css tokens
-scripts/      balance, shots, refusal-spike, ai-check, anon-check, og, roster-doc
+scripts/      balance, shots, perf, refusal-spike, ai-check, og, roster-doc, gen-portraits, portrait-sheet, audio-check, contrast
 docs/         documentation (start at docs/README.md)
 ```
 

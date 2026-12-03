@@ -12,7 +12,7 @@ One line per non-obvious decision: what, and why.
 - Network/rate-limit/server errors get their own decision outcome `fallback_error` (extends the spec's outcome enum) so they are not confused with timeouts; documented in docs/EVENTS.md.
 - UI default effort is `low` for every model (cheapest; the spike shows quality is already good at low).
 - Per-call max_tokens by effort: 2K/4K/8K/16K/32K; timeouts scale with effort and model speed (12–80 s × 0.7–1.6).
-- Avatars: DiceBear `notionists`. Compared side by side with lorelei, personas, micah and open-peeps in /playground; it reads most like a sketched ID portrait under the duotone filter. Hair variants are split by gender presentation from a variant sheet. Lips are limited to neutral expressions; glasses, beards, gestures and body icons are off.
+- ~~Avatars: DiceBear `notionists`.~~ Replaced by original procedural manga-ink SVG portraits (see below). Compared side by side with lorelei, personas, micah and open-peeps in /playground; it reads most like a sketched ID portrait under the duotone filter. Hair variants are split by gender presentation from a variant sheet. Lips are limited to neutral expressions; glasses, beards, gestures and body icons are off.
 - Terrain boundaries are a noise-warped lookup of the fixed sector layout (`terrainLookup`). Sectors still name places, but the terrain itself looks organic, and the chart and the engine use the same function.
 - Zone plan: the safe area shrinks toward a seeded final sector. The farthest sectors go first, with seeded jitter. Regular cycles run at 1:00–4:00 (3/4/6/8 sectors). The school is forbidden 12 s after the last departure. The endgame activates every 30 s from 4:30, keeping 50%, 42% and 34% of the safe sectors, with 1 left at 6:00. The stalemate rule (30 s with no death) adds 2 sectors before the endgame.
 - A collar beeps for 10 s in an active zone before it detonates. That leaves time to see the danger and react.
@@ -27,7 +27,7 @@ One line per non-obvious decision: what, and why.
 - PA announcer: Haiku 5.5 at low effort, no matter which agent model is chosen. The banner waits up to 3.5 s for the rewrite, so the typewriter never restarts on new text. If the rewrite fails the fact check or times out, the template is shown. Agents then see whichever text was shown.
 - Key storage: sessionStorage by default, localStorage only when "Remember on this device" is ticked. The key is verified with a Models API list call, which also supplies the model list (intersected with models.ts). If the Models API fails for a reason other than auth, the default list is shown with a note and Begin stays enabled.
 - Estimate: decisions per match = min(1,800, 6 × 375 s ÷ median latency), × per-call cost from the measured token profile, with a 0.64×–1.3× band. The verification match landed inside the band.
-- Anonymized mode: names, pitches, prompts, the opening memo, the PA speaker ("The Instructor") and the end screen ("The Exercise") all switch. The fan-project disclaimer under the config panel keeps naming the novel in both modes, because it is attribution rather than game content.
+- ~~A second names mode with invented names~~ Removed: the game always uses the original names and the novel's framing (one prompt, one roster, no names field in events or settings).
 - The right half is one paper sheet: the live Program Log with no selection, the student's dossier when one is selected. The "lab access pending" placeholder is gone; the lab returns as tabs on this sheet.
 - The Program Log stays mounted (hidden) under an open dossier, so closing the file restores its exact scroll position and filter without saving state.
 - Program Log and dossier data come from one incremental `MatchLog` (src/store/log.ts) fed by the event stream, not from `eventTail` (trimmed) and not from engine internals. React re-renders through `useGame.logVersion`.
@@ -36,5 +36,17 @@ One line per non-obvious decision: what, and why.
 - Newest-first log with manual scroll compensation: at the top it follows new entries; scrolled down it keeps the reader's place and counts unseen entries in an "↑ N new entries" pill.
 - Red on the log is reserved for deaths, betrayals and the death counter; zone announcements use amber, everything else ink.
 - Map clicks no longer bubble to the island section: the old section-level "clear selection" handler swallowed every dot click. Empty-map clicks close the file through the pick handler instead.
-- The departure hint sits in the band under the map frame, the only place clear of the A–J labels at both 1440×900 and 1920×1080.
+- ~~The departure hint sits in the band under the map frame.~~ Replaced by a one-time onboarding slip ("Click any student to open their file"), remembered in localStorage.
 - End screen: names open dossiers and "Review the full record" dismisses the overlay (`reviewing`), with a "Match over · show results" chip to bring it back. The log is the full record of the finished match.
+- Portraits: procedural SVG (tapered brush strokes, dot screentones, hatching) generated from per-student specs and shipped as static files (~950 KB gzipped for all 43), not drawn at runtime: identical everywhere, cacheable, and the OG card and dossier use the same file. Glasses only on two studious students.
+- Sound: plain Web Audio, no Tone.js or samples: one small module set, deterministic per match seed, and every voice can be measured offline. The PA chime is the Westminster quarters, which are in the public domain; the score and motifs are original.
+- Contrast: the map signal color passes 4.5:1 against every chart fill directly except `land-sand` (4.49:1), which passes through the ink keyline every mark carries. Amber over land is short on contrast (2.3–4.3:1), so announced-zone outlines get an ink underlay.
+- Zone eligibility: a sector needs at least 30% walkable land (10×10 samples) to be forbidden. On the fixed island this selects the same 58 sectors as the old 6-of-25 rule, so bot balance is unchanged.
+- Day/night grade as a group tint on the print container instead of a `ColorMatrixFilter`: the grade matrices are near-diagonal, and the filter cost a full-layer render pass every frame.
+- Zones stop at the coast through a baked "sea-over" sprite (the chart with land punched out) drawn above the zone layer, instead of a sprite mask (another full-layer pass per frame).
+- Map post effects (scanlines, rolling band, 12 fps grain, vignette) are CSS over the canvas with plain alpha: `mix-blend-mode` and `backdrop-filter` over a canvas that repaints every frame cost frames.
+- The 2× zoom re-bake (~6 M pixels) runs as a generator in 8 ms slices; the old chart stays up until it is ready.
+- Toast placement: the bottom corner away from the selected student, or away from the survivors' centroid once ten or fewer remain; bursts within 1.5 s of match time coalesce into one slip.
+- Endgame camera: frames the survivors automatically once ten or fewer remain (zoom capped at 2.4×); any wheel or drag hands control to the viewer for 12 s.
+- Red is no longer used for hover states on names and buttons (hover underlines instead): red means death or active danger only.
+- The FPS meter is on `P`, because the backtick already opens the dev console.
