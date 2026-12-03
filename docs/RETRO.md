@@ -186,6 +186,13 @@ Cost estimate re-calibrated: `MAX_DECISIONS` 2,800 (heuristic median ≈ 2,500�
 
 Real AI match (`scripts/ai-match.ts`, headless, real time, Haiku 5.5 at low effort, cap $0.50, seed AI-15MIN-1; run on the build just before the last two movement fixes above): winner at 12:29, 41 combat deaths, **0 zone deaths, 0 in the school, 0 with no reachable exit**, longest mid-game lull 33 s. 2,349 decisions; before the cap (reached at 8:40), 1,751 decisions: ok 87.8%, fallback 0.3% (refusal 1, invalid 4, timeout 0, error 0), interim heuristic intents 206, zone_override 2 (0.1%). Mean latency 2.3 s; concurrency ramped 8 → 16 with no 429s and 0 queue timeouts. Cost $0.500 (the estimate showed $0.42–$0.85; a full uncapped match would land ≈ $0.70).
 
+## Looting check
+
+Found before changing anything: looting worked in the engine (the event is `pickup`), but the second looter of a body could take the first looter's dropped item; the observation had no sector and no "standing on it" note; the shared rules never said the dead keep their items; bots looted any upgrade within 90 m with no safety check; the Program Log had no loot entry and the dossier no weapon history or LOOTED note. All fixed (see DECISIONS).
+
+- Heuristic bots, 20 seeds: 3–14 loots per match, median 9; 62 by the killer, 110 by scavengers; by archetype hunter 49, opportunist 83, seeker 23, hider 13, pacifist 4. Balance (60 seeds) after a small late-phase shift: 98% single winner, median 12:40, 0 zone deaths.
+- Real AI match (`scripts/ai-match.ts`, Haiku 5.5 low, cap $0.50 reached at 8:19, seed AI-LOOT-1; run with the first loot table, before the bot retune): winner at 11:25, 0 zone deaths, ok 92.5% and 0 fallbacks before the cap. **3 loots, all decided by the heuristic** (one interim intent at 1:56, two after the cap); 2 by the killer, 1 by a scavenger. In 1,649 model decisions Haiku never chose `pick_up`, even though the rules and the body list now describe it. Agents can use it; this model at low effort does not, so far.
+
 ## Problems & workarounds
 - M5: the anonymized leak scan (`scripts/anon-check.ts`) found the novel's title in the anonymized agent framing ("…one character in THE BATTLE ROYALE…"). The product name was removed from that prompt; the UI wordmark stays, because it is the product name.
 - M0: Vercel CLI not installed globally → used `npx vercel@latest`. Stored CLI token had expired; `vercel whoami` ran the device-login flow and it completed.
