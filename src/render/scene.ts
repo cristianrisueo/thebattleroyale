@@ -349,7 +349,8 @@ export class IslandScene {
         }
       }
     }
-    this.announcedG.alpha = 0.55 + 0.45 * Math.sin(this.time / 380);
+    // Pulse, but never fade out: a coming zone must stay readable at any instant.
+    this.announcedG.alpha = 0.82 + 0.18 * Math.sin(this.time / 380);
     if (this.fog) {
       this.fog.tilePosition.x = this.time * 0.006;
       this.fog.tilePosition.y = this.time * 0.003;
