@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+/*
+ * THE PROGRAM FILE — design tokens.
+ * One source of truth for palette, type and spacing. Components never use
+ * raw hex values; they use these tokens through Tailwind's theme.
+ */
+@theme {
+  /* Control room (dark surfaces) */
+  --color-room-950: #08090a;
+  --color-room-900: #0b0d0e;
+  --color-room-850: #101314;
+  --color-room-800: #151a1b;
+  --color-room-700: #1e2526;
+  --color-room-600: #2a3334;
+  --color-room-500: #3d4849;
+
+  /* Off-white ink on dark */
+  --color-chalk: #e6e2d6;
+  --color-chalk-dim: #a8a69c;
+  --color-chalk-mute: #737268;
+
+  /* Paper (dossier surfaces) */
+  --color-paper: #e9e4d8;
+  --color-paper-shade: #dcd5c5;
+  --color-paper-edge: #c7bea9;
+  --color-ink: #16150f;
+  --color-ink-soft: #4a4637;
+  --color-ink-faint: #8a8370;
+
+  /* Signals */
+  --color-program: #c1272d;
+  --color-program-deep: #8e1a1f;
+  --color-amber: #d9a441;
+  --color-amber-deep: #8a6420;
+
+  /* Terrain chart */
+  --color-sea: #121a1f;
+  --color-forest: #3b4a3a;
+  --color-hills: #6a6347;
+  --color-village: #5a5852;
+  --color-beach: #8a8160;
+
+  --font-display: var(--font-oswald), "Oswald", "Arial Narrow", sans-serif;
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
+  --font-jp: var(--font-noto-jp), "Noto Serif JP", serif;
+
+  --radius-none: 0;
+  --radius-xs: 1px;
+
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-stamp: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: var(--color-room-900);
+  color: var(--color-chalk);
+}
+
+body {
+  font-family: var(--font-mono);
+  font-feature-settings: "tnum" 1, "zero" 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: var(--color-program);
+  color: var(--color-paper);
+}
