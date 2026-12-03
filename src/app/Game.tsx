@@ -362,13 +362,13 @@ function InGame() {
             keys
             boot={phase !== "opening" && !bootSkipped}
             captionTop={
-              <div className="flex w-full items-center justify-between font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">
+              <div className="flex w-full items-center justify-between whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">
                 <span>Survey chart · the island · sheet 01</span>
                 <span className="tnum">1 : 10 000 · grid 100 m</span>
               </div>
             }
             captionBottom={
-              <div className="flex w-full items-center justify-between font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">
+              <div className="flex w-full items-center justify-between whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">
                 <span>Classified · program observation · class B</span>
                 {ended ? (
                   <span className="text-chalk-dim">Recording ended</span>

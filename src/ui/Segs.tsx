@@ -6,6 +6,7 @@
 import { classLabel } from "@/config/roster";
 import type { Seg } from "@/store/log";
 import { useUi } from "@/store/ui";
+import { glue } from "./glue";
 import { cx } from "./primitives";
 
 export interface SegHandlers {
@@ -18,7 +19,7 @@ export function Segs({ segs, h, nameClass }: { segs: Seg[]; h: SegHandlers; name
   return (
     <>
       {segs.map((s, i) => {
-        if (typeof s === "string") return <span key={i}>{s}</span>;
+        if (typeof s === "string") return <span key={i}>{glue(s)}</span>;
         if ("id" in s) return <NameLink key={i} id={s.id} h={h} className={nameClass} />;
         return (
           <button
@@ -28,7 +29,7 @@ export function Segs({ segs, h, nameClass }: { segs: Seg[]; h: SegHandlers; name
               e.stopPropagation();
               h.onSector?.(s.sector);
             }}
-            className="border-b border-dotted border-current font-medium hover:border-solid"
+            className="whitespace-nowrap border-b border-dotted border-current font-medium hover:border-solid"
             title={`Show ${s.sector} on the map`}
           >
             {s.sector}

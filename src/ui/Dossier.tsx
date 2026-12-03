@@ -100,7 +100,7 @@ export function Dossier({
           )}
         </div>
         <div className="min-w-0 flex-1 pt-1">
-          <div className="font-display text-[12px] font-medium uppercase tracking-[0.18em] text-program">{classLabel(s.id)}</div>
+          <div className="whitespace-nowrap font-display text-[12px] font-medium uppercase tracking-[0.18em] text-program">{classLabel(s.id)}</div>
           <h2 className={cx("font-display text-[30px] font-semibold uppercase leading-[1] tracking-[0.01em]", deceased ? "text-ink/60 line-through decoration-program decoration-2" : "text-ink")}>{s.name}</h2>
           <div className="mt-2 flex flex-wrap gap-1">
             {s.tags.map((t) => (

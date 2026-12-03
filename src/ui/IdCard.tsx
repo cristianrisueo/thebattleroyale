@@ -15,7 +15,7 @@ export function IdCard({ s, index = 0, className }: { s: Pick<StudentView, "id" 
       <DossierPhoto id={s.id} width={64} deceased={!s.alive} label={`${s.gender === "boy" ? "B" : "G"}-${String(s.number).padStart(2, "0")}`} />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-display text-[11px] font-medium uppercase tracking-[0.16em] text-program">{classLabel(s.id)}</span>
+          <span className="whitespace-nowrap font-display text-[11px] font-medium uppercase tracking-[0.16em] text-program">{classLabel(s.id)}</span>
           <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">Class B</span>
         </div>
         <div className="mt-1 font-display text-[16px] font-semibold uppercase leading-[1.05] tracking-[0.02em] text-ink">{s.name}</div>

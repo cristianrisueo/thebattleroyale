@@ -3,6 +3,7 @@
 // Program-file primitives: stamps, tags, rarity marks, the dossier photo.
 
 import { motion } from "motion/react";
+import { Glue } from "./glue";
 import { audio, fx } from "@/audio/engine";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { WEAPONS, type WeaponId } from "@/config/weapons";
@@ -21,7 +22,11 @@ export function Label({ children, className, tone = "ink" }: { children: ReactNo
     red: "text-program",
     amber: "text-amber",
   }[tone];
-  return <span className={cx("font-mono text-[10px] font-medium uppercase tracking-[0.18em]", color, className)}>{children}</span>;
+  return (
+    <span className={cx("font-mono text-[10px] font-medium uppercase tracking-[0.18em]", color, className)}>
+      <Glue>{children}</Glue>
+    </span>
+  );
 }
 
 /**

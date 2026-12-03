@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
+import { glue } from "./glue";
 import { formatClock } from "@/config/game";
 import type { AnnouncementView, ToastView } from "@/store/view";
 import { DossierPhoto, Kanji, cx } from "./primitives";
@@ -119,7 +120,7 @@ function PAContent({ a, closing }: { a: AnnouncementView; closing: boolean }) {
         </div>
       </div>
       <p className="line-clamp-3 flex-1 font-mono text-[12.5px] leading-[1.55] text-chalk">
-        {text}
+        {glue(text)}
         <span className="ml-0.5 inline-block h-3 w-[6px] translate-y-[2px] bg-amber/80 blink-amber" />
       </p>
     </div>
