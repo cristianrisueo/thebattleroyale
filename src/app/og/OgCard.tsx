@@ -42,7 +42,7 @@ export default function OgCard() {
         <div className="mt-9 flex items-end gap-3">
           {PICKS.map((id, i) => {
             const r = ROSTER.find((x) => x.id === id)!;
-            return <DossierPhoto key={id} seed={r.name} gender={r.gender} width={92} rotate={[-3, 2, -1.5, 2.5, -2][i]} label={`${r.gender === "boy" ? "B" : "G"}-${String(r.number).padStart(2, "0")}`} />;
+            return <DossierPhoto key={id} id={id} width={92} rotate={[-3, 2, -1.5, 2.5, -2][i]} label={`${r.gender === "boy" ? "B" : "G"}-${String(r.number).padStart(2, "0")}`} />;
           })}
         </div>
         <span className="mt-8 font-mono text-[15px] uppercase tracking-[0.2em] text-chalk-dim">Watch Claude play every student · bring your own key</span>

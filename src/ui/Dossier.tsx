@@ -45,7 +45,7 @@ const ActivityRow = memo(function ActivityRow({ a, h }: { a: ActivityEntry; h: S
         </div>
         {a.sub && <div className="truncate font-mono text-[11px] leading-[1.4] text-ink-soft" title={a.sub}>“{a.sub}”</div>}
       </div>
-      {a.tag ? <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-amber-deep">{a.tag}</span> : <span />}
+      {a.tag ? <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-amber-deep">{a.tag}</span> : <span />}
     </div>
   );
 });
@@ -80,8 +80,8 @@ export function Dossier({
       <div className="flex items-center justify-between border-b rule-ink pb-2">
         <Label>Student file · {fileNo}</Label>
         {onClose && (
-          <button onClick={onClose} className="-mr-2 flex h-7 items-center gap-1.5 px-2 text-ink-soft transition-colors hover:text-program" aria-label="Close file">
-            <span className="font-mono text-[9.5px] uppercase tracking-[0.18em]">Close · Esc</span>
+          <button onClick={onClose} className="-mr-2 flex h-7 items-center gap-1.5 px-2 text-ink-soft transition-colors hover:text-ink" aria-label="Close file">
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em]">Close · Esc</span>
             <IconClose size={14} />
           </button>
         )}
@@ -90,7 +90,7 @@ export function Dossier({
       {/* Identity */}
       <div className="flex gap-5 pt-4">
         <div className="relative">
-          <DossierPhoto seed={s.avatarSeed} gender={s.gender} width={112} rotate={-1.5} deceased={deceased} clip label={fileNo} />
+          <DossierPhoto id={s.id} width={112} rotate={-1.5} deceased={deceased} clip label={fileNo} />
           {deceased && (
             <div className="absolute -left-3 top-14" key={`stamp-${s.id}`}>
               <Stamp animate rotate={-16} size="md">
@@ -162,7 +162,7 @@ export function Dossier({
       <div className="mt-3 border border-ink/20 bg-ink/[0.035] px-3 py-2">
         <div className="flex items-center justify-between gap-3">
           <Label tone="red">{deceased ? "Final thought" : s.pending ? "Thinking…" : "Thinking"}</Label>
-          <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink-faint">
+          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">
             {source}
             {fellBack && " · bot fallback"} · {s.decisions} decisions
           </span>
@@ -216,7 +216,7 @@ function Mini({ label, value, sub }: { label: string; value: string; sub?: strin
     <div>
       <Label>{label}</Label>
       <div className="tnum mt-0.5 font-mono text-[14px] font-medium leading-none text-ink">{value}</div>
-      {sub && <div className="mt-0.5 font-mono text-[9.5px] text-ink-faint">{sub}</div>}
+      {sub && <div className="mt-0.5 font-mono text-[10px] text-ink-faint">{sub}</div>}
     </div>
   );
 }

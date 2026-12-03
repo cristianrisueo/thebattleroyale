@@ -2,7 +2,6 @@
 
 import { ROSTER, resolveText } from "@/config/roster";
 import { ISSUABLE, type WeaponId } from "@/config/weapons";
-import type { NamesMode } from "@/engine/types";
 import { LAND_SECTORS, walkablePointIn } from "@/engine/map";
 import type { AnnouncementView, HudView, MatchStats, StudentView, ToastView, ZoneView } from "@/store/view";
 
@@ -17,7 +16,7 @@ function rnd(seed: number) {
   };
 }
 
-export function mockStudents(mode: NamesMode = "original"): StudentView[] {
+export function mockStudents(): StudentView[] {
   const r = rnd(7);
   const dead = new Set(["B10", "G20", "B03", "G09", "B17", "G05", "B01", "B04", "G14", "B16", "G03", "B13", "G18", "B07", "G16"]);
   return ROSTER.map((e, i) => {
@@ -25,15 +24,14 @@ export function mockStudents(mode: NamesMode = "original"): StudentView[] {
     const p = walkablePointIn(sec.name, sec.cx + (r() - 0.5) * 60, sec.cy + (r() - 0.5) * 60) ?? { x: sec.cx, y: sec.cy };
     const weaponId: WeaponId = ISSUABLE[(i * 7 + 3) % ISSUABLE.length];
     const isDead = dead.has(e.id);
-    const name = mode === "anonymized" ? e.anonName : e.name;
+    const name = e.name;
     return {
       id: e.id,
       number: e.number,
       gender: e.gender,
       name,
-      avatarSeed: name,
       tags: e.tags,
-      pitch: resolveText(e.pitch, mode),
+      pitch: resolveText(e.pitch),
       archetype: e.archetype,
       weaponId,
       hp: isDead ? 0 : Math.round(30 + r() * 70),
