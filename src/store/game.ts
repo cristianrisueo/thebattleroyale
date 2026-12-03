@@ -1,0 +1,312 @@
+"use client";
+
+// Game store (zustand) + the runner that drives a Match in real time.
+// The Match is mutable and lives outside React; the store holds view
+// snapshots refreshed ~10×/s plus discrete UI state (toasts, PA banner, phase).
+
+import { create } from "zustand";
+import { GAME, formatClock, worldClock } from "@/config/game";
+import { ROSTER, ROSTER_BY_ID, classLabel, displayName, resolveText } from "@/config/roster";
+import { WEAPONS } from "@/config/weapons";
+import type { GameEvent } from "@/engine/events";
+import { HeuristicController } from "@/engine/heuristics";
+import { Match, type Controller } from "@/engine/match";
+import { sectorAt } from "@/engine/map";
+import type { NamesMode, StudentId } from "@/engine/types";
+import type { IslandScene, SceneState } from "@/render/scene";
+import type { AnnouncementView, HudView, MatchSettings, MatchStats, StudentView, ToastView, ZoneView } from "./view";
+
+export type Phase = "pregame" | "opening" | "playing" | "ended";
+
+export interface GameStore {
+  phase: Phase;
+  settings: MatchSettings | null;
+  hud: HudView | null;
+  students: StudentView[];
+  zones: ZoneView[];
+  toasts: ToastView[];
+  announcement: AnnouncementView | null;
+  selectedId: StudentId | null;
+  stats: MatchStats | null;
+  winnerId: StudentId | null;
+  devOpen: boolean;
+  eventTail: GameEvent[];
+  set: (p: Partial<GameStore>) => void;
+}
+
+export const useGame = create<GameStore>((set) => ({
+  phase: "pregame",
+  settings: null,
+  hud: null,
+  students: [],
+  zones: [],
+  toasts: [],
+  announcement: null,
+  selectedId: null,
+  stats: null,
+  winnerId: null,
+  devOpen: false,
+  eventTail: [],
+  set: (p) => set(p),
+}));
+
+let toastId = 1;
+let annId = 1;
+
+function emptyStats(estimate: MatchSettings["estimate"]): MatchStats {
+  return { durationMs: 0, decisions: 0, byOutcome: {}, refusals: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, estimate };
+}
+
+/** Drives one match: real-time loop, snapshots, effects, toasts. */
+export class GameRunner {
+  readonly match: Match;
+  readonly settings: MatchSettings;
+  scene: IslandScene | null = null;
+  speed = 1;
+  paused = false;
+  stats: MatchStats;
+  private raf = 0;
+  private last = 0;
+  private lastSnap = 0;
+  private departing: { id: StudentId; until: number } | null = null;
+  private degraded: HudView["degraded"] = null;
+  private spendCapReached = false;
+  private off: () => void;
+
+  constructor(settings: MatchSettings, controller?: Controller) {
+    this.settings = settings;
+    this.stats = emptyStats(settings.estimate);
+    this.match = new Match({ seed: settings.seed, namesMode: settings.namesMode, aiEnabled: settings.aiEnabled, model: settings.model, effort: settings.effort });
+    this.match.controller = controller ?? new HeuristicController();
+    this.off = this.match.onEvent((e) => this.onEvent(e));
+  }
+
+  name(id: StudentId) {
+    return displayName(id, this.settings.namesMode);
+  }
+
+  start() {
+    this.last = performance.now();
+    const loop = (ts: number) => {
+      const dt = Math.min(ts - this.last, 100);
+      this.last = ts;
+      if (!this.paused && !this.match.ended) this.match.advance(dt * this.speed, 200);
+      if (ts - this.lastSnap > 100 || this.match.ended) {
+        this.lastSnap = ts;
+        this.snapshot();
+      }
+      if (!this.match.ended) this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  stop() {
+    cancelAnimationFrame(this.raf);
+    this.off();
+  }
+
+  /** Dev/shots helper: jump the simulation forward to a match time. */
+  seek(ms: number) {
+    while (!this.match.ended && this.match.t < ms) this.match.advance(GAME.TICK_MS, 1);
+    this.snapshot();
+  }
+
+  setDegraded(d: HudView["degraded"]) {
+    this.degraded = d;
+  }
+
+  setSpendCapReached(v: boolean) {
+    this.spendCapReached = v;
+  }
+
+  /** Called by the LLM controller to account for each decision's cost. */
+  addUsage(u: { input: number; output: number; cacheRead: number; cacheWrite: number }, cost: number) {
+    this.stats.tokens.input += u.input;
+    this.stats.tokens.output += u.output;
+    this.stats.tokens.cacheRead += u.cacheRead;
+    this.stats.tokens.cacheWrite += u.cacheWrite;
+    this.stats.costUsd += cost;
+  }
+
+  // ───────── Events → effects, toasts, banner ─────────
+
+  private onEvent(e: GameEvent) {
+    const sc = this.scene;
+    const store = useGame.getState();
+    const tail = store.eventTail.length > 400 ? store.eventTail.slice(-300) : store.eventTail.slice();
+    tail.push(e);
+    const patch: Partial<GameStore> = { eventTail: tail };
+    switch (e.type) {
+      case "decision":
+        this.stats.decisions++;
+        this.stats.byOutcome[e.outcome] = (this.stats.byOutcome[e.outcome] ?? 0) + 1;
+        break;
+      case "refusal":
+        this.stats.refusals++;
+        break;
+      case "depart":
+        this.departing = { id: e.id, until: e.t + 700 };
+        break;
+      case "attack": {
+        const a = this.match.get(e.id), b = this.match.get(e.targetId);
+        const cat = WEAPONS[e.weapon].category;
+        if (cat === "firearm" || cat === "thrown") sc?.tracer(a, b);
+        else sc?.melee((a.x + b.x) / 2, (a.y + b.y) / 2);
+        if (e.hit) sc?.hitPulse(e.targetId);
+        break;
+      }
+      case "betrayal":
+        sc?.betrayal(e.id, e.targetId);
+        break;
+      case "say":
+        sc?.speech(e.id);
+        break;
+      case "zone_active":
+        for (const s of e.sectors) sc?.sectorFlash(s);
+        break;
+      case "death": {
+        sc?.deathFlash(e.x, e.y);
+        const nm = `${classLabel(e.id)} ${this.name(e.id)}`;
+        const t: ToastView =
+          e.cause === "combat"
+            ? { id: toastId++, kind: "combat", title: `${nm} — eliminated`, detail: e.killerId ? `${classLabel(e.killerId)} ${this.name(e.killerId)} · ${WEAPONS[e.weapon ?? "fists"].name}` : "", atMs: e.t }
+            : e.cause === "zone"
+              ? { id: toastId++, kind: "collar", title: `Collar detonated — forbidden zone ${e.sector}`, detail: nm, atMs: e.t }
+              : { id: toastId++, kind: "collar", title: `Collar detonated — time limit`, detail: nm, atMs: e.t };
+        patch.toasts = [...store.toasts, t].slice(-3);
+        const tid = t.id;
+        setTimeout(() => useGame.setState((s) => ({ toasts: s.toasts.filter((x) => x.id !== tid) })), 5200);
+        break;
+      }
+      case "zone_announced": {
+        if (e.reason === "school") break;
+        const t: ToastView = { id: toastId++, kind: "zone", title: `Forbidden zone${e.sectors.length > 1 ? "s" : ""} announced`, detail: `${e.sectors.join(" · ")} at ${formatClock(e.activatesAt)}`, atMs: e.t };
+        patch.toasts = [...(patch.toasts ?? store.toasts), t].slice(-3);
+        const tid = t.id;
+        setTimeout(() => useGame.setState((s) => ({ toasts: s.toasts.filter((x) => x.id !== tid) })), 4200);
+        break;
+      }
+      case "announcement":
+        patch.announcement = { id: annId++, atMs: e.t, speaker: e.speaker, text: e.text, source: e.source };
+        break;
+      case "match_end":
+        this.stats.durationMs = e.durationMs;
+        patch.winnerId = e.winnerId;
+        // Let the final death and announcement land before the end screen.
+        setTimeout(() => {
+          this.snapshot();
+          useGame.setState({ phase: "ended", stats: { ...this.stats } });
+        }, 2600);
+        break;
+    }
+    useGame.setState(patch);
+  }
+
+  // ───────── Snapshots ─────────
+
+  studentViews(): StudentView[] {
+    const m = this.match;
+    const mode: NamesMode = this.settings.namesMode;
+    return m.students.map((s) => {
+      const r = ROSTER_BY_ID[s.id];
+      const name = displayName(s.id, mode);
+      return {
+        id: s.id,
+        number: s.number,
+        gender: s.gender,
+        name,
+        avatarSeed: name,
+        tags: r.tags,
+        pitch: resolveText(r.pitch, mode),
+        archetype: r.archetype,
+        weaponId: s.weapon,
+        hp: Math.max(0, s.hp),
+        kills: s.kills,
+        allies: [...s.allies],
+        alive: s.alive,
+        departed: s.departed,
+        cause: s.cause,
+        killedBy: s.killedBy,
+        killedWith: s.killedWith,
+        deathSector: s.deathSector,
+        deathMs: s.deathMs,
+        sector: sectorAt(s.x, s.y).name,
+        x: s.x,
+        y: s.y,
+        collar: s.collar,
+        hiding: s.hiding,
+        intent: s.alive && s.intent.kind !== "wait" ? { x: s.intent.x, y: s.intent.y, label: s.intent.label } : s.alive ? { x: s.x, y: s.y, label: s.intent.label } : undefined,
+        lastSaid: s.lastSaid ?? undefined,
+        thought: s.thought ?? undefined,
+        decisions: s.decisions,
+        pending: s.pending,
+      };
+    });
+  }
+
+  hud(): HudView {
+    const m = this.match;
+    const wc = worldClock(m.t);
+    return {
+      matchMs: m.t,
+      totalMs: GAME.MATCH_MS,
+      remaining: m.aliveCount(),
+      total: ROSTER.length,
+      worldClock: wc.label,
+      dayFrac: wc.dayFrac,
+      nextZone: m.nextZone(),
+      departing: this.departing && m.t < this.departing.until ? this.departing.id : null,
+      costUsd: this.stats.costUsd,
+      spendCapReached: this.spendCapReached,
+      degraded: this.degraded,
+      phase: m.phase,
+    };
+  }
+
+  snapshot() {
+    const m = this.match;
+    const zones: ZoneView[] = [...m.zones.values()].map((z) => ({ sector: z.sector, state: z.state, activatesAtMs: z.activatesAt }));
+    useGame.setState({ students: this.studentViews(), hud: this.hud(), zones });
+  }
+
+  sceneState(selectedId: StudentId | null): SceneState {
+    const m = this.match;
+    const sel = selectedId ? m.byId.get(selectedId) : undefined;
+    return {
+      students: m.students.map((s) => ({ id: s.id, x: s.x, y: s.y, alive: s.alive, departed: s.departed, beeping: s.collar === "beeping", hiding: s.hiding })),
+      zones: [...m.zones.values()].map((z) => ({ sector: z.sector, state: z.state })),
+      // Long lines between far-apart allies read as noise; keep nearby pairs and the selected student's.
+      alliances: m.alliancePairs().filter(([a, b]) => {
+        const sa = m.get(a), sb = m.get(b);
+        return a === sel?.id || b === sel?.id || Math.hypot(sa.x - sb.x, sa.y - sb.y) < 140;
+      }),
+      deaths: m.students.filter((s) => !s.alive && s.departed).map((s) => ({ id: s.id, x: s.x, y: s.y })),
+      dayFrac: worldClock(m.t).dayFrac,
+      selectedId: sel ? sel.id : null,
+      hoverId: null,
+      intent: sel && sel.alive && sel.intent.kind !== "wait" && sel.intent.kind !== "hide" ? { x: sel.intent.x, y: sel.intent.y } : null,
+      visionRadius: sel && sel.alive ? m.visionRadius(sel) : 0,
+    };
+  }
+}
+
+/** The single live runner (module scope, outside React). */
+export const runtime: { runner: GameRunner | null } = { runner: null };
+
+export function startMatch(settings: MatchSettings, controller?: Controller): GameRunner {
+  runtime.runner?.stop();
+  const runner = new GameRunner(settings, controller);
+  runtime.runner = runner;
+  useGame.setState({
+    settings,
+    phase: "opening",
+    toasts: [],
+    announcement: null,
+    selectedId: null,
+    stats: null,
+    winnerId: null,
+    eventTail: runner.match.events.slice(),
+  });
+  runner.snapshot();
+  return runner;
+}

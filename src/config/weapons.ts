@@ -64,10 +64,10 @@ export const WEAPONS: Record<WeaponId, Weapon> = {
 
   binoculars: { id: "binoculars", name: "Binoculars", category: "useless", rarity: "useless", mark: "NON-LETHAL", ticks: 1, icon: "binoculars", range: 0, damage: 0, accuracy: 0, cooldown: 1, weight: 2, visionBonus: 1.6, note: "extended vision only" },
   pot_lid: { id: "pot_lid", name: "Pot lid", category: "useless", rarity: "useless", mark: "NON-LETHAL", ticks: 1, icon: "lid", range: 0, damage: 0, accuracy: 0, cooldown: 1, weight: 2, meleeTakenMul: 0.75, note: "blocks some melee blows" },
-  fork: { id: "fork", name: "Fork", category: "useless", rarity: "useless", mark: "NON-LETHAL", ticks: 1, icon: "fork", range: 2, damage: 9, accuracy: 0.75, cooldown: 1.0, weight: 2 },
+  fork: { id: "fork", name: "Fork", category: "useless", rarity: "useless", mark: "NON-LETHAL", ticks: 1, icon: "fork", range: 2, damage: 13, accuracy: 0.78, cooldown: 1.0, weight: 2 },
   boomerang: { id: "boomerang", name: "Boomerang", category: "thrown", rarity: "useless", mark: "NON-LETHAL", ticks: 1, icon: "boomerang", range: 20, damage: 10, accuracy: 0.42, cooldown: 1.6, weight: 2, note: "weak, but it comes back" },
 
-  fists: { id: "fists", name: "Bare hands", category: "melee", rarity: "useless", mark: "NON-LETHAL", ticks: 1, icon: "fist", range: 1.6, damage: 7, accuracy: 0.72, cooldown: 1.0, weight: 0 },
+  fists: { id: "fists", name: "Bare hands", category: "melee", rarity: "useless", mark: "NON-LETHAL", ticks: 1, icon: "fist", range: 1.6, damage: 11, accuracy: 0.75, cooldown: 1.0, weight: 0 },
 };
 
 export const ISSUABLE: WeaponId[] = (Object.keys(WEAPONS) as WeaponId[]).filter((id) => WEAPONS[id].weight > 0);

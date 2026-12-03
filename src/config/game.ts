@@ -21,11 +21,20 @@ export const GAME = {
   ZONE_WARNING_MS: 20_000,
   FIRST_CYCLE_AT_MS: 60_000,
   STALEMATE_MS: 30_000,
-  ENDGAME_AT_MS: 5 * 60_000,
+  ENDGAME_AT_MS: 4.5 * 60_000,
   /** Sectors forbidden per regular cycle, by cycle index (1-based). */
   ZONES_PER_CYCLE: [0, 3, 4, 6, 8, 10, 12, 14] as number[],
   /** Land sectors left safe at the very end. */
   FINAL_SAFE_SECTORS: 1,
+  /** Endgame: activations every ENDGAME_STEP_MS from ENDGAME_AT_MS; fraction of safe sectors kept at each step. */
+  ENDGAME_STEP_MS: 30_000,
+  ENDGAME_KEEP: [0.5, 0.42, 0.34] as number[],
+  /** Sectors added by the stalemate rule. */
+  STALEMATE_SECTORS: 2,
+  /** Time a collar beeps inside a forbidden zone before it detonates. */
+  ZONE_GRACE_MS: 10_000,
+  /** Students start leaving the school this long after the match clock starts. */
+  DEPARTURE_START_MS: 600,
 
   // Movement & senses
   SPEED: 15, // m/s on open ground
@@ -42,6 +51,8 @@ export const GAME = {
   HP: 100,
   COVER: { beach: 0, village: 0.18, hills: 0.05, forest: 0.12, sea: 0 } as Record<string, number>,
   HIDING_COVER_BONUS: 0.15,
+  /** Combat skill by archetype (multiplies hit chance). Hunters are practiced; pacifists hesitate. */
+  SKILL: { hunter: 1.2, opportunist: 1.05, seeker: 1, hider: 0.95, pacifist: 0.85 } as Record<string, number>,
 
   // Agents
   HEARTBEAT_MS: 10_000,
