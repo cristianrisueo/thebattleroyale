@@ -5,6 +5,7 @@
 
 import { classLabel } from "@/config/roster";
 import type { Seg } from "@/store/log";
+import { useUi } from "@/store/ui";
 import { cx } from "./primitives";
 
 export interface SegHandlers {
@@ -27,7 +28,7 @@ export function Segs({ segs, h, nameClass }: { segs: Seg[]; h: SegHandlers; name
               e.stopPropagation();
               h.onSector?.(s.sector);
             }}
-            className="border-b border-dotted border-current font-medium hover:text-program"
+            className="border-b border-dotted border-current font-medium hover:border-solid"
             title={`Show ${s.sector} on the map`}
           >
             {s.sector}
@@ -39,15 +40,19 @@ export function Segs({ segs, h, nameClass }: { segs: Seg[]; h: SegHandlers; name
 }
 
 export function NameLink({ id, h, className }: { id: string; h: SegHandlers; className?: string }) {
+  // Cross-highlight: hovering a name rings the student on the map, and a map hover lights the name here.
+  const lit = useUi((s) => s.hoverId === id);
   return (
     <button
       type="button"
+      onPointerEnter={() => useUi.getState().setHover(id)}
+      onPointerLeave={() => useUi.getState().hoverId === id && useUi.getState().setHover(null)}
       onClick={(e) => {
         e.stopPropagation();
         h.onSelect?.(id);
       }}
       title={`${classLabel(id)} ${h.nameOf(id)} · open file`}
-      className={cx("font-medium underline decoration-ink/30 decoration-1 underline-offset-2 hover:text-program hover:decoration-program", className)}
+      className={cx("font-medium underline decoration-ink/30 decoration-1 underline-offset-2 hover:decoration-ink", lit && "bg-ink/10 decoration-ink", className)}
     >
       {h.nameOf(id)}
     </button>

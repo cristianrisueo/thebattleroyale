@@ -2,21 +2,15 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
-import type { NamesMode } from "@/engine/types";
 import { Kanji, Label, Stamp } from "./primitives";
 import { useTypewriter } from "./useTypewriter";
 
 /** Only details from the novel we are certain of. No island name, no Program number. */
-export function openingLines(mode: NamesMode): string[] {
-  if (mode === "anonymized") {
-    return ["CLASSIFIED — GOVERNMENT EXERCISE — 1997", "Selected: Class B", "42 students · 1 survivor"];
-  }
-  return [
-    "REPUBLIC OF GREATER EAST ASIA — THE PROGRAM — 1997",
-    "Selected: Class B, Shiroiwa Junior High School, Shiroiwa Town, Kagawa Prefecture",
-    "42 students · 1 survivor",
-  ];
-}
+export const OPENING_LINES = [
+  "REPUBLIC OF GREATER EAST ASIA — THE PROGRAM — 1997",
+  "Selected: Class B, Shiroiwa Junior High School, Shiroiwa Town, Kagawa Prefecture",
+  "42 students · 1 survivor",
+];
 
 function Line({ text, onDone, big }: { text: string; onDone: () => void; big?: boolean }) {
   const shown = useTypewriter(text, 24);
@@ -35,15 +29,15 @@ function Line({ text, onDone, big }: { text: string; onDone: () => void; big?: b
 }
 
 /** ~8 s typewritten memo, then a stamp thumps in. Click or Esc skips. */
-export function OpeningSequence({ mode, onDone, frozenStep }: { mode: NamesMode; onDone: () => void; frozenStep?: number }) {
-  const lines = openingLines(mode);
+export function OpeningSequence({ onDone, frozenStep }: { onDone: (skipped: boolean) => void; frozenStep?: number }) {
+  const lines = OPENING_LINES;
   const [step, setStep] = useState(frozenStep ?? 0);
   const done = step >= lines.length;
 
   useEffect(() => {
     if (frozenStep !== undefined) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" || e.key === "Enter" || e.key === " ") onDone();
+      if (e.key === "Escape" || e.key === "Enter" || e.key === " ") onDone(true);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -51,7 +45,7 @@ export function OpeningSequence({ mode, onDone, frozenStep }: { mode: NamesMode;
 
   useEffect(() => {
     if (!done || frozenStep !== undefined) return;
-    const t = setTimeout(onDone, 1500);
+    const t = setTimeout(() => onDone(false), 1500);
     return () => clearTimeout(t);
   }, [done, onDone, frozenStep]);
 
@@ -60,13 +54,13 @@ export function OpeningSequence({ mode, onDone, frozenStep }: { mode: NamesMode;
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.25 } }}
-      onClick={frozenStep === undefined ? onDone : undefined}
+      onClick={frozenStep === undefined ? () => onDone(true) : undefined}
       className="scanlines absolute inset-0 z-50 flex cursor-pointer items-center justify-center bg-room-950"
     >
       <div className="w-[min(920px,86vw)]">
         <div className="mb-8 flex items-center justify-between border-b border-chalk/15 pb-3">
           <Label tone="faint">Memorandum · eyes only</Label>
-          <Kanji className="text-[13px] text-program">{mode === "original" ? "プログラム" : "極秘"}</Kanji>
+          <Kanji className="text-[13px] text-program">プログラム</Kanji>
         </div>
         <div className="flex min-h-[200px] flex-col gap-5">
           {lines.slice(0, Math.min(step + 1, lines.length)).map((l, i) =>

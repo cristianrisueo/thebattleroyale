@@ -51,22 +51,25 @@ export function EndScreen({
   const fbRate = aiDecisions > 0 ? fallbacks / aiDecisions : 0;
   const spec = settings.model ? MODEL_BY_ID[settings.model] : null;
   const lastAlive = students.filter((s) => s.cause === "collar");
-  const prog = settings.namesMode === "anonymized" ? "The Exercise" : "The Program";
+  const prog = "The Program";
 
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.4 }}
-      className="absolute inset-0 z-40 flex items-center justify-center bg-room-950/88 backdrop-blur-[3px]"
+      className="absolute inset-0 z-40 flex items-center justify-center"
     >
-      <div className="grid w-[min(1240px,94vw)] grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-10">
+      {/* "The record": the map stays visible behind a 70% scrim; the paper half is covered so no text collides */}
+      <div className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-bg-room/70" />
+      <div className="pointer-events-none absolute inset-y-0 right-0 w-1/2 bg-bg-room/96" />
+      <div className="relative grid w-[min(1240px,94vw)] grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] gap-10">
         {/* Hero */}
         <motion.div initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.4, delay: 0.1, ease: [0.25, 1, 0.5, 1] }}>
           {winner ? (
             <div className="paper relative flex gap-7 p-7 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.95)]">
               <div className="relative">
-                <DossierPhoto seed={winner.avatarSeed} gender={winner.gender} width={210} rotate={-2} clip label={`${winner.gender === "boy" ? "B" : "G"}-${String(winner.number).padStart(2, "0")}`} />
+                <DossierPhoto id={winner.id} width={210} rotate={-2} clip label={`${winner.gender === "boy" ? "B" : "G"}-${String(winner.number).padStart(2, "0")}`} />
                 <div className="absolute -bottom-7 left-1/2 -translate-x-1/2">
                   <Stamp animate delay={0.45} size="lg" rotate={-12} sub={<Kanji>生存者</Kanji>}>
                     Survivor
@@ -76,7 +79,7 @@ export function EndScreen({
               <div className="flex min-w-0 flex-1 flex-col pt-1">
                 <Label>{prog} · winner</Label>
                 <div className="mt-3 font-display text-[14px] font-medium uppercase tracking-[0.2em] text-program">{classLabel(winner.id)}</div>
-                <button type="button" onClick={() => onSelect?.(winner.id)} title="Open file" className="text-left font-display text-[44px] font-semibold uppercase leading-[0.95] text-ink transition-colors hover:text-program">
+                <button type="button" onClick={() => onSelect?.(winner.id)} title="Open file" className="text-left font-display text-[44px] font-semibold uppercase leading-[0.95] text-ink underline-offset-4 transition-colors hover:underline">
                   {winner.name}
                 </button>
                 <div className="mt-6">
@@ -116,14 +119,14 @@ export function EndScreen({
                   </Stamp>
                 </div>
                 <p className="mt-9 max-w-[420px] text-[13px] leading-[1.55] text-chalk-dim">
-                  More than one student was still alive at 7:00. Under the rules of {settings.namesMode === "anonymized" ? "the exercise" : "the Program"}, every remaining collar detonated.
+                  More than one student was still alive at 7:00. Under the rules of the Program, every remaining collar detonated.
                 </p>
               </div>
               {lastAlive.length > 0 && (
                 <div className="mt-6 flex flex-wrap gap-3">
                   {lastAlive.slice(0, 6).map((s) => (
                     <div key={s.id} className="flex items-center gap-2">
-                      <DossierPhoto seed={s.avatarSeed} gender={s.gender} width={34} deceased />
+                      <DossierPhoto id={s.id} width={34} deceased />
                       <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-chalk-dim">{s.name}</span>
                     </div>
                   ))}
@@ -150,10 +153,10 @@ export function EndScreen({
                 className={cx("flex items-center gap-3 border border-chalk/10 bg-room-850 px-3 py-1.5 text-left transition-colors hover:border-chalk/40", i === 0 && "border-chalk/25")}
               >
                 <span className="tnum w-4 font-mono text-[11px] text-chalk-mute">{i + 1}</span>
-                <DossierPhoto seed={s.avatarSeed} gender={s.gender} width={30} deceased={!s.alive} />
+                <DossierPhoto id={s.id} width={30} deceased={!s.alive} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-display text-[14px] font-medium uppercase tracking-[0.04em] text-chalk">{s.name}</div>
-                  <div className="truncate font-mono text-[9.5px] uppercase tracking-[0.14em] text-chalk-mute">
+                  <div className="truncate font-mono text-[10px] uppercase tracking-[0.14em] text-chalk-mute">
                     {classLabel(s.id)} · {WEAPONS[s.weaponId].name}
                     {!s.alive && <span className="text-program"> · deceased</span>}
                   </div>
@@ -166,7 +169,7 @@ export function EndScreen({
           <div className="mt-6 flex items-baseline justify-between">
             <span className="font-display text-[15px] font-semibold uppercase tracking-[0.18em] text-chalk">Match record</span>
             <Label tone="faint">
-              Seed {settings.seed} · {settings.namesMode === "anonymized" ? "anonymized" : "original names"}
+              Seed {settings.seed}
             </Label>
           </div>
           <div className="mt-2 grid grid-cols-3 gap-x-6 gap-y-4">
@@ -209,7 +212,7 @@ export function EndScreen({
           </p>
           {onReview && (
             <button type="button" onClick={onReview} className="mt-4 self-start border-b border-chalk/30 pb-0.5 font-mono text-[10.5px] uppercase tracking-[0.18em] text-chalk-dim transition-colors hover:border-chalk hover:text-chalk">
-              Review the full record · {settings.namesMode === "anonymized" ? "exercise" : "program"} log and student files →
+              Review the full record · program log and student files →
             </button>
           )}
           <span className="sr-only">{nameOf("B01")}</span>

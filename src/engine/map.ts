@@ -209,14 +209,14 @@ export function terrainAt(x: number, y: number): Terrain {
   return terrainLookup(x, y);
 }
 
-/** Sectors that hold walkable land (zones can only be placed on these). */
+/** Sectors that are at least 30% walkable land (zones can only be placed on these). */
 let _playable: SectorInfo[] | null = null;
 export function playableSectors(): SectorInfo[] {
   if (_playable) return _playable;
   _playable = SECTORS.filter((s) => {
     let n = 0;
-    for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) if (isWalkable(s.col * GAME.SECTOR + 10 + a * 20, s.row * GAME.SECTOR + 10 + b * 20)) n++;
-    return n >= 6;
+    for (let a = 0; a < 10; a++) for (let b = 0; b < 10; b++) if (isWalkable(s.col * GAME.SECTOR + 5 + a * 10, s.row * GAME.SECTOR + 5 + b * 10)) n++;
+    return n >= 30;
   });
   return _playable;
 }

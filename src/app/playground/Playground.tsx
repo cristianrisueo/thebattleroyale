@@ -5,13 +5,10 @@ import { ROSTER, displayName } from "@/config/roster";
 import { MODELS } from "@/config/models";
 import { WEAPONS, type WeaponId } from "@/config/weapons";
 import { SECTOR_BY_NAME } from "@/engine/map";
-import type { Effort, NamesMode } from "@/engine/types";
-import { IslandView } from "@/render/IslandView";
+import type { Effort } from "@/engine/types";
+import { IslandView, Legend } from "@/render/IslandView";
 import type { IslandScene, SceneState } from "@/render/scene";
 import { gradeFor, timeOfDayLabel } from "@/render/scene";
-import type { AvatarStyle } from "@/ui/avatar";
-import { createAvatar } from "@dicebear/core";
-import { notionists } from "@dicebear/collection";
 import { useEffect } from "react";
 import { ConfigPanel, type KeyStatus } from "@/ui/ConfigPanel";
 import { EndScreen } from "@/ui/EndScreen";
@@ -28,6 +25,8 @@ import { studentViewsOf } from "@/store/game";
 import { logFromEvents, type LogFilter, type StudentAIStats } from "@/store/log";
 import type { StudentView } from "@/store/view";
 import { Dossier } from "@/ui/Dossier";
+import { MapBeats } from "./MapBeats";
+import { SoundSection } from "./SoundSection";
 import { ProgramLog } from "@/ui/ProgramLog";
 import { RightSheet } from "@/ui/RightSheet";
 import type { SegHandlers } from "@/ui/Segs";
@@ -37,17 +36,17 @@ import { TopBar } from "@/ui/TopBar";
 
 const SIM_SEED = "LIGHTHOUSE-1463";
 
-function simulate(ms: number, mode: NamesMode = "original") {
-  const m = new Match({ seed: SIM_SEED, namesMode: mode });
+function simulate(ms: number) {
+  const m = new Match({ seed: SIM_SEED });
   m.controller = new HeuristicController();
   while (!m.ended && m.t < ms) m.advance(GAME.TICK_MS, 1);
-  return { m, log: logFromEvents(m.events, mode), students: studentViewsOf(m, mode) };
+  return { m, log: logFromEvents(m.events), students: studentViewsOf(m) };
 }
 
-const pgHandlers = (mode: NamesMode = "original"): SegHandlers => ({ nameOf: (id) => displayName(id, mode), onSelect: () => {}, onSector: () => {} });
+const pgHandlers = (): SegHandlers => ({ nameOf: (id) => displayName(id), onSelect: () => {}, onSector: () => {} });
 
-function LogFrame({ at, filter = "all", mode = "original", label }: { at: number; filter?: LogFilter; mode?: NamesMode; label: string }) {
-  const sim = useMemo(() => simulate(at, mode), [at, mode]);
+function LogFrame({ at, filter = "all", label }: { at: number; filter?: LogFilter; label: string }) {
+  const sim = useMemo(() => simulate(at), [at]);
   const { m, log } = sim;
   return (
     <div className="flex flex-col gap-2">
@@ -60,9 +59,8 @@ function LogFrame({ at, filter = "all", mode = "original", label }: { at: number
           total={42}
           activeZones={[...m.zones.values()].filter((z) => z.state === "active").length}
           worldClockLabel={worldClock(m.t).label}
-          namesMode={mode}
           ended={m.ended}
-          h={pgHandlers(mode)}
+          h={pgHandlers()}
           initialFilter={filter}
           animateNew={false}
         />
@@ -127,7 +125,6 @@ function SheetSwapDemo() {
             total={42}
             activeZones={[...sim.m.zones.values()].filter((z) => z.state === "active").length}
             worldClockLabel={worldClock(sim.m.t).label}
-            namesMode="original"
             h={h}
             animateNew={false}
           />
@@ -150,13 +147,12 @@ function Section({ id, title, note, children }: { id: string; title: string; not
   );
 }
 
-function ConfigDemo({ initial }: { initial: Partial<{ apiKey: string; keyStatus: KeyStatus; modelsLive: boolean; modelsNote: string | null; spendCap: string; namesMode: NamesMode }> }) {
+function ConfigDemo({ initial }: { initial: Partial<{ apiKey: string; keyStatus: KeyStatus; modelsLive: boolean; modelsNote: string | null; spendCap: string }> }) {
   const [apiKey, setApiKey] = useState(initial.apiKey ?? "");
   const [show, setShow] = useState(false);
   const [remember, setRemember] = useState(false);
   const [model, setModel] = useState("claude-sonnet-5-5");
   const [effort, setEffort] = useState<Effort>("low");
-  const [names, setNames] = useState<NamesMode>(initial.namesMode ?? "original");
   const [seed, setSeed] = useState("KAGAWA-1997");
   const [cap, setCap] = useState(initial.spendCap ?? "1.00");
   const hasKey = apiKey.length > 0;
@@ -177,8 +173,6 @@ function ConfigDemo({ initial }: { initial: Partial<{ apiKey: string; keyStatus:
       efforts={["low", "medium", "high", "xhigh", "max"]}
       effort={effort}
       onEffort={setEffort}
-      namesMode={names}
-      onNamesMode={setNames}
       seed={seed}
       onSeed={setSeed}
       onShuffle={() => setSeed("SEED-" + Math.floor(Math.random() * 1e6))}
@@ -192,21 +186,24 @@ function ConfigDemo({ initial }: { initial: Partial<{ apiKey: string; keyStatus:
 }
 
 /** Static island showing every state, with effects pinned mid-animation. */
-function StaticIsland({ dayFrac, pinFx = true, height = 640 }: { dayFrac: number; pinFx?: boolean; height?: number }) {
+function StaticIsland({ dayFrac, pinFx = true, height = 640, chrome = true }: { dayFrac: number; pinFx?: boolean; height?: number; chrome?: boolean }) {
   const students = useMemo(() => mockStudents(), []);
   const state = useMemo<SceneState>(() => {
     const alive = students.filter((s) => s.alive);
     return {
-      students: students.map((s) => ({ id: s.id, x: s.x, y: s.y, alive: s.alive, departed: true, beeping: s.collar === "beeping", hiding: s.hiding })),
-      zones: mockZones.map((z) => ({ sector: z.sector, state: z.state })),
+      students: students.map((s) => ({ id: s.id, x: s.x, y: s.y, alive: s.alive, departed: true, beeping: s.collar === "beeping", hiding: s.hiding, hp: s.hp, tag: s.name.split(" ").pop()!.toUpperCase() })),
+      zones: mockZones.map((z) => ({ sector: z.sector, state: z.state, activatesAtMs: z.activatesAtMs })),
       alliances: [["B15", "G15"], ["B15", "B05"], ["G15", "B05"]],
-      deaths: students.filter((s) => !s.alive).map((s) => ({ id: s.id, x: s.x, y: s.y })),
+      proposals: [["B06", "G02"]],
+      // causes, ages (fresh red → aged red.dim) and unclaimed weapons on some bodies
+      deaths: students.filter((s) => !s.alive).map((s, i) => ({ id: s.id, x: s.x, y: s.y, cause: s.cause, atMs: 196_000 - i * 40_000, weapon: i % 2 === 0 ? s.weaponId : null })),
+      matchMs: 196_000,
       dayFrac,
       selectedId: "B15",
       hoverId: null,
       intent: (() => {
         const s = students.find((x) => x.id === "B15")!;
-        return { x: s.x + 120, y: s.y - 70 };
+        return { x: s.x + 120, y: s.y - 70, attack: true };
       })(),
       visionRadius: 85,
     };
@@ -218,6 +215,7 @@ function StaticIsland({ dayFrac, pinFx = true, height = 640 }: { dayFrac: number
       <IslandView
         getState={() => state}
         margin={4}
+        chrome={chrome}
         onScene={(scene) => {
           sceneRef.current = scene;
           if (!scene || !pinFx) return;
@@ -250,10 +248,11 @@ function LiveEffects() {
   const pos = useRef(students.map((s) => ({ ...s })));
   const getState = (): SceneState => {
     const t = (performance.now() - t0.current) / 1000;
-    const ss = pos.current.map((s, i) => ({ id: s.id, x: s.x + Math.sin(t * 0.7 + i) * 12, y: s.y + Math.cos(t * 0.5 + i * 1.3) * 10, alive: s.alive, departed: true, beeping: s.id === "G02", hiding: s.hiding }));
+    const ss = pos.current.map((s, i) => ({ id: s.id, x: s.x + Math.sin(t * 0.7 + i) * 12, y: s.y + Math.cos(t * 0.5 + i * 1.3) * 10, alive: s.alive, departed: true, beeping: s.id === "G02", hiding: s.hiding, hp: s.hp }));
     return {
       students: ss,
-      zones: mockZones.map((z) => ({ sector: z.sector, state: z.state })),
+      zones: mockZones.map((z) => ({ sector: z.sector, state: z.state, activatesAtMs: z.state === "announced" ? (Math.floor(t / 20) + 1) * 20_000 : z.activatesAtMs })),
+      matchMs: (t * 1000) % 20_000 + Math.floor(t / 20) * 20_000,
       alliances: [["B15", "G15"], ["B15", "B05"]],
       deaths: students.filter((s) => !s.alive).map((s) => ({ id: s.id, x: s.x, y: s.y })),
       dayFrac: (t / 30) % 1,
@@ -276,15 +275,16 @@ function LiveEffects() {
             if (!scene.app?.renderer) return;
             const a = alive[i % alive.length], b = alive[(i * 7 + 3) % alive.length];
             const kind = i % 6;
-            if (kind === 0) scene.tracer(a, b);
-            if (kind === 1) scene.melee(a.x, a.y);
-            if (kind === 2) scene.hitPulse(b.id);
+            const styles = ["pistol", "smg", "shotgun", "crossbow", "thrown", "melee"] as const;
+            if (kind === 0) scene.attack({ ...a, id: a.id }, { ...b, id: b.id }, styles[i % styles.length], i % 3 !== 0);
+            if (kind === 1) scene.attack({ ...a, id: a.id }, { ...b, id: b.id }, styles[(i + 3) % styles.length], true);
+            if (kind === 2) scene.declined(a.id, b.id);
             if (kind === 3) scene.speech(a.id);
             if (kind === 4) scene.betrayal("B15", "G15");
             if (kind === 5) {
               const sec = SECTOR_BY_NAME["E5"];
               scene.sectorFlash(sec.name);
-              scene.deathFlash(b.x, b.y);
+              scene.deathFlash(b.x, b.y, { big: i % 12 === 5, collar: i % 2 === 0 });
             }
             i++;
             setTimeout(tick, 650);
@@ -303,10 +303,8 @@ export default function Playground() {
     document.documentElement.classList.remove("h-full");
   }, []);
   const students = useMemo(() => mockStudents(), []);
-  const anon = useMemo(() => mockStudents("anonymized"), []);
-  const nameOf = (id: string) => displayName(id, "original");
+  const nameOf = (id: string) => displayName(id);
   const by = (id: string) => students.find((s) => s.id === id)!;
-  const [avatarStyle] = useState<AvatarStyle>("notionists");
 
   return (
     <div className="min-h-screen bg-room-900">
@@ -329,7 +327,7 @@ export default function Playground() {
               <div key={n}>
                 <div className="h-12 border border-chalk/10" style={{ background: c }} />
                 <div className="mt-1 font-mono text-[10px] text-chalk-dim">{n}</div>
-                <div className="font-mono text-[9px] text-chalk-mute">{c}</div>
+                <div className="font-mono text-[10px] text-chalk-mute">{c}</div>
               </div>
             ))}
           </div>
@@ -348,12 +346,14 @@ export default function Playground() {
         </div>
       </Section>
 
-      <Section id="topbar" title="Top bar" note="AI on · heuristic · departure ticker · spend cap · degraded">
+      <Section id="topbar" title="Top bar" note="AI on · heuristic · departure ticker · spend cap · degraded · ≤10 left (red underline, moon) · ≤3 left and final minute (red numeral, pulsing clock) · progress line">
         <div className="flex flex-col gap-4">
           <TopBar hud={mockHud} model="claude-sonnet-5-5" effort="low" aiEnabled spendCap={1} />
           <TopBar hud={{ ...mockHud, matchMs: 4_500, remaining: 42, nextZone: null, departing: "G03", phase: "departure", worldClock: "DAY 1 · 18:10" }} model={null} effort={null} aiEnabled={false} spendCap={1} departingName="Megumi Eto" />
           <TopBar hud={{ ...mockHud, matchMs: 372_000, remaining: 4, costUsd: 1.0012, spendCapReached: true }} model="claude-opus-5-5" effort="high" aiEnabled spendCap={1} />
           <TopBar hud={{ ...mockHud, degraded: "rate_limit" }} model="claude-fable-5-2" effort="medium" aiEnabled spendCap={2} />
+          <TopBar hud={{ ...mockHud, matchMs: 300_000, remaining: 9, dayFrac: 0.1, worldClock: "DAY 3 · 02:24" }} model={null} effort={null} aiEnabled={false} spendCap={1} />
+          <TopBar hud={{ ...mockHud, matchMs: 395_000, remaining: 2, nextZone: null, dayFrac: 0.3 }} model={null} effort={null} aiEnabled={false} spendCap={1} />
         </div>
       </Section>
 
@@ -363,7 +363,7 @@ export default function Playground() {
           <ConfigDemo initial={{ apiKey: "sk-ant-api03-demo-key" }} />
           <ConfigDemo initial={{ apiKey: "sk-ant-api03-wrong", keyStatus: "denied", modelsLive: false }} />
           <ConfigDemo initial={{ apiKey: "sk-ant-api03-demo-key", modelsNote: "Models API unavailable — showing the built-in list" }} />
-          <ConfigDemo initial={{ apiKey: "sk-ant-api03-demo-key", spendCap: "0.25", namesMode: "anonymized" }} />
+          <ConfigDemo initial={{ apiKey: "sk-ant-api03-demo-key", spendCap: "0.25" }} />
         </div>
       </Section>
 
@@ -373,39 +373,59 @@ export default function Playground() {
             <IdCard key={s.id} s={{ ...s, alive: true }} index={i} />
           ))}
         </div>
-        <div className="mt-6 grid grid-cols-[repeat(auto-fill,236px)] gap-3">
-          {anon.slice(0, 6).map((s, i) => (
-            <IdCard key={s.id} s={{ ...s, alive: i !== 2 }} index={i} />
-          ))}
-        </div>
       </Section>
 
       <Section id="dossier" title="Student dossier" note="right-hand sheet while a student is selected · alive (heuristic) · beeping collar · deceased · AI mode with stats · live data from a real bot match">
         <DossierStates />
       </Section>
 
-      <Section id="feed" title="Toasts & PA banner" note="combat · zone · collar · typewriter announcement">
-        <div className="relative flex flex-col gap-6 bg-[#0c1216] py-6">
+      <Section id="feed" title="Toasts & PA banner" note="combat · zone · collar · coalesced · onboarding · 96 px typewriter announcement">
+        <div className="relative flex flex-col gap-6 bg-sea-deep py-6">
           <PABanner a={mockAnnouncement} />
           <Toasts toasts={mockToasts} />
-          <PABanner a={{ ...mockAnnouncement, id: 99, speaker: "THE INSTRUCTOR", text: "That's it, everyone! Congratulations to our survivor. The game is over." }} closing />
+          <Label tone="faint" className="px-4">Coalesced burst · onboarding slip · 360 px, right-aligned (stays clear of the selected student)</Label>
+          <div className="px-4">
+            <Toasts
+              align="right"
+              toasts={[
+                { id: 901, kind: "collar", title: "Collar detonated — time limit", detail: "Boy No.4 Yoshitoki Kuninobu", atMs: 420_000 },
+                { id: 902, kind: "collar", title: "Collar detonated — time limit", detail: "Girl No.7 Yukie Utsumi", atMs: 420_000 },
+                { id: 903, kind: "collar", title: "Collar detonated — time limit", detail: "Boy No.12 Kazuo Kiriyama", atMs: 420_400 },
+                { id: 904, kind: "info", title: "Click any student to open their file", detail: "scroll to zoom · ? for keys", atMs: 0 },
+              ]}
+            />
+          </div>
+          <PABanner a={{ ...mockAnnouncement, id: 99, text: "That's it, everyone! Congratulations to our survivor. The game is over." }} closing />
         </div>
       </Section>
 
-      <Section id="island" title="Island" note="zones (announced · active · death flash), dots, alliance, betrayal snap, tracers, melee, hit pulse, X marks, beeping collar, speech glyph, vision + intent">
+      <Section id="island" title="Island" note="print chart (sea depth, waterlines, hillshade, trees, villages, contours, landmarks) · zones announced (crawling hatch, brackets, countdown chip) and forbidden · marks: wounded core, hiding ring, beeping, combat rim, reticle · attack intent · MST alliances, pending, declined, betrayal · X marks aging, collar ring, weapon diamonds · pistol/SMG/shotgun/bolt/thrown/melee · big death · scroll to zoom, drag to pan">
         <div className="grid grid-cols-[1fr_1fr] gap-8">
           <StaticIsland dayFrac={0.5} />
           <LiveEffects />
+        </div>
+        <div className="mt-8 flex items-start gap-8">
+          <div>
+            <Label tone="faint">Legend · open / collapsed</Label>
+            <div className="mt-2 flex items-start gap-4">
+              <Legend open />
+              <Legend open={false} />
+            </div>
+          </div>
         </div>
         <div className="mt-8 grid grid-cols-4 gap-4">
           {[0.08, 0.28, 0.5, 0.79].map((f) => (
             <div key={f}>
               <Label tone="faint">{timeOfDayLabel(f)} · tint</Label>
-              <StaticIsland dayFrac={f} pinFx={false} height={340} />
+              <StaticIsland dayFrac={f} pinFx={false} height={340} chrome={false} />
               <span className="hidden">{gradeFor(f)[0]}</span>
             </div>
           ))}
         </div>
+      </Section>
+
+      <Section id="beats" title="Map beats" note="trigger every combat and death effect · alliance lifecycle · zone announce → activation · departure ping · boot sequence · final kill · end-screen record · camera modes">
+        <MapBeats />
       </Section>
 
       <Section id="log" title="Program log" note="right half with no student selected · early match · busy mid-game · filtered views · end of match (real bot match, seed LIGHTHOUSE-1463)">
@@ -425,14 +445,14 @@ export default function Playground() {
 
       <Section id="end" title="End screen" note="winner · no survivors">
         <div className="relative h-[860px] overflow-hidden border border-chalk/10">
-          <EndScreen winner={by("G11")} students={students} stats={mockStats} settings={{ seed: "KAGAWA-1997", namesMode: "original", aiEnabled: true, model: "claude-sonnet-5-5", effort: "low", spendCapUsd: 1, estimate: { low: 0.28, high: 0.61 } }} nameOf={nameOf} onRerun={() => {}} onNew={() => {}} />
+          <EndScreen winner={by("G11")} students={students} stats={mockStats} settings={{ seed: "KAGAWA-1997", aiEnabled: true, model: "claude-sonnet-5-5", effort: "low", spendCapUsd: 1, estimate: { low: 0.28, high: 0.61 } }} nameOf={nameOf} onRerun={() => {}} onNew={() => {}} />
         </div>
         <div className="relative mt-8 h-[860px] overflow-hidden border border-chalk/10">
           <EndScreen
             winner={null}
             students={students.map((s) => (s.alive ? { ...s, alive: false, cause: "collar" as const } : s))}
             stats={{ ...mockStats, costUsd: 0, estimate: null, byOutcome: { heuristic: 1102 }, decisions: 1102, refusals: 0 }}
-            settings={{ seed: "SHIROIWA-7", namesMode: "anonymized", aiEnabled: false, model: null, effort: null, spendCapUsd: 1, estimate: null }}
+            settings={{ seed: "SHIROIWA-7", aiEnabled: false, model: null, effort: null, spendCapUsd: 1, estimate: null }}
             nameOf={nameOf}
             onRerun={() => {}}
             onNew={() => {}}
@@ -440,13 +460,10 @@ export default function Playground() {
         </div>
       </Section>
 
-      <Section id="opening" title="Opening sequence & loading" note="frozen at the stamp · anonymized variant · loading">
+      <Section id="opening" title="Opening sequence & loading" note="frozen at the stamp · loading">
         <div className="grid grid-cols-2 gap-6">
           <div className="relative h-[520px] overflow-hidden border border-chalk/10">
-            <OpeningSequence mode="original" onDone={() => {}} frozenStep={3} />
-          </div>
-          <div className="relative h-[520px] overflow-hidden border border-chalk/10">
-            <OpeningSequence mode="anonymized" onDone={() => {}} frozenStep={3} />
+            <OpeningSequence onDone={() => {}} frozenStep={3} />
           </div>
           <div className="relative h-[320px] overflow-hidden border border-chalk/10">
             <LoadingScreen progress={0.62} />
@@ -454,39 +471,44 @@ export default function Playground() {
         </div>
       </Section>
 
-      <Section id="avatars" title="Avatar candidates" note="DiceBear styles with the dossier treatment">
-        <div className="flex flex-col gap-6">
-          {(["notionists", "lorelei", "personas", "micah", "open-peeps"] as AvatarStyle[]).map((st) => (
-            <div key={st} className="flex items-center gap-4">
-              <span className="w-28 font-mono text-[11px] text-chalk-dim">{st}</span>
-              {ROSTER.slice(0, 5).concat(ROSTER.slice(21, 26)).map((r, i) => (
-                <DossierPhoto key={r.id} seed={r.name} gender={r.gender} width={72} style={st} rotate={((i * 37) % 7) / 10 - 0.3} label={r.id} />
-              ))}
+      <Section id="portraits" title="Portraits" note="manga-ink ID photos · src/portrait · specs in roster.ts PORTRAITS · static SVGs from scripts/gen-portraits.ts">
+        <div className="flex flex-wrap items-end gap-6">
+          {["B15", "G15", "B06", "G11", "B05", "B01"].map((id, i) => (
+            <div key={id} className="flex flex-col items-center gap-2">
+              <DossierPhoto id={id} width={168} rotate={[-1.5, 1, -0.8, 1.6, -1.2, 0.6][i]} label={id} />
+              <span className="font-mono text-[10px] text-chalk-dim">{nameOf(id)}</span>
             </div>
           ))}
+          <div className="flex flex-col items-center gap-2">
+            <DossierPhoto id="instructor" width={168} rotate={0.8} label="INSTR." />
+            <span className="font-mono text-[10px] text-chalk-dim">Instructor Sakamochi</span>
+          </div>
         </div>
-        <span className="hidden">{avatarStyle}</span>
+        <Label tone="faint" className="mt-8 block">Class B · alive</Label>
+        <div className="mt-3 grid grid-cols-[repeat(14,minmax(0,1fr))] gap-3">
+          {ROSTER.map((r, i) => (
+            <DossierPhoto key={r.id} id={r.id} width={80} rotate={((i * 37) % 7) / 10 - 0.3} label={r.id} />
+          ))}
+        </div>
+        <Label tone="faint" className="mt-8 block">Class B · deceased</Label>
+        <div className="mt-3 grid grid-cols-[repeat(14,minmax(0,1fr))] gap-3">
+          {ROSTER.map((r, i) => (
+            <DossierPhoto key={r.id} id={r.id} width={80} deceased rotate={((i * 37) % 7) / 10 - 0.3} label={r.id} />
+          ))}
+        </div>
+        <Label tone="faint" className="mt-8 block">Every size in use · end screen 210 · dossier 112 · PA banner 64 · roster card 64 · end-screen lists 34 / 30</Label>
+        <div className="mt-3 flex items-end gap-5">
+          {[210, 112, 64, 34, 30].map((w) => (
+            <DossierPhoto key={w} id="G11" width={w} label={w >= 64 ? `${w}px` : undefined} />
+          ))}
+          {[112, 64, 34, 30].map((w) => (
+            <DossierPhoto key={`d${w}`} id="B05" width={w} deceased label={w >= 64 ? `${w}px` : undefined} />
+          ))}
+        </div>
       </Section>
 
-      <Section id="hairsheet" title="Notionists hair & lips" note="variant sheet used to pick gendered hair lists and neutral expressions">
-        <div className="grid grid-cols-[repeat(16,1fr)] gap-2">
-          {Array.from({ length: 63 }, (_, i) => `variant${String(i + 1).padStart(2, "0")}`).map((v) => (
-            <div key={v} className="bg-[#b9b3a3] p-1 text-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img alt="" className="mx-auto h-16" src={createAvatar(notionists, { seed: "x", hair: [v as never], lips: ["variant01"], beardProbability: 0, glassesProbability: 0, gestureProbability: 0, bodyIconProbability: 0 }).toDataUri()} />
-              <div className="font-mono text-[9px] text-ink">{v.replace("variant", "h")}</div>
-            </div>
-          ))}
-        </div>
-        <div className="mt-6 grid grid-cols-[repeat(15,1fr)] gap-2">
-          {Array.from({ length: 30 }, (_, i) => `variant${String(i + 1).padStart(2, "0")}`).map((v) => (
-            <div key={v} className="bg-[#b9b3a3] p-1 text-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img alt="" className="mx-auto h-16" src={createAvatar(notionists, { seed: "x", hair: ["variant01"], lips: [v as never], beardProbability: 0, glassesProbability: 0, gestureProbability: 0, bodyIconProbability: 0 }).toDataUri()} />
-              <div className="font-mono text-[9px] text-ink">{v.replace("variant", "l")}</div>
-            </div>
-          ))}
-        </div>
+      <Section id="sound" title="Sound" note="procedural Web Audio · score, ambience, SFX · src/audio">
+        <SoundSection />
       </Section>
 
       <Section id="weapons" title="Weapons" note="line icon family · class marks">

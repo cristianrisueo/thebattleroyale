@@ -12,9 +12,21 @@ import type { GameEvent } from "@/engine/events";
 import { HeuristicController } from "@/engine/heuristics";
 import { Match, type Controller } from "@/engine/match";
 import { sectorAt } from "@/engine/map";
-import type { NamesMode, StudentId } from "@/engine/types";
+import type { StudentId } from "@/engine/types";
 import type { IslandScene, SceneState } from "@/render/scene";
 import { MatchLog } from "./log";
+import type { WeaponId } from "@/config/weapons";
+
+/** Map a weapon to its on-map attack effect. */
+function attackStyle(w: WeaponId): "pistol" | "smg" | "shotgun" | "crossbow" | "thrown" | "melee" {
+  const W = WEAPONS[w];
+  if (W.category === "thrown") return "thrown";
+  if (W.category !== "firearm") return "melee";
+  if (W.icon === "smg") return "smg";
+  if (W.icon === "shotgun") return "shotgun";
+  if (W.icon === "crossbow") return "crossbow";
+  return "pistol";
+}
 import type { AnnouncementView, HudView, MatchSettings, MatchStats, StudentView, ToastView, ZoneView } from "./view";
 
 export type Phase = "pregame" | "opening" | "playing" | "ended";
@@ -81,6 +93,7 @@ export class GameRunner {
   private last = 0;
   private lastSnap = 0;
   private departing: { id: StudentId; until: number } | null = null;
+  private timeDeaths = 0;
   private degraded: HudView["degraded"] = null;
   private spendCapReached = false;
   private off: () => void;
@@ -91,16 +104,16 @@ export class GameRunner {
   constructor(settings: MatchSettings, controller?: Controller) {
     this.settings = settings;
     this.stats = emptyStats(settings.estimate);
-    this.match = new Match({ seed: settings.seed, namesMode: settings.namesMode, aiEnabled: settings.aiEnabled, model: settings.model, effort: settings.effort });
+    this.match = new Match({ seed: settings.seed, aiEnabled: settings.aiEnabled, model: settings.model, effort: settings.effort });
     this.match.controller = controller ?? new HeuristicController();
-    this.log = new MatchLog(settings.namesMode);
+    this.log = new MatchLog();
     // match_start is emitted in the Match constructor, before any listener.
     for (const e of this.match.events) this.log.ingest(e);
     this.off = this.match.onEvent((e) => this.onEvent(e));
   }
 
   name(id: StudentId) {
-    return displayName(id, this.settings.namesMode);
+    return displayName(id);
   }
 
   start() {
@@ -166,13 +179,11 @@ export class GameRunner {
         break;
       case "depart":
         this.departing = { id: e.id, until: e.t + 700 };
+        sc?.depart();
         break;
       case "attack": {
         const a = this.match.get(e.id), b = this.match.get(e.targetId);
-        const cat = WEAPONS[e.weapon].category;
-        if (cat === "firearm" || cat === "thrown") sc?.tracer(a, b);
-        else sc?.melee((a.x + b.x) / 2, (a.y + b.y) / 2);
-        if (e.hit) sc?.hitPulse(e.targetId);
+        sc?.attack(a, b, attackStyle(e.weapon), e.hit);
         break;
       }
       case "betrayal":
@@ -181,11 +192,19 @@ export class GameRunner {
       case "say":
         sc?.speech(e.id);
         break;
+      case "alliance_declined":
+        sc?.declined(e.id, e.targetId);
+        break;
       case "zone_active":
         for (const s of e.sectors) sc?.sectorFlash(s);
         break;
       case "death": {
-        sc?.deathFlash(e.x, e.y);
+        {
+          const left = this.match.students.filter((x) => x.alive).length;
+          // the collar sweep at the time limit detonates everyone at once: stagger the marks
+          const delay = e.cause === "collar" ? (this.timeDeaths++ % 12) * 140 : 0;
+          sc?.deathFlash(e.x, e.y, { big: e.cause !== "collar" && (left <= 3 || e.id === store.selectedId), collar: e.cause !== "combat", delay });
+        }
         const nm = `${classLabel(e.id)} ${this.name(e.id)}`;
         const t: ToastView =
           e.cause === "combat"
@@ -238,6 +257,8 @@ export class GameRunner {
       case "match_end":
         this.stats.durationMs = e.durationMs;
         patch.winnerId = e.winnerId;
+        // Final beat: effects slow to 0.3× and the camera settles on the winner.
+        sc?.finale(e.winnerId, 2400);
         // Let the final death and announcement land before the end screen.
         setTimeout(() => {
           this.snapshot();
@@ -251,7 +272,7 @@ export class GameRunner {
   // ───────── Snapshots ─────────
 
   studentViews(): StudentView[] {
-    return studentViewsOf(this.match, this.settings.namesMode);
+    return studentViewsOf(this.match);
   }
 
   /** Flash a sector on the map (clicked sector codes). */
@@ -288,36 +309,37 @@ export class GameRunner {
     const m = this.match;
     const sel = selectedId ? m.byId.get(selectedId) : undefined;
     return {
-      students: m.students.map((s) => ({ id: s.id, x: s.x, y: s.y, alive: s.alive, departed: s.departed, beeping: s.collar === "beeping", hiding: s.hiding })),
-      zones: [...m.zones.values()].map((z) => ({ sector: z.sector, state: z.state })),
+      students: m.students.map((s) => ({ id: s.id, x: s.x, y: s.y, alive: s.alive, departed: s.departed, beeping: s.collar === "beeping", hiding: s.hiding, hp: s.hp, tag: displayName(s.id).split(" ").pop()!.toUpperCase() })),
+      zones: [...m.zones.values()].map((z) => ({ sector: z.sector, state: z.state, activatesAtMs: z.activatesAt })),
+      proposals: m.students.filter((s) => s.alive).flatMap((s) => s.proposals.map((p) => [p.fromId, s.id] as [string, string])),
+      matchMs: m.t,
       // Long lines between far-apart allies read as noise; keep nearby pairs and the selected student's.
       alliances: m.alliancePairs().filter(([a, b]) => {
         const sa = m.get(a), sb = m.get(b);
         return a === sel?.id || b === sel?.id || Math.hypot(sa.x - sb.x, sa.y - sb.y) < 140;
       }),
-      deaths: m.students.filter((s) => !s.alive && s.departed).map((s) => ({ id: s.id, x: s.x, y: s.y })),
+      deaths: m.students.filter((s) => !s.alive && s.departed).map((s) => ({ id: s.id, x: s.x, y: s.y, cause: s.cause, atMs: s.deathMs, weapon: s.bodyWeapon && s.bodyWeapon !== "fists" ? s.bodyWeapon : null })),
       dayFrac: worldClock(m.t).dayFrac,
       selectedId: sel ? sel.id : null,
       hoverId: null,
-      intent: sel && sel.alive && sel.intent.kind !== "wait" && sel.intent.kind !== "hide" ? { x: sel.intent.x, y: sel.intent.y } : null,
+      intent: sel && sel.alive && sel.intent.kind !== "wait" && sel.intent.kind !== "hide" ? { x: sel.intent.x, y: sel.intent.y, attack: sel.intent.kind === "attack" } : null,
       visionRadius: sel && sel.alive ? m.visionRadius(sel) : 0,
     };
   }
 }
 
 /** View models for every student of a match (live runner and playground). */
-export function studentViewsOf(m: Match, mode: NamesMode): StudentView[] {
+export function studentViewsOf(m: Match): StudentView[] {
   return m.students.map((s) => {
     const r = ROSTER_BY_ID[s.id];
-    const name = displayName(s.id, mode);
+    const name = displayName(s.id);
     return {
       id: s.id,
       number: s.number,
       gender: s.gender,
       name,
-      avatarSeed: name,
       tags: r.tags,
-      pitch: resolveText(r.pitch, mode),
+      pitch: resolveText(r.pitch),
       archetype: r.archetype,
       weaponId: s.weapon,
       hp: Math.max(0, s.hp),

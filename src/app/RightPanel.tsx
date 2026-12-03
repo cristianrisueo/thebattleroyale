@@ -3,6 +3,7 @@
 // Store-bound right panel: Program Log, or the selected student's live dossier.
 
 import { useCallback, useMemo } from "react";
+import { uiSound } from "@/audio/director";
 import { displayName } from "@/config/roster";
 import { runtime, useGame } from "@/store/game";
 import { Dossier } from "@/ui/Dossier";
@@ -11,6 +12,7 @@ import { RightSheet } from "@/ui/RightSheet";
 import type { SegHandlers } from "@/ui/Segs";
 
 export function selectStudent(id: string | null) {
+  if (id && id !== useGame.getState().selectedId) uiSound.paper();
   useGame.setState(id ? { selectedId: id, reviewing: useGame.getState().phase === "ended" ? true : useGame.getState().reviewing } : { selectedId: null });
 }
 
@@ -24,7 +26,7 @@ export function RightPanel() {
   const version = useGame((s) => s.logVersion);
   const runner = runtime.runner;
 
-  const nameOf = useCallback((id: string) => displayName(id, settings.namesMode), [settings.namesMode]);
+  const nameOf = useCallback((id: string) => displayName(id), []);
   const h = useMemo<SegHandlers>(
     () => ({
       nameOf,
@@ -41,7 +43,7 @@ export function RightPanel() {
 
   return (
     <RightSheet
-      fileLabel={selected ? `Doc 1997-B / student file ${fileNo}` : `Doc 1997-B / ${settings.namesMode === "anonymized" ? "exercise" : "program"} log`}
+      fileLabel={selected ? `Doc 1997-B / student file ${fileNo}` : "Doc 1997-B / program log"}
       dossierKey={selected?.id ?? null}
       log={
         <ProgramLog
@@ -52,7 +54,6 @@ export function RightPanel() {
           total={hud?.total ?? 42}
           activeZones={zones.filter((z) => z.state === "active").length}
           worldClockLabel={hud?.worldClock ?? "DAY 1 · 18:00"}
-          namesMode={settings.namesMode}
           ended={phase === "ended"}
           h={h}
         />

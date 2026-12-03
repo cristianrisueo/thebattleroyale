@@ -3,8 +3,10 @@
 // The game screen: pre-game (class photo wall + authorization form), opening
 // memo, in-game layout (top bar · island left · lab right), end screen.
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
+import { attachDirector } from "@/audio/director";
+import { audio } from "@/audio/engine";
 import { formatClock } from "@/config/game";
 import { EFFORTS, MODELS } from "@/config/models";
 import { ROSTER, classLabel, displayName } from "@/config/roster";
@@ -15,10 +17,11 @@ import { makeClient } from "@/agents/client";
 import { LLMController } from "@/agents/controller";
 import { estimateMatch } from "@/agents/cost";
 import { loadKey, saveKey, verifyKey } from "@/agents/keys";
-import type { Effort, NamesMode, StudentId } from "@/engine/types";
+import type { Effort, StudentId } from "@/engine/types";
 import { IslandView, type PickLabel } from "@/render/IslandView";
 import type { IslandScene } from "@/render/scene";
 import { runtime, startMatch, useGame } from "@/store/game";
+import { useUi } from "@/store/ui";
 import type { MatchSettings } from "@/store/view";
 import { ConfigPanel, type KeyStatus } from "@/ui/ConfigPanel";
 import { EndScreen } from "@/ui/EndScreen";
@@ -35,6 +38,9 @@ export default function Game() {
   const phase = useGame((s) => s.phase);
   const settings = useGame((s) => s.settings);
 
+  // Sound: observe the game for the life of the page.
+  useEffect(() => attachDirector(), []);
+
   // Shots/dev hook: fast-forward and select from Playwright or the console.
   useEffect(() => {
     const w = window as unknown as { __br?: unknown };
@@ -50,6 +56,7 @@ export default function Game() {
   }, []);
 
   return (
+    <MotionConfig reducedMotion="user">
     <main className="relative h-full w-full overflow-hidden bg-room-900">
       {phase === "pregame" && <PreGame />}
       {phase !== "pregame" && settings && <InGame />}
@@ -57,8 +64,8 @@ export default function Game() {
         {phase === "opening" && settings && (
           <OpeningSequence
             key="opening"
-            mode={settings.namesMode}
-            onDone={() => {
+            onDone={(skipped) => {
+              useUi.setState({ bootSkipped: skipped });
               useGame.setState({ phase: "playing" });
               runtime.runner?.start();
             }}
@@ -66,6 +73,7 @@ export default function Game() {
         )}
       </AnimatePresence>
     </main>
+    </MotionConfig>
   );
 }
 
@@ -78,7 +86,6 @@ function beginAI(settings: MatchSettings, apiKey: string) {
     client,
     model: settings.model!,
     effort: settings.effort!,
-    mode: settings.namesMode,
     spendCapUsd: settings.spendCapUsd,
     runner: () => runtime.runner,
   });
@@ -87,7 +94,7 @@ function beginAI(settings: MatchSettings, apiKey: string) {
   runner.announcer = async (e) => {
     const m = runner.match;
     const at = /at (\d+:\d{2})/.exec(e.text)?.[1] ?? null;
-    const res = await rewriteAnnouncement(client, settings.namesMode, {
+    const res = await rewriteAnnouncement(client, {
       dead: e.dead,
       sectors: e.sectors,
       atLabel: at,
@@ -118,7 +125,6 @@ function PreGame() {
   const [remember, setRemember] = useState(false);
   const [model, setModel] = useState("claude-haiku-5-5");
   const [effort, setEffort] = useState<Effort>("low");
-  const [namesMode, setNamesMode] = useState<NamesMode>("original");
   const [seed, setSeed] = useState("KAGAWA-1997");
   const [spendCap, setSpendCap] = useState("1.00");
   const [keyStatus, setKeyStatus] = useState<KeyStatus>("empty");
@@ -180,7 +186,6 @@ function PreGame() {
 
   const settingsFor = (aiEnabled: boolean): MatchSettings => ({
     seed: seed.trim() || randomSeed(),
-    namesMode,
     aiEnabled,
     model: aiEnabled ? model : null,
     effort: aiEnabled ? effort : null,
@@ -189,6 +194,7 @@ function PreGame() {
   });
 
   const begin = () => {
+    audio.unlock();
     const settings = settingsFor(true);
     beginAI(settings, apiKey.trim());
   };
@@ -199,7 +205,7 @@ function PreGame() {
       <div className="absolute inset-0 overflow-hidden">
         <div className="grid grid-cols-[repeat(auto-fill,minmax(236px,1fr))] gap-3 p-6 opacity-[0.38] blur-[1.2px] saturate-50">
           {ROSTER.map((r, i) => (
-            <IdCard key={r.id} index={i} s={{ id: r.id, name: displayName(r.id, namesMode), gender: r.gender, tags: r.tags, avatarSeed: displayName(r.id, namesMode), number: r.number, alive: true }} />
+            <IdCard key={r.id} index={i} s={{ id: r.id, name: displayName(r.id), gender: r.gender, tags: r.tags, number: r.number, alive: true }} />
           ))}
         </div>
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(70%_70%_at_50%_50%,rgba(8,9,10,0.55)_0%,rgba(8,9,10,0.92)_100%)]" />
@@ -222,8 +228,6 @@ function PreGame() {
             efforts={EFFORTS}
             effort={effort}
             onEffort={setEffort}
-            namesMode={namesMode}
-            onNamesMode={setNamesMode}
             seed={seed}
             onSeed={setSeed}
             onShuffle={() => setSeed(randomSeed())}
@@ -231,7 +235,10 @@ function PreGame() {
             spendCap={spendCap}
             onSpendCap={setSpendCap}
             onBegin={begin}
-            onWatch={() => startMatch(settingsFor(false))}
+            onWatch={() => {
+              audio.unlock();
+              startMatch(settingsFor(false));
+            }}
           />
         </motion.div>
       </div>
@@ -253,7 +260,7 @@ function InGame() {
   const devOpen = useGame((s) => s.devOpen);
   const reviewing = useGame((s) => s.reviewing);
 
-  const nameOf = useCallback((id: string) => displayName(id, settings.namesMode), [settings.namesMode]);
+  const nameOf = useCallback((id: string) => displayName(id), []);
 
   // PA banner shows for a while, then folds away.
   const [paVisible, setPaVisible] = useState<number | null>(null);
@@ -296,40 +303,117 @@ function InGame() {
   const winner = winnerId ? students.find((s) => s.id === winnerId) ?? null : null;
   const departingName = hud?.departing ? nameOf(hud.departing) : undefined;
 
+  // Toasts stay clear of the selected student: they take the bottom corner on the far side.
+  // With nobody selected, they avoid the survivors' centroid once ten or fewer remain.
+  const selX = useGame((s) => {
+    const sel = s.selectedId ? s.students.find((x) => x.id === s.selectedId && x.alive) : null;
+    if (sel) return sel.x;
+    const alive = s.students.filter((x) => x.alive && x.departed);
+    if (alive.length === 0 || alive.length > 10) return null;
+    return alive.reduce((a, b) => a + b.x, 0) / alive.length;
+  });
+  const toastAlign: "left" | "right" = selX !== null && selX > 500 ? "left" : "right";
+
+  // One-time onboarding slip (remembered in localStorage).
+  const selectedId = useGame((s) => s.selectedId);
+  const [onboard, setOnboard] = useState(false);
+  useEffect(() => {
+    if (hud?.phase !== "departure" && hud?.phase !== "play") return;
+    if (onboard || localStorage.getItem("br.onboarded")) return;
+    setOnboard(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hud?.phase]);
+  useEffect(() => {
+    if (!onboard) return;
+    const done = () => {
+      localStorage.setItem("br.onboarded", "1");
+      setOnboard(false);
+    };
+    if (selectedId) return done();
+    const t = setTimeout(done, 12_000);
+    return () => clearTimeout(t);
+  }, [onboard, selectedId]);
+  const allToasts = onboard ? [...toasts, { id: -1, kind: "info" as const, title: "Click any student to open their file", detail: "scroll to zoom · ? for keys", atMs: 0 }] : toasts;
+
+  // End screen background: "the record" replays on the map behind the scrim.
+  useEffect(() => {
+    const sc = runtime.runner?.scene;
+    if (phase === "ended" && reviewing) sc?.resetBeats();
+    else sc?.record(phase === "ended");
+  }, [phase, reviewing, sceneReady]);
+
+  const photo = useUi((s) => s.photoMode);
+  const bootSkipped = useUi((s) => s.bootSkipped);
+  const ended = phase === "ended";
+
   return (
     <div className="flex h-full flex-col">
-      {hud && <TopBar hud={hud} model={settings.model} effort={settings.effort} aiEnabled={settings.aiEnabled} spendCap={settings.spendCapUsd} departingName={departingName} />}
-      <div className="grid min-h-0 flex-1 grid-cols-2">
+      {hud && !photo && <TopBar hud={hud} model={settings.model} effort={settings.effort} aiEnabled={settings.aiEnabled} spendCap={settings.spendCapUsd} departingName={departingName} />}
+      <div className={photo ? "grid min-h-0 flex-1 grid-cols-1" : "grid min-h-0 flex-1 grid-cols-2"}>
         {/* Island */}
         <section className="relative min-h-0 border-r border-chalk/10 bg-room-950">
           {/* A pick selects a student (dot or death mark); empty map closes the file. */}
-          <IslandView getState={getState} onScene={onScene} labelFor={labelFor} onPick={(p) => selectStudent(p ? (p.id as StudentId) : null)} margin={18} />
-          {/* Overlays */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-20">
-            <PABanner a={paVisible !== null && announcement?.id === paVisible ? announcement : null} closing={phase === "ended"} />
-          </div>
-          {/* Toasts sit on the bottom edge: the top of the map is often where the action is. */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-7 z-20 px-4">
-            <Toasts toasts={toasts} />
-          </div>
-          {hud?.phase === "departure" && <DepartureHint />}
-          {phase === "ended" && reviewing && (
+          <IslandView
+            getState={getState}
+            onScene={onScene}
+            labelFor={labelFor}
+            onPick={(p) => selectStudent(p ? (p.id as StudentId) : null)}
+            fit={{ padX: 80, padY: 100 }}
+            keys
+            boot={phase !== "opening" && !bootSkipped}
+            captionTop={
+              <div className="flex w-full items-center justify-between font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">
+                <span>Survey chart · the island · sheet 01</span>
+                <span className="tnum">1 : 10 000 · grid 100 m</span>
+              </div>
+            }
+            captionBottom={
+              <div className="flex w-full items-center justify-between font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">
+                <span>Classified · program observation · class B</span>
+                {ended ? (
+                  <span className="text-chalk-dim">Recording ended</span>
+                ) : (
+                  <span className="flex items-center gap-1.5 text-chalk-dim">
+                    Live <span className="on-air-dot inline-block h-[6px] w-[6px] rounded-full bg-program" aria-hidden /> Rec
+                  </span>
+                )}
+              </div>
+            }
+            overlay={
+              <>
+                <div className="absolute inset-x-0 top-0 z-20">
+                  <PABanner a={paVisible !== null && announcement?.id === paVisible ? announcement : null} closing={ended} />
+                </div>
+                {!photo && (
+                  <div className={toastAlign === "left" ? "absolute bottom-10 left-3 z-20 w-[360px] max-w-[calc(100%-24px)]" : "absolute bottom-10 right-3 z-20 w-[360px] max-w-[calc(100%-24px)]"}>
+                    <Toasts toasts={allToasts} align={toastAlign} />
+                  </div>
+                )}
+              </>
+            }
+          />
+          {ended && reviewing && (
             <div className="absolute bottom-4 left-1/2 z-30 -translate-x-1/2">
               <button
                 type="button"
                 onClick={() => useGame.setState({ reviewing: false, selectedId: null })}
-                className="flex h-9 items-center gap-2 bg-chalk px-4 font-display text-[12px] font-semibold uppercase tracking-[0.18em] text-room-900 shadow-[0_10px_24px_-10px_rgba(0,0,0,0.9)] hover:bg-program hover:text-paper"
+                className="flex h-9 items-center gap-2 bg-chalk px-4 font-display text-[12px] font-semibold uppercase tracking-[0.18em] text-room-900 shadow-[0_10px_24px_-10px_rgba(0,0,0,0.9)] hover:bg-paper"
               >
                 Match over · show results
               </button>
             </div>
           )}
+          {photo && (
+            <div className="pointer-events-none absolute bottom-3 right-4 font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">Photo mode · H to exit</div>
+          )}
           {!sceneReady && <LoadingScreen label="Plotting the island…" progress={0.6} />}
         </section>
         {/* Right half: Program Log, or the selected student's dossier */}
-        <section className="relative min-h-0">
-          <RightPanel />
-        </section>
+        {!photo && (
+          <section className="relative min-h-0">
+            <RightPanel />
+          </section>
+        )}
       </div>
 
       <AnimatePresence>
@@ -353,15 +437,6 @@ function InGame() {
         )}
       </AnimatePresence>
       {devOpen && <DevConsole />}
-    </div>
-  );
-}
-
-/** Sits in the free band under the map frame, clear of the coordinate labels at both viewports. */
-function DepartureHint() {
-  return (
-    <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap">
-      <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-chalk-mute">Students leave the school one by one · click a dot to open a file</span>
     </div>
   );
 }

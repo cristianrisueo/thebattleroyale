@@ -22,9 +22,10 @@ export function RightSheet({ log, dossier, dossierKey, fileLabel }: { log: React
       </div>
       <div className="relative mt-3 min-h-0 flex-1">
         <div className="absolute inset-0 flex justify-center">
-          {/* back sheet for depth */}
-          <div className="paper pointer-events-none absolute top-3 h-[calc(100%-12px)] w-[min(620px,96%)] rotate-[1.4deg] opacity-60" />
-          <div className="relative h-full w-[min(620px,96%)]">
+          {/* offset sheets underneath: a stack of files, not a single card */}
+          <div className="paper pointer-events-none absolute top-4 h-[calc(100%-16px)] w-[min(760px,96%)] translate-x-[10px] rotate-[1.6deg] opacity-35" />
+          <div className="paper pointer-events-none absolute top-2 h-[calc(100%-8px)] w-[min(760px,96%)] -translate-x-[6px] -rotate-[0.8deg] opacity-55" />
+          <div className="relative h-full w-[min(760px,96%)]">
             <motion.div
               className="absolute inset-0"
               initial={false}

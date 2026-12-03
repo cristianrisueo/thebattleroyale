@@ -8,6 +8,7 @@ import { classLabel } from "@/config/roster";
 import type { Effort } from "@/engine/types";
 import type { HudView } from "@/store/view";
 import { Kanji, cx } from "./primitives";
+import { SoundControls } from "./SoundControls";
 
 export function Wordmark({ size = "md" }: { size?: "md" | "lg" }) {
   return (
@@ -20,6 +21,27 @@ export function Wordmark({ size = "md" }: { size?: "md" | "lg" }) {
   );
 }
 
+/** One odometer wheel: the digit rolls down when it changes. */
+function Wheel({ d, tone }: { d: string; tone: string }) {
+  return (
+    <span className="relative inline-flex h-[34px] w-[19px] justify-center overflow-hidden">
+      <AnimatePresence initial={false} mode="popLayout">
+        <motion.span
+          key={d}
+          initial={{ y: "-100%", opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: "100%", opacity: 0 }}
+          transition={{ duration: 0.32, ease: [0.25, 1, 0.5, 1] }}
+          className={cx("tnum font-display text-[34px] font-semibold leading-none", tone)}
+        >
+          {d}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  );
+}
+
+/** Remaining counter: odometer digits; red underline at 10 or fewer, red numeral at 3 or fewer. */
 function Remaining({ remaining, total }: { remaining: number; total: number }) {
   const prev = useRef(remaining);
   const [flash, setFlash] = useState(0);
@@ -27,21 +49,14 @@ function Remaining({ remaining, total }: { remaining: number; total: number }) {
     if (remaining < prev.current) setFlash((f) => f + 1);
     prev.current = remaining;
   }, [remaining]);
+  const digits = String(remaining).padStart(2, "0").split("");
+  const tone = remaining <= 3 ? "text-program" : "text-chalk";
   return (
-    <div className="flex items-baseline gap-2">
-      <span className="relative inline-flex h-[34px] w-[48px] justify-end overflow-hidden">
-        <AnimatePresence initial={false} mode="popLayout">
-          <motion.span
-            key={remaining}
-            initial={{ y: -26, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 26, opacity: 0 }}
-            transition={{ duration: 0.22, ease: [0.25, 1, 0.5, 1] }}
-            className="tnum font-display text-[34px] font-semibold leading-none text-chalk"
-          >
-            {remaining}
-          </motion.span>
-        </AnimatePresence>
+    <div className="flex items-baseline gap-2" aria-label={`${remaining} of ${total} remaining`}>
+      <span className="relative inline-flex">
+        {digits.map((d, i) => (
+          <Wheel key={i} d={d} tone={cx(tone, i === 0 && remaining < 10 && "opacity-30")} />
+        ))}
         <motion.span
           key={`f${flash}`}
           initial={{ opacity: flash ? 0.9 : 0 }}
@@ -49,10 +64,32 @@ function Remaining({ remaining, total }: { remaining: number; total: number }) {
           transition={{ duration: 0.6 }}
           className="pointer-events-none absolute inset-0 bg-program mix-blend-screen"
         />
+        {remaining <= 10 && <span className="absolute -bottom-1 left-0 right-0 h-[2px] bg-program" />}
       </span>
       <span className="tnum font-display text-[20px] font-medium leading-none text-chalk-mute">/ {total}</span>
       <span className="ml-1 font-mono text-[10px] font-medium uppercase tracking-[0.22em] text-chalk-dim">Remaining</span>
     </div>
+  );
+}
+
+/** Sun by day, moon by night: the world clock at a glance (also spelled out next to it). */
+function SkyGlyph({ dayFrac }: { dayFrac: number }) {
+  const h = dayFrac * 24;
+  const day = h >= 6 && h < 19;
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" className={day ? "text-chalk-dim" : "text-chalk-mute"} aria-label={day ? "day" : "night"}>
+      {day ? (
+        <g fill="none" stroke="currentColor" strokeWidth="1.2">
+          <circle cx="7" cy="7" r="2.6" />
+          {Array.from({ length: 8 }, (_, i) => {
+            const a = (i / 8) * Math.PI * 2;
+            return <path key={i} d={`M${7 + Math.cos(a) * 4.4} ${7 + Math.sin(a) * 4.4}L${7 + Math.cos(a) * 6.2} ${7 + Math.sin(a) * 6.2}`} />;
+          })}
+        </g>
+      ) : (
+        <path d="M9.6 1.8A5.4 5.4 0 1 0 12.2 9.8 4.4 4.4 0 0 1 9.6 1.8Z" fill="currentColor" />
+      )}
+    </svg>
   );
 }
 
@@ -79,14 +116,17 @@ export function TopBar({
   const urgent = left <= 60_000 && hud.phase !== "ended";
   const spec = model ? MODEL_BY_ID[model] : null;
   return (
-    <header className="panel relative z-30 flex h-14 shrink-0 items-center gap-4 whitespace-nowrap border-b border-chalk/10 px-6 [&>*]:shrink-0">
+    <header className="panel relative z-30 flex h-16 shrink-0 items-center gap-4 whitespace-nowrap border-b border-chalk/10 px-6 [&>*]:shrink-0">
       <Wordmark />
       <Divider />
       <Remaining remaining={hud.remaining} total={hud.total} />
       <Divider />
-      <div className="flex items-baseline gap-3">
-        <span className={cx("tnum font-mono text-[22px] font-medium leading-none", urgent ? "text-program" : "text-chalk")}>{formatClock(left)}</span>
-        <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-chalk-mute">{hud.worldClock}</span>
+      <div className="flex items-center gap-3">
+        <span className={cx("tnum font-mono text-[22px] font-medium leading-none", urgent ? "clock-urgent text-program" : "text-chalk")}>{formatClock(left)}</span>
+        <span className="flex items-center gap-1.5">
+          <SkyGlyph dayFrac={hud.dayFrac} />
+          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-chalk-mute">{hud.worldClock}</span>
+        </span>
       </div>
       {hud.nextZone && (
         <>
@@ -147,6 +187,12 @@ export function TopBar({
             Heuristic bots · no AI
           </span>
         )}
+        <Divider />
+        <SoundControls />
+      </div>
+      {/* Match progress */}
+      <div className="absolute inset-x-0 bottom-0 h-px bg-chalk/5">
+        <div className={cx("h-full", urgent ? "bg-program" : "bg-chalk/35")} style={{ width: `${Math.min(100, (hud.matchMs / hud.totalMs) * 100)}%` }} />
       </div>
     </header>
   );
@@ -164,7 +210,7 @@ export function Badge({ children, tone, sub }: { children: React.ReactNode; tone
       )}
     >
       <span className="font-display text-[11px] font-semibold uppercase tracking-[0.14em]">{children}</span>
-      {sub && <span className="font-mono text-[9.5px] lowercase tracking-[0.06em] opacity-80">{sub}</span>}
+      {sub && <span className="font-mono text-[10px] lowercase tracking-[0.06em] opacity-80">{sub}</span>}
     </motion.span>
   );
 }

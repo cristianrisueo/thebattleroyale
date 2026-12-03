@@ -1,7 +1,7 @@
 // View models: what React components render. Produced by the engine adapter
 // (live) or by mock data (playground). Plain data only.
 
-import type { Archetype, Effort, Gender, NamesMode, StudentId } from "@/engine/types";
+import type { Archetype, Effort, Gender, StudentId } from "@/engine/types";
 import type { WeaponId } from "@/config/weapons";
 
 export type DeathCause = "combat" | "zone" | "collar";
@@ -11,8 +11,7 @@ export interface StudentView {
   number: number;
   gender: Gender;
   name: string;
-  /** Seed for the avatar (name in the active names mode). */
-  avatarSeed: string;
+  /** Seed for the avatar (the student's name). */
   tags: [string, string, string];
   pitch: string;
   archetype: Archetype;
@@ -47,7 +46,7 @@ export interface ZoneView {
 
 export interface ToastView {
   id: number;
-  kind: "combat" | "zone" | "collar";
+  kind: "combat" | "zone" | "collar" | "info";
   title: string;
   detail: string;
   atMs: number;
@@ -63,7 +62,6 @@ export interface AnnouncementView {
 
 export interface MatchSettings {
   seed: string;
-  namesMode: NamesMode;
   aiEnabled: boolean;
   model: string | null;
   effort: Effort | null;

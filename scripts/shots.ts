@@ -71,6 +71,27 @@ async function game(page: Page, dir: string) {
     await shot(name);
   }
 
+  // Hover tooltip with target lock, then photo mode (H) and the keys overlay (?).
+  {
+    const id = await page.evaluate(() => {
+      const r = (window as unknown as { __br: BR }).__br.runner()!;
+      return r.match.students.find((x) => x.alive && x.departed)!.id;
+    });
+    const q = await studentAt(id);
+    await page.mouse.move(q.x, q.y);
+    await page.waitForTimeout(500);
+    await shot("hover");
+    await page.mouse.move(5, 5);
+    await page.keyboard.press("h");
+    await page.waitForTimeout(900);
+    await shot("photo");
+    await page.keyboard.press("h");
+    await page.keyboard.press("?");
+    await page.waitForTimeout(300);
+    await shot("keys");
+    await page.keyboard.press("?");
+  }
+
   // Dossier flow: click a real dot on the map (not the dev hook), watch it update, let the student die,
   // swap to their killer from the file, close back to the Program Log.
   await seek(120_000);
@@ -112,7 +133,7 @@ async function game(page: Page, dir: string) {
   await page.waitForTimeout(900);
   await shot("log-2-pill");
 
-  for (const [name, ms] of [["late", 330_000], ["end", 430_000]] as const) {
+  for (const [name, ms] of [["late", 330_000], ["final-minute", 400_000], ["end", 430_000]] as const) {
     await seek(ms);
     await page.waitForTimeout(name === "end" ? 6000 : 1600);
     await shot(name);

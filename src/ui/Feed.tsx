@@ -3,38 +3,64 @@
 import { AnimatePresence, motion } from "motion/react";
 import { formatClock } from "@/config/game";
 import type { AnnouncementView, ToastView } from "@/store/view";
-import { Kanji, cx } from "./primitives";
+import { DossierPhoto, Kanji, cx } from "./primitives";
 import { useTypewriter } from "./useTypewriter";
 
-/** Death toasts: stacked slips at the top of the map, max three. */
-export function Toasts({ toasts }: { toasts: ToastView[] }) {
-  const visible = toasts.slice(-3);
+interface ToastGroup {
+  key: number;
+  kind: ToastView["kind"];
+  title: string;
+  detail: string;
+  atMs: number;
+}
+
+/** Bursts (several deaths or zones within 1.5 s of match time) merge into one slip. */
+export function coalesceToasts(toasts: ToastView[]): ToastGroup[] {
+  const out: (ToastGroup & { items: ToastView[] })[] = [];
+  for (const t of toasts) {
+    const last = out[out.length - 1];
+    const sameFamily = last && t.kind !== "info" && last.kind !== "info" && (last.kind === "zone") === (t.kind === "zone");
+    if (last && sameFamily && t.atMs - last.items[last.items.length - 1].atMs <= 1500) {
+      last.items.push(t);
+      const n = last.items.length;
+      const kinds = new Set(last.items.map((x) => x.kind));
+      last.kind = kinds.has("combat") ? "combat" : t.kind;
+      last.title = t.kind === "zone" ? `${n} zone announcements` : kinds.size === 1 && kinds.has("collar") ? `${n} collars detonated` : `${n} students eliminated`;
+      last.detail = last.items.map((x) => (x.kind === "combat" ? x.title.replace(/ — eliminated$/, "") : x.detail)).join(" · ");
+      last.atMs = t.atMs;
+      continue;
+    }
+    out.push({ key: t.id, kind: t.kind, title: t.title, detail: t.detail, atMs: t.atMs, items: [t] });
+  }
+  return out.slice(-3);
+}
+
+/** Event slips: 360 px, stacked on the bottom edge of the map, max three. */
+export function Toasts({ toasts, align = "center" }: { toasts: ToastView[]; align?: "left" | "right" | "center" }) {
+  const visible = coalesceToasts(toasts);
   return (
-    <div className="pointer-events-none flex w-full flex-col items-center gap-1">
+    <div className={cx("pointer-events-none flex w-full flex-col gap-1", align === "left" ? "items-start" : align === "right" ? "items-end" : "items-center")}>
       <AnimatePresence initial={false}>
         {visible.map((t) => (
           <motion.div
-            key={t.id}
+            key={t.key}
             layout
-            initial={{ opacity: 0, y: -10, scale: 0.98 }}
+            initial={{ opacity: 0, y: 10, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, transition: { duration: 0.2 } }}
             transition={{ duration: 0.22, ease: [0.25, 1, 0.5, 1] }}
-            className="relative flex w-[min(560px,92%)] items-stretch overflow-hidden bg-room-950/92 shadow-[0_8px_20px_-10px_rgba(0,0,0,0.9)] ring-1 ring-chalk/10 backdrop-blur-[2px]"
+            className="relative flex w-[360px] max-w-full items-stretch overflow-hidden bg-room-950/92 shadow-[0_8px_20px_-10px_rgba(0,0,0,0.9)] ring-1 ring-chalk/10"
           >
-            <div className={cx("w-1 shrink-0", t.kind === "zone" ? "bg-amber" : "bg-program")} />
+            <div className={cx("w-1 shrink-0", t.kind === "zone" ? "bg-amber" : t.kind === "info" ? "bg-chalk-dim" : "bg-program")} />
             <div className="flex min-w-0 flex-1 items-center gap-3 px-3 py-[5px]">
-              <motion.span
-                initial={{ scaleX: 0 }}
-                animate={{ scaleX: 1 }}
-                transition={{ duration: 0.3, delay: 0.05 }}
-                className="h-px w-4 origin-left bg-program"
-              />
+              <span className={cx("shrink-0 font-mono text-[11px]", t.kind === "zone" ? "text-amber" : t.kind === "info" ? "text-chalk-dim" : "text-program")} aria-hidden>
+                {t.kind === "zone" ? "▲" : t.kind === "info" ? "●" : "✕"}
+              </span>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-display text-[12.5px] font-semibold uppercase leading-tight tracking-[0.08em] text-chalk">{t.title}</div>
-                <div className="truncate font-mono text-[10px] uppercase leading-tight tracking-[0.14em] text-chalk-dim">{t.detail}</div>
+                {t.detail && <div className="truncate font-mono text-[10px] uppercase leading-tight tracking-[0.14em] text-chalk-dim">{t.detail}</div>}
               </div>
-              <span className="tnum shrink-0 font-mono text-[10px] text-chalk-mute">{formatClock(t.atMs)}</span>
+              {t.kind !== "info" && <span className="tnum shrink-0 font-mono text-[10px] text-chalk-mute">{formatClock(t.atMs)}</span>}
             </div>
           </motion.div>
         ))}
@@ -43,7 +69,7 @@ export function Toasts({ toasts }: { toasts: ToastView[] }) {
   );
 }
 
-/** PA announcement: full-width band, typewriter reveal, brief static flicker. */
+/** PA announcement: a 96 px band across the map frame, typewriter reveal, brief static flicker. */
 export function PABanner({ a, closing = false }: { a: AnnouncementView | null; closing?: boolean }) {
   return (
     <AnimatePresence>
@@ -54,7 +80,7 @@ export function PABanner({ a, closing = false }: { a: AnnouncementView | null; c
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -10 }}
           transition={{ duration: 0.25, ease: [0.25, 1, 0.5, 1] }}
-          className="pointer-events-none relative w-full overflow-hidden border-y border-amber/40 bg-room-950/95 shadow-[0_14px_30px_-16px_rgba(0,0,0,0.95)]"
+          className="pointer-events-none relative h-24 w-full overflow-hidden border-y border-amber/40 bg-room-950/95 shadow-[0_14px_30px_-16px_rgba(0,0,0,0.95)]"
         >
           <PAContent a={a} closing={closing} />
           {/* static flicker */}
@@ -75,31 +101,27 @@ export function PABanner({ a, closing = false }: { a: AnnouncementView | null; c
 
 function PAContent({ a, closing }: { a: AnnouncementView; closing: boolean }) {
   const text = useTypewriter(a.text, 22);
+  const onAir = text.length < a.text.length;
   return (
-    <div className="flex gap-4 px-5 py-3">
-      <div className="flex w-[118px] shrink-0 flex-col gap-1 border-r border-chalk/10 pr-4">
-        <div className="flex items-center gap-2">
-          <Speaker />
-          <span className="font-display text-[12px] font-semibold uppercase tracking-[0.2em] text-amber">{closing ? "Final" : "PA"}</span>
-          <span className="tnum ml-auto font-mono text-[10px] text-chalk-mute">{formatClock(a.atMs)}</span>
+    <div className="flex h-full items-center gap-4 px-5">
+      <div className="flex shrink-0 items-center gap-3 border-r border-chalk/10 pr-4">
+        <div className={cx("relative", onAir && "pa-flicker")}>
+          <DossierPhoto id="instructor" width={52} />
         </div>
-        <span className="font-mono text-[9.5px] uppercase leading-tight tracking-[0.14em] text-chalk-dim">{a.speaker}</span>
-        <Kanji className="text-[10px] text-chalk-mute">校内放送</Kanji>
+        <div className="flex w-[104px] flex-col gap-1">
+          <div className="flex items-center gap-1.5">
+            <span className={cx("h-[7px] w-[7px] rounded-full", onAir ? "bg-program on-air-dot" : "bg-chalk-mute/40")} aria-hidden />
+            <span className={cx("font-mono text-[10px] font-medium uppercase tracking-[0.18em]", onAir ? "text-program" : "text-chalk-mute")}>{onAir ? "On air" : closing ? "Final" : "PA"}</span>
+            <span className="tnum ml-auto font-mono text-[10px] text-chalk-mute">{formatClock(a.atMs)}</span>
+          </div>
+          <span className="font-display text-[11px] font-semibold uppercase leading-[1.1] tracking-[0.14em] text-amber">Instructor Sakamochi</span>
+          <Kanji className="text-[10px] text-chalk-mute">校内放送</Kanji>
+        </div>
       </div>
-      <p className="min-h-[38px] flex-1 font-mono text-[12.5px] leading-[1.55] text-chalk">
+      <p className="line-clamp-3 flex-1 font-mono text-[12.5px] leading-[1.55] text-chalk">
         {text}
         <span className="ml-0.5 inline-block h-3 w-[6px] translate-y-[2px] bg-amber/80 blink-amber" />
       </p>
     </div>
-  );
-}
-
-function Speaker() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="text-amber" aria-hidden>
-      <path d="M3 9h4l6-5v16l-6-5H3z" />
-      <path d="M16.5 8.5a5 5 0 010 7" />
-      <path d="M19 6a8.5 8.5 0 010 12" />
-    </svg>
   );
 }

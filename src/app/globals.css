@@ -34,7 +34,26 @@
   --color-amber: #d9a441;
   --color-amber-deep: #8a6420;
 
-  /* Terrain chart */
+  /* Award-build tokens (polish §1). Mirrored for the canvas in src/render/palette.ts. */
+  --color-bg-room: #0b0d0e;
+  --color-bg-panel: #111416;
+  --color-red: #c1272d;
+  --color-red-dim: #6b2a2a;
+  --color-signal: #f2eee3;
+  --color-signal-hot: #fff4e0;
+  --color-sea-deep: #0a1216;
+  --color-sea-mid: #0e191e;
+  --color-sea-shallow: #13222a;
+  --color-sea-line: #6f8a8f;
+  --color-land-base: #5a5644;
+  --color-land-forest: #3e4838;
+  --color-land-hill: #69634f;
+  --color-land-village: #55524a;
+  --color-land-sand: #756c56;
+  --color-land-contour: #2b281f;
+  --color-land-building: #23221e;
+
+  /* Terrain chart (legacy names) */
   --color-sea: #121a1f;
   --color-forest: #3b4a3a;
   --color-hills: #6a6347;
@@ -49,7 +68,15 @@
   --radius-xs: 1px;
 
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-in-out-quart: cubic-bezier(0.76, 0, 0.24, 1);
   --ease-stamp: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* Durations: micro 120 · fast 200 · base 320 · slow 600 · beat 1200 (ms) */
+  --dur-micro: 120ms;
+  --dur-fast: 200ms;
+  --dur-base: 320ms;
+  --dur-slow: 600ms;
+  --dur-beat: 1200ms;
 }
 
 :root {
@@ -174,6 +201,38 @@ select.field {
   100% { opacity: 0; }
 }
 
+/* PA banner: the instructor's photo flickers faintly while he speaks; red ON AIR dot pulses. */
+@keyframes pa-flicker {
+  0%, 100% { opacity: 1; filter: none; }
+  7% { opacity: 0.86; }
+  9% { opacity: 1; }
+  41% { opacity: 0.93; filter: brightness(1.08); }
+  43% { opacity: 1; filter: none; }
+  71% { opacity: 0.9; }
+  72% { opacity: 1; }
+}
+.pa-flicker { animation: pa-flicker 1.9s steps(1, end) infinite; }
+@keyframes on-air {
+  0%, 100% { opacity: 1; box-shadow: 0 0 6px 1px color-mix(in oklab, var(--color-program) 70%, transparent); }
+  50% { opacity: 0.45; box-shadow: none; }
+}
+.on-air-dot { animation: on-air 1.1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .pa-flicker, .on-air-dot { animation: none; }
+}
+
+/* Volume slider: a thin chalk rule with a square thumb. */
+.sound-slider { appearance: none; height: 14px; background: transparent; cursor: pointer; }
+.sound-slider::-webkit-slider-runnable-track {
+  height: 2px;
+  background: linear-gradient(to right, var(--color-chalk-dim) var(--v), color-mix(in oklab, var(--color-chalk) 18%, transparent) var(--v));
+}
+.sound-slider::-moz-range-track { height: 2px; background: color-mix(in oklab, var(--color-chalk) 18%, transparent); }
+.sound-slider::-moz-range-progress { height: 2px; background: var(--color-chalk-dim); }
+.sound-slider::-webkit-slider-thumb { appearance: none; width: 8px; height: 10px; margin-top: -4px; background: var(--color-chalk); border: 0; }
+.sound-slider::-moz-range-thumb { width: 8px; height: 10px; background: var(--color-chalk); border: 0; border-radius: 0; }
+.sound-slider:focus-visible { outline: 1px solid var(--color-amber); outline-offset: 2px; }
+
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
 
@@ -192,3 +251,63 @@ select.field {
 .type-in {
   animation: type-in 0.45s steps(28, end) both;
 }
+
+/* ───────── Map post layer (§9): over the chart only, never over panels ───────── */
+.map-scanlines {
+  background: repeating-linear-gradient(180deg, rgba(5, 7, 8, 0.12) 0 1px, rgba(0, 0, 0, 0) 1px 3px);
+}
+@keyframes map-band {
+  from { transform: translateY(-30%); }
+  to { transform: translateY(480%); }
+}
+.map-band {
+  top: 0;
+  background: linear-gradient(180deg, rgba(242, 238, 227, 0) 0%, rgba(242, 238, 227, 0.022) 50%, rgba(242, 238, 227, 0) 100%);
+  animation: map-band 9s linear infinite;
+}
+@keyframes map-grain {
+  0% { transform: translate(0, 0); }
+  8% { transform: translate(-22px, 14px); }
+  17% { transform: translate(18px, -26px); }
+  25% { transform: translate(-30px, -8px); }
+  33% { transform: translate(10px, 28px); }
+  42% { transform: translate(26px, 6px); }
+  50% { transform: translate(-12px, -30px); }
+  58% { transform: translate(30px, 20px); }
+  67% { transform: translate(-26px, 24px); }
+  75% { transform: translate(6px, -14px); }
+  83% { transform: translate(-6px, 30px); }
+  92% { transform: translate(22px, -20px); }
+}
+.map-grain {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.06 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  animation: map-grain 1s steps(1, end) infinite; /* 12 positions per second */
+  will-change: transform;
+}
+.map-vignette {
+  background: radial-gradient(120% 120% at 50% 50%, rgba(0, 0, 0, 0) 55%, rgba(5, 7, 8, 0.42) 100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-band, .map-grain { animation: none; }
+}
+
+/* Top bar: the clock pulses in the final minute. */
+@keyframes clock-urgent {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+.clock-urgent { animation: clock-urgent 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .clock-urgent { animation: none; }
+}
+
+/* Boot sequence (§14): lines type in, a scan line wipes the cover off the chart. */
+@keyframes boot-line { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.boot-line { clip-path: inset(0 100% 0 0); animation: boot-line 0.3s steps(24, end) forwards; }
+/* 0–600 ms status lines · 600–1400 ms the print is wiped in top to bottom behind a scan line · 1.8–2.4 s school pings */
+@keyframes boot-cover { 0%, 25% { clip-path: inset(0 0 0 0); } 58%, 100% { clip-path: inset(100% 0 0 0); } }
+.boot-cover { animation: boot-cover 2.4s linear forwards; }
+@keyframes boot-scan { 0%, 24% { top: 0; opacity: 0; } 26% { opacity: 1; } 58% { top: 100%; opacity: 1; } 62%, 100% { top: 100%; opacity: 0; } }
+.boot-scan { animation: boot-scan 2.4s linear forwards; }
+@keyframes boot-text { 0%, 55% { opacity: 1; } 70%, 100% { opacity: 0; } }
+.boot-text { animation: boot-text 2.4s linear forwards; }

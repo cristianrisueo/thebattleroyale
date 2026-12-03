@@ -6,8 +6,8 @@
 // Movement and decisions are deliberately absent (they live in the dossier).
 
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { audio, fx } from "@/audio/engine";
 import { formatClock, worldClock } from "@/config/game";
-import type { NamesMode } from "@/engine/types";
 import { LOG_FILTERS, matchesFilter, type LogEntry, type LogFilter, type MatchLog } from "@/store/log";
 import { Kanji, Label, cx } from "./primitives";
 import { Segs, type SegHandlers } from "./Segs";
@@ -67,8 +67,8 @@ const Row = memo(function Row({ e, h, fresh }: { e: LogEntry; rev: number; h: Se
       <div className={cx("my-1.5 border border-ink/35 bg-ink/[0.035] px-3 py-2", fresh && "log-in")}>
         <div className="flex items-center justify-between gap-3">
           <span className="flex items-baseline gap-2">
-            <span className="font-mono text-[9.5px] font-medium uppercase tracking-[0.18em] text-amber-deep">PA</span>
-            <span className="font-mono text-[9.5px] font-medium uppercase tracking-[0.18em] text-ink-soft">{e.speaker}</span>
+            <span className="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-amber-deep">PA</span>
+            <span className="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-ink-soft">{e.speaker}</span>
             <Kanji className="text-[10px] text-ink-faint">校内放送</Kanji>
           </span>
           <span className="tnum font-mono text-[10px] text-ink-faint">
@@ -118,7 +118,6 @@ export function ProgramLog({
   total,
   activeZones,
   worldClockLabel,
-  namesMode,
   ended = false,
   h,
   initialFilter = "all",
@@ -130,7 +129,6 @@ export function ProgramLog({
   total: number;
   activeZones: number;
   worldClockLabel: string;
-  namesMode: NamesMode;
   ended?: boolean;
   h: SegHandlers;
   initialFilter?: LogFilter;
@@ -143,7 +141,7 @@ export function ProgramLog({
   // Entries above this key arrived after mount and get the slide/type-in animation.
   const [baseline] = useState(() => (animateNew ? log.lastKey : Infinity));
   const [unseen, setUnseen] = useState(0);
-  const title = namesMode === "anonymized" ? "Exercise log" : "Program log";
+  const title = "Program log";
 
   const shown = useMemo(() => {
     const out: LogEntry[] = [];
@@ -184,6 +182,7 @@ export function ProgramLog({
   }, [shown, log]);
 
   const onFilter = (f: LogFilter) => {
+    audio.play(fx.uiClick);
     setFilter(f);
     atTop.current = true;
   };
@@ -197,7 +196,7 @@ export function ProgramLog({
       lastHour = hl;
       rows.push(
         <div key={`h${e.key}`} className="mb-1 mt-3 flex items-center gap-3 first:mt-0">
-          <span className="font-mono text-[9.5px] font-medium uppercase tracking-[0.2em] text-ink-soft">{hl}</span>
+          <span className="font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-ink-soft">{hl}</span>
           <span className="h-px flex-1 bg-ink/15" />
         </div>,
       );
@@ -240,7 +239,7 @@ export function ProgramLog({
             aria-pressed={filter === f.id}
           >
             {f.label}
-            <span className={cx("tnum font-mono text-[9px] font-normal tracking-normal", filter === f.id ? "text-paper/70" : "text-ink-faint")}>{counts[f.id]}</span>
+            <span className={cx("tnum font-mono text-[10px] font-normal tracking-normal", filter === f.id ? "text-paper/70" : "text-ink-faint")}>{counts[f.id]}</span>
           </button>
         ))}
       </div>
@@ -272,15 +271,15 @@ export function ProgramLog({
       </div>
 
       <footer className="flex items-center justify-between border-t rule-ink pt-2.5">
-        <span className="font-mono text-[9.5px] uppercase tracking-[0.18em] text-ink-faint">
+        <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-faint">
           {ended ? "Record closed" : "Event stream recording"} · {counts.all} entries
         </span>
         {ended ? (
-          <span className="font-mono text-[9.5px] uppercase tracking-[0.18em] text-ink-soft">Full record</span>
+          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-soft">Full record</span>
         ) : (
           <span className="flex items-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-program blink-amber" />
-            <span className="font-mono text-[9.5px] uppercase tracking-[0.18em] text-program">Rec</span>
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-program">Rec</span>
           </span>
         )}
       </footer>
