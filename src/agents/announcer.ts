@@ -6,15 +6,12 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { ANNOUNCER_MODEL, costUsd, type Usage } from "@/config/models";
 import { ROSTER, displayName } from "@/config/roster";
-import type { NamesMode, StudentId } from "@/engine/types";
+import type { StudentId } from "@/engine/types";
 
 const TIMEOUT_MS = 6000;
 
-function system(mode: NamesMode): string {
-  const who =
-    mode === "original"
-      ? "the instructor running the Program in a fan-made simulation inspired by Koushun Takami's novel Battle Royale"
-      : "the instructor running a fictional government survival exercise in an original simulation";
+function system(): string {
+  const who = "the instructor running the Program in a fan-made simulation inspired by Koushun Takami's novel Battle Royale";
   return [
     `You write one PA announcement for ${who}. Players only watch; the students are AI agents.`,
     "Voice: a cheerful, bureaucratic schoolteacher reading the daily notices, which makes it unsettling. Original wording only; never quote any book or film.",
@@ -32,29 +29,29 @@ export interface AnnouncementFacts {
   template: string;
 }
 
-export function factCheck(text: string, facts: AnnouncementFacts, mode: NamesMode): string | null {
+export function factCheck(text: string, facts: AnnouncementFacts): string | null {
   if (!text || text.length > 520) return "length";
   const lower = text.toLowerCase();
-  for (const id of facts.dead) if (!lower.includes(displayName(id, mode).toLowerCase())) return `missing ${id}`;
+  for (const id of facts.dead) if (!lower.includes(displayName(id).toLowerCase())) return `missing ${id}`;
   for (const s of facts.sectors) if (!new RegExp(`\\b${s}\\b`, "i").test(text)) return `missing ${s}`;
   if (facts.atLabel && facts.sectors.length && !text.includes(facts.atLabel)) return "missing time";
-  if (facts.winner && !lower.includes(displayName(facts.winner, mode).toLowerCase())) return "missing winner";
+  if (facts.winner && !lower.includes(displayName(facts.winner).toLowerCase())) return "missing winner";
   const allowed = new Set([...facts.dead, ...(facts.winner ? [facts.winner] : [])]);
   for (const r of ROSTER) {
     if (allowed.has(r.id)) continue;
-    const name = displayName(r.id, mode).toLowerCase();
+    const name = displayName(r.id).toLowerCase();
     if (lower.includes(name)) return `extra name ${r.id}`;
   }
   return null;
 }
 
-export async function rewriteAnnouncement(client: Anthropic, mode: NamesMode, facts: AnnouncementFacts): Promise<{ text: string | null; usage: Usage; costUsd: number; reason?: string }> {
+export async function rewriteAnnouncement(client: Anthropic, facts: AnnouncementFacts): Promise<{ text: string | null; usage: Usage; costUsd: number; reason?: string }> {
   const zero: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   const lines = [
     facts.final ? "This is the final announcement of the match." : "",
-    facts.dead.length ? `Died since the last announcement: ${facts.dead.map((d) => displayName(d, mode)).join(", ")}.` : "Nobody died since the last announcement.",
+    facts.dead.length ? `Died since the last announcement: ${facts.dead.map((d) => displayName(d)).join(", ")}.` : "Nobody died since the last announcement.",
     facts.sectors.length ? `New forbidden sectors: ${facts.sectors.join(", ")}, active at ${facts.atLabel} on the match clock.` : "",
-    facts.winner ? `The winner is ${displayName(facts.winner, mode)}.` : "",
+    facts.winner ? `The winner is ${displayName(facts.winner)}.` : "",
     facts.final && !facts.winner ? "There is no winner: time ran out and every remaining collar detonated." : "",
     facts.final ? "" : `Students still alive: ${facts.remaining}.`,
     `Plain version for reference: ${facts.template}`,
@@ -66,7 +63,7 @@ export async function rewriteAnnouncement(client: Anthropic, mode: NamesMode, fa
       {
         model: ANNOUNCER_MODEL,
         max_tokens: 1024,
-        system: system(mode),
+        system: system(),
         output_config: { effort: "low" },
         messages: [{ role: "user", content: lines.join("\n") }],
       },
@@ -83,7 +80,7 @@ export async function rewriteAnnouncement(client: Anthropic, mode: NamesMode, fa
       .replace(/\s+/g, " ")
       .replace(/^["“]|["”]$/g, "")
       .trim();
-    const problem = factCheck(text, facts, mode);
+    const problem = factCheck(text, facts);
     return problem ? { text: null, usage, costUsd: cost, reason: problem } : { text, usage, costUsd: cost };
   } catch (e) {
     return { text: null, usage: zero, costUsd: 0, reason: e instanceof Error ? e.message.slice(0, 80) : "error" };

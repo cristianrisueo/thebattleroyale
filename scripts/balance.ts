@@ -24,7 +24,7 @@ const aliveAt: Record<string, number[]> = { "3:00": [], "5:00": [], "6:00": [] }
 const t0 = Date.now();
 
 for (let i = 0; i < N; i++) {
-  const m = new Match({ seed: `${prefix}-${i}`, namesMode: "original" });
+  const m = new Match({ seed: `${prefix}-${i}` });
   m.controller = new HeuristicController();
   let dec = 0;
   m.onEvent((e) => {

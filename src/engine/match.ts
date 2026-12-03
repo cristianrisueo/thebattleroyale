@@ -9,7 +9,7 @@ import { ROSTER, ROSTER_BY_ID, displayName } from "@/config/roster";
 import { SCHOOL, SECTOR_BY_NAME, isWalkable, playableSectors, sectorAt, terrainAt, walkablePointIn, type SectorInfo } from "./map";
 import { Rng } from "./rng";
 import type { DeathCause, DecisionOutcome, GameEvent, GameEventBody, ZoneReason } from "./events";
-import type { ActInput, DecisionTrigger, Gender, HpBand, NamesMode, Observation, StudentId, VisibleStudent } from "./types";
+import type { ActInput, DecisionTrigger, Gender, HpBand, Observation, StudentId, VisibleStudent } from "./types";
 
 export type IntentKind = "move" | "hide" | "attack" | "flee" | "pickup" | "wait";
 
@@ -103,7 +103,6 @@ export interface Controller {
 
 export interface MatchOptions {
   seed: string;
-  namesMode: NamesMode;
   aiEnabled?: boolean;
   model?: string | null;
   effort?: string | null;
@@ -139,7 +138,6 @@ const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.
 
 export class Match {
   readonly seed: string;
-  readonly namesMode: NamesMode;
   readonly aiEnabled: boolean;
   readonly speaker: string;
   /** Engine randomness (weapons, departures, combat rolls, zones). */
@@ -173,9 +171,8 @@ export class Match {
 
   constructor(opts: MatchOptions) {
     this.seed = opts.seed;
-    this.namesMode = opts.namesMode;
     this.aiEnabled = !!opts.aiEnabled;
-    this.speaker = opts.speaker ?? (opts.namesMode === "original" ? "Instructor Sakamochi" : "The Instructor");
+    this.speaker = opts.speaker ?? "Instructor Sakamochi";
     this.rng = new Rng(`engine:${opts.seed}`);
     this.botRng = new Rng(`bots:${opts.seed}`);
 
@@ -256,7 +253,6 @@ export class Match {
     this.emit({
       type: "match_start",
       seed: this.seed,
-      namesMode: this.namesMode,
       aiEnabled: this.aiEnabled,
       model: opts.model ?? null,
       effort: opts.effort ?? null,
@@ -281,7 +277,7 @@ export class Match {
   }
 
   name(id: StudentId): string {
-    return displayName(id, this.namesMode);
+    return displayName(id);
   }
 
   aliveCount(): number {
@@ -960,7 +956,6 @@ export class Match {
       reason,
       remaining: this.aliveCount(),
       first: this.announcedDead.length === dead.length && this.latestAnnouncement === null,
-      mode: this.namesMode,
     });
     this.latestAnnouncement = { atMs: Math.round(this.t), text };
     this.emit({ type: "announcement", text, speaker: this.speaker, source: "template", dead, sectors: [...sectors].sort() });
@@ -1039,7 +1034,7 @@ function list(items: string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
-export function templateAnnouncement(o: { dead: string[]; sectors: string[]; atLabel: string; reason: ZoneReason; remaining: number; first: boolean; mode: NamesMode }): string {
+export function templateAnnouncement(o: { dead: string[]; sectors: string[]; atLabel: string; reason: ZoneReason; remaining: number; first: boolean }): string {
   const parts: string[] = [];
   parts.push(o.first ? "Attention, Class B. This is your first announcement." : "Attention, Class B.");
   if (o.dead.length) parts.push(`${o.first ? "Since the start" : "Since the last announcement"}: ${list(o.dead)}.`);

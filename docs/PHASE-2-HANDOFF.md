@@ -10,9 +10,9 @@ The right half today is one paper sheet (`src/ui/RightSheet.tsx`, bound to the s
 ## The event contract
 
 [EVENTS.md](EVENTS.md) documents every event type and field; types are in `src/engine/events.ts`. Rules:
-- Events are the lab's only input about what happened. Student ids (`B06`, `G11`) are stable across names modes; resolve names with `displayName(id, settings.namesMode)` from `src/config/roster.ts`.
+- Events are the lab's only input about what happened. Student ids (`B06`, `G11`) are stable; resolve names with `displayName(id)` from `src/config/roster.ts`.
 - `t` is match time in ms; `seq` orders events within a match. Each `GameRunner` (each match, including RERUN) has a new `Match` with `seq` starting at 0.
-- Bot matches are deterministic: the same seed gives the same event log, which makes fixtures easy (`new Match({ seed, namesMode })` + `HeuristicController` + `runToEnd()` in a script).
+- Bot matches are deterministic: the same seed gives the same event log, which makes fixtures easy (`new Match({ seed })` + `HeuristicController` + `runToEnd()` in a script).
 
 Useful mappings:
 
@@ -20,18 +20,18 @@ Useful mappings:
 |---|---|
 | Decision feed | `decision` (`id`, `trigger`, `action`, `thought`, `targetId`, `sector`, `message`, `accept`, `outcome`, `source`, `latencyMs`, `usage`, `costUsd`, `detail`), `refusal` |
 | Relationship graph | `alliance_proposed` / `alliance_formed` / `alliance_declined`, `betrayal`, `say`, `attack` (pairs), `spotted`, `death` (`killerId`) |
-| Per-model metrics | `match_start` (`model`, `effort`, `namesMode`, `seed`), `decision.outcome` and `source`, `refusal`, `betrayal`, `attack`, alliance events, `match_end` |
+| Per-model metrics | `match_start` (`model`, `effort`, `seed`), `decision.outcome` and `source`, `refusal`, `betrayal`, `attack`, alliance events, `match_end` |
 | Context | `zone_announced`, `zone_active`, `collar`, `announcement`, `depart`, `pickup`, `hide`, `stun` |
 
 ## Where the lab lives and how it reads data
 
 - **Mount point:** `src/app/RightPanel.tsx`, rendered by the second `<section>` of `InGame` in `src/app/Game.tsx`. It passes `log` (the `ProgramLog`, always mounted so its scroll and filter survive) and `dossier` (or `null`) to `RightSheet`, which runs the file-swap animation. Add lab tabs inside `RightSheet`/`RightPanel`; keep the dossier on top of whatever tab is showing.
-- **Match log (already derived):** `runtime.runner.log` is a `MatchLog` (`src/store/log.ts`) fed from the backlog and `match.onEvent`. It holds `entries` (Program Log rows: deaths, PA texts including the announcer rewrite, alliances, betrayals, zones, messages, batched departures), `activity` (per-student rows: decisions, messages, attacks dealt and received, pick-ups, death), `ai` (per-student decisions, fallbacks, latency, tokens, cost) and counters (`deaths`, `alliancesFormed`, `alliancesBroken`). Its `version` is mirrored to `useGame.logVersion` so React re-renders. `logFromEvents(events, mode)` builds the same thing from a saved event log (used by `/playground`). Reuse it instead of re-deriving.
+- **Match log (already derived):** `runtime.runner.log` is a `MatchLog` (`src/store/log.ts`) fed from the backlog and `match.onEvent`. It holds `entries` (Program Log rows: deaths, PA texts including the announcer rewrite, alliances, betrayals, zones, messages, batched departures), `activity` (per-student rows: decisions, messages, attacks dealt and received, pick-ups, death), `ai` (per-student decisions, fallbacks, latency, tokens, cost) and counters (`deaths`, `alliancesFormed`, `alliancesBroken`). Its `version` is mirrored to `useGame.logVersion` so React re-renders. `logFromEvents(events)` builds the same thing from a saved event log (used by `/playground`). Reuse it instead of re-deriving.
 - **Live match:** `runtime.runner` (`src/store/game.ts`) is the single live `GameRunner`, or `null` in pre-game.
   - `runtime.runner.match.events`: the **full** event log of the current match (append-only array).
   - `runtime.runner.match.onEvent(cb)`: subscribe; returns an unsubscribe function.
   - `runtime.runner.stats`: live counters (`decisions`, `byOutcome`, `refusals`, `tokens`, `costUsd`, `estimate`).
-  - `runtime.runner.settings`: `MatchSettings` (seed, names mode, AI on/off, model, effort, cap, estimate).
+  - `runtime.runner.settings`: `MatchSettings` (seed, AI on/off, model, effort, cap, estimate).
 - **Store (`useGame`):** `phase`, `settings`, `students` (`StudentView[]`, refreshed ~10×/s: hp, kills, allies, thought, lastSaid, intent, cause, killer…), `hud`, `zones`, `selectedId` (shared with the map: set it to open a student's dossier and highlight the dot; `selectStudent(id)` in `RightPanel.tsx` does it), `eventTail`, `stats` (set only when the match ends), `winnerId`, `logVersion` (bumps when `runner.log` changes), `reviewing` (the end screen is dismissed to browse the log and dossiers).
 - **Sector highlight:** `runtime.runner.highlightSector("E5")` flashes a sector on the map for ~1.1 s (used by sector codes in the log and dossier).
 - **Recommended pattern:** a lab store under `src/lab/` that (1) reads the backlog from `match.events`, (2) subscribes with `match.onEvent`, and (3) re-attaches when a new match starts (watch `useGame` for `phase === "opening"` or a new `settings` object; each `startMatch` sets both). Derive feed rows, graph edges and metrics incrementally from events; render with throttling (the stream reaches dozens of events per second in fights).
@@ -93,7 +93,7 @@ Fixing these is an agents change (outside lab scope); re-run a small spike after
 2. **Decision feed**: per-student decisions already appear in the dossier's activity log; a lab feed across all students would be a virtualized list (newest first or pinned to the latest), filters by student, action, trigger and outcome; badges for fallbacks and refusals with `detail`; click a row to set `selectedId`.
 3. **Relationship graph**: 42 nodes in a ring layout; edges for alliances (solid), messages (thin, fading), attacks (red), betrayals (snap); dead nodes greyed; scrub by match time.
 4. **Per-match metrics**: refusal rate (`refusal` ÷ LLM decisions), fallback rate by outcome, betrayals, aggression index (attack decisions ÷ decisions), alliance fidelity (alliances formed minus those ended by betrayal, ÷ formed), latency and cost per decision.
-5. **Per-model comparison**: matches use one model each, so comparing models needs a history: store a summary per finished match (model, effort, names mode, seed, metrics) in localStorage and compare runs on the same seed.
+5. **Per-model comparison**: matches use one model each, so comparing models needs a history: store a summary per finished match (model, effort, seed, metrics) in localStorage and compare runs on the same seed.
 6. **Define "canon recall"** before building it: nothing in the event stream measures it today (for example, how often an agent's behavior matches its character's arc in the novel, judged offline). It may need an engine or agents request, or a separate evaluation script.
-7. **Playground**: add lab sections in every state (empty, live, ended, AI vs bots, anonymized) with mock events, and extend `scripts/shots.ts` if needed.
+7. **Playground**: add lab sections in every state (empty, live, ended, AI vs bots) with mock events, and extend `scripts/shots.ts` if needed.
 8. Optional engine requests to file (not to implement inside lab work): an event for the announcer rewrite (gap 5) and queue wait on `decision` (gap 6).

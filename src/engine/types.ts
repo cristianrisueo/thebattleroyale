@@ -3,10 +3,9 @@
 export type Gender = "boy" | "girl";
 export type Archetype = "hunter" | "hider" | "seeker" | "opportunist" | "pacifist";
 export type Terrain = "sea" | "forest" | "village" | "hills" | "beach";
-export type NamesMode = "original" | "anonymized";
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
-/** "B06" / "G11": gender letter + zero-padded class number. Stable across names modes. */
+/** "B06" / "G11": gender letter + zero-padded class number. Stable id used by prompts, events and the store. */
 export type StudentId = string;
 
 export type WeaponCategory = "firearm" | "melee" | "thrown" | "utility" | "useless";

@@ -8,7 +8,7 @@
 //   remaining decisions go to the heuristics.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import type { Effort, NamesMode } from "@/engine/types";
+import type { Effort } from "@/engine/types";
 import { heuristicDecide } from "@/engine/heuristics";
 import type { Controller, DecisionRequest, Match } from "@/engine/match";
 import type { GameRunner } from "@/store/game";
@@ -33,7 +33,6 @@ export class LLMController implements Controller {
       client: Anthropic;
       model: string;
       effort: Effort;
-      mode: NamesMode;
       spendCapUsd: number;
       runner: () => GameRunner | null;
     },
@@ -120,7 +119,7 @@ export class LLMController implements Controller {
     const abort = new AbortController();
     this.aborts.add(abort);
     const observation = match.observe(req.id, req.trigger);
-    callAgent({ client: this.opts.client, model: this.opts.model, effort: this.opts.effort, studentId: req.id, mode: this.opts.mode, observation, signal: abort.signal })
+    callAgent({ client: this.opts.client, model: this.opts.model, effort: this.opts.effort, studentId: req.id, observation, signal: abort.signal })
       .then((res) => {
         this.aborts.delete(abort);
         this.inflight--;

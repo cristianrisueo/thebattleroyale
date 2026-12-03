@@ -11,7 +11,7 @@ function line(e: GameEvent): string {
   const { t, seq, type, ...rest } = e;
   void t; void seq; void type;
   const r = rest as Record<string, unknown>;
-  if (e.type === "match_start") return `seed=${e.seed} names=${e.namesMode} ai=${e.aiEnabled}`;
+  if (e.type === "match_start") return `seed=${e.seed} ai=${e.aiEnabled}`;
   return Object.entries(r)
     .filter(([, v]) => v !== undefined)
     .map(([k, v]) => `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`)

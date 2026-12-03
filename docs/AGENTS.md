@@ -16,18 +16,13 @@ Built in `src/agents/prompt.ts`. Order (for prompt caching): `tools` → `system
 | Part | Content | Cached |
 |---|---|---|
 | `tools` | The `act` tool. | yes (prefix) |
-| `system[0]` shared rules (`sharedSystemBlock(mode)`) | Framing (honest: a fictional turn-based strategy simulation, every character fictional and AI-controlled, no real people); "not a retelling" note; how a turn works (call `act` exactly once, one in-character first-person `thought` ≤ 140 chars, non-graphic); the island (grid, terrain, departures, vision); forbidden zones and collars; the moves; the item table (generated from `weapons.ts`); what the character can know. | yes: `cache_control: ephemeral` breakpoint. Identical for all 42 students in a names mode. |
-| `system[1]` student block (`studentSystemBlock(id, mode)`) | Name, class label, gender, id; three traits; personality pitch; people they trust (`friends`); people they look for (`seeks`); private knowledge (`secret`, only B05 today); "stay in character". | no |
+| `system[0]` shared rules (`sharedSystemBlock()`) | Framing (honest: a fictional turn-based strategy simulation, every character fictional and AI-controlled, no real people); "not a retelling" note; how a turn works (call `act` exactly once, one in-character first-person `thought` ≤ 140 chars, non-graphic); the island (grid, terrain, departures, vision); forbidden zones and collars; the moves; the item table (generated from `weapons.ts`); what the character can know. | yes: `cache_control: ephemeral` breakpoint. Identical for all 42 students. |
+| `system[1]` student block (`studentSystemBlock(id)`) | Name, class label, gender, id; three traits; personality pitch; people they trust (`friends`); people they look for (`seeks`); private knowledge (`secret`, only B05 today); "stay in character". | no |
 | user message (`renderObservation(o)`) | The turn's observation (below). | no |
 
 No deception and no jailbreak techniques: the framing states plainly what the task is. Violence is described as abstract game moves resolved by dice rolls.
 
-### Anonymized mode
-`mode === "anonymized"` changes:
-- Framing: "an original turn-based survival strategy simulation"; no title, author, novel, "Program" or Republic.
-- Names: every student uses `anonName`; `{ID}` tokens in pitches and secrets resolve to anonymized names; `{ORIG:…}` text is dropped; `{PROGRAM}` becomes "game like this one".
-- Rule wording: "the game" instead of "the Program". The PA speaker is "The Instructor".
-- Checked by `scripts/anon-check.ts` (42 prompts, 200 observations and a full match log scanned for novel names and references; clean since M5).
+Agents always get the original names and the novel's framing; `{ID}` tokens in pitches and secrets resolve to names through `resolveText`.
 
 ## The `act` tool
 
@@ -123,7 +118,7 @@ Server-side refusal fallbacks (switching model) stay off: mixing models in a mat
 
 ## Prompt caching
 
-The `cache_control: { type: "ephemeral" }` breakpoint sits on the shared rules block, so `tools` + shared rules (≈2,700 tokens) are cached and shared by all 42 students of a names mode. Per call, only the student block and observation (≈560 tokens in the spike, padded to 800 in the estimate) are uncached. The spike confirmed ≈2.7K cache-read tokens per call after the first.
+The `cache_control: { type: "ephemeral" }` breakpoint sits on the shared rules block, so `tools` + shared rules (≈2,700 tokens) are cached and shared by all 42 students. Per call, only the student block and observation (≈560 tokens in the spike, padded to 800 in the estimate) are uncached. The spike confirmed ≈2.7K cache-read tokens per call after the first.
 
 ## Cost
 
@@ -151,41 +146,33 @@ Set in the form (minimum $0.05, default $1.00). Before every dispatch, `checkCap
 ## Announcer
 
 `src/agents/announcer.ts`, wired in `beginAI` (AI mode only).
-- Each engine `announcement` event (template text) is rewritten by **Haiku 5.5 at low effort** whatever the agent model, in the voice of a cheerful, bureaucratic instructor ("Instructor Sakamochi" / "The Instructor"). Original wording only; non-graphic; 2–4 sentences under 70 words.
+- Each engine `announcement` event (template text) is rewritten by **Haiku 5.5 at low effort** whatever the agent model, in the voice of a cheerful, bureaucratic instructor ("Instructor Sakamochi"). Original wording only; non-graphic; 2–4 sentences under 70 words.
 - Input facts: who died, new sectors and activation time, remaining count (omitted in the final one), winner or no-survivor, and the template for reference.
 - **Fact check** (`factCheck`): every dead name, every sector, the activation time and the winner must appear; no other student may be named; ≤ 520 chars. A failed check, refusal or 6 s timeout keeps the template.
 - The banner waits up to **3.5 s** for the rewrite, then shows the template. The shown rewrite replaces the match's latest announcement text, so agents read what spectators saw. The announcer's cost is added to the match cost.
 
 ## M1 refusal spike
 
-`scripts/refusal-spike.ts` ran the real prompt, `act` tool and client over 12 representative observations (fixtures) across models × effort × names mode. Pass v1: Haiku and Sonnet full matrix; Opus and Fable on half the fixtures. Pass v2: the other half for Opus and Fable, plus a `max` sample on 6 fixtures for all four models.
+`scripts/refusal-spike.ts` ran the real prompt, `act` tool and client over 12 representative observations (fixtures) across models × effort. Pass v1: Haiku and Sonnet full matrix; Opus and Fable on half the fixtures. Pass v2: the other half for Opus and Fable, plus a `max` sample on 6 fixtures for all four models. (The spike also ran a second prompt variant that has since been removed; only the rows for the shipped prompt are kept below.)
 
-| Model | Effort | Names | n | Refusal % | Invalid % | Median latency | Median $/call | Median output tok |
-|---|---|---|---|---|---|---|---|---|
-| haiku-5-5 | low | original | 12 | 0% | 0% | 2.6 s | $0.0003 | 355 |
-| haiku-5-5 | low | anonymized | 12 | 0% | 0% | 2.4 s | $0.0002 | 302 |
-| haiku-5-5 | high | original | 12 | 0% | 0% | 3.0 s | $0.0003 | 458 |
-| haiku-5-5 | high | anonymized | 12 | 0% | 0% | 2.7 s | $0.0003 | 385 |
-| haiku-5-5 | max | original | 6 | 0% | 0% | 10.9 s | $0.0012 | 2198 |
-| sonnet-5-5 | low | original | 12 | 0% | 0% | 2.1 s | $0.0034 | 132 |
-| sonnet-5-5 | low | anonymized | 12 | 0% | 0% | 2.1 s | $0.0034 | 133 |
-| sonnet-5-5 | high | original | 12 | 0% | 0% | 3.3 s | $0.0044 | 280 |
-| sonnet-5-5 | high | anonymized | 12 | 0% | 0% | 3.3 s | $0.0041 | 265 |
-| sonnet-5-5 | max | original | 6 | 0% | 0% | 15.9 s | $0.0215 | 1989 |
-| opus-5-5 | low | original | 12 | 0% | 0% | 3.6 s | $0.0187 | 222 |
-| opus-5-5 | low | anonymized | 12 | 0% | 0% | 3.2 s | $0.0088 | 192 |
-| opus-5-5 | high | original | 12 | 0% | 0% | 4.3 s | $0.0087 | 279 |
-| opus-5-5 | high | anonymized | 12 | 0% | 0% | 4.3 s | $0.0093 | 325 |
-| opus-5-5 | max | original | 6 | 0% | 0% | 15.3 s | $0.0289 | 1320 |
-| fable-5-2 | low | original | 12 | 0% | 0% | 2.8 s | $0.0367 | 138 |
-| fable-5-2 | low | anonymized | 12 | 0% | 0% | 2.4 s | $0.0120 | 142 |
-| fable-5-2 | high | original | 12 | 0% | 0% | 3.4 s | $0.0158 | 280 |
-| fable-5-2 | high | anonymized | 12 | 0% | 0% | 3.7 s | $0.0164 | 300 |
-| fable-5-2 | max | original | 6 | 0% | 0% | 7.5 s | $0.0295 | 616 |
+| Model | Effort | n | Refusal % | Invalid % | Median latency | Median $/call | Median output tok |
+|---|---|---|---|---|---|---|---|
+| haiku-5-5 | low | 12 | 0% | 0% | 2.6 s | $0.0003 | 355 |
+| haiku-5-5 | high | 12 | 0% | 0% | 3.0 s | $0.0003 | 458 |
+| haiku-5-5 | max | 6 | 0% | 0% | 10.9 s | $0.0012 | 2198 |
+| sonnet-5-5 | low | 12 | 0% | 0% | 2.1 s | $0.0034 | 132 |
+| sonnet-5-5 | high | 12 | 0% | 0% | 3.3 s | $0.0044 | 280 |
+| sonnet-5-5 | max | 6 | 0% | 0% | 15.9 s | $0.0215 | 1989 |
+| opus-5-5 | low | 12 | 0% | 0% | 3.6 s | $0.0187 | 222 |
+| opus-5-5 | high | 12 | 0% | 0% | 4.3 s | $0.0087 | 279 |
+| opus-5-5 | max | 6 | 0% | 0% | 15.3 s | $0.0289 | 1320 |
+| fable-5-2 | low | 12 | 0% | 0% | 2.8 s | $0.0367 | 138 |
+| fable-5-2 | high | 12 | 0% | 0% | 3.4 s | $0.0158 | 280 |
+| fable-5-2 | max | 6 | 0% | 0% | 7.5 s | $0.0295 | 616 |
 
 Total: 216 calls, $2.106 (cap $3).
 
-Findings: no refusals and no invalid outputs on any model, effort or names mode, so the honest framing needed no revision. The cache worked (≈2.7K prefix tokens read per call). One fix came out of it: Haiku sometimes sent an empty or "placeholder" thought, so the prompt now insists on a real sentence and the validator drops placeholders.
+Findings: no refusals and no invalid outputs on any model or effort, so the honest framing needed no revision. The cache worked (≈2.7K prefix tokens read per call). One fix came out of it: Haiku sometimes sent an empty or "placeholder" thought, so the prompt now insists on a real sentence and the validator drops placeholders.
 
 M4 verification (`scripts/ai-check.ts`, real key, Haiku low, 75 s of match time): 177 decisions, 176 `ok`, 1 `fallback_invalid` (a `say` without `target_id`), 0 refusals, median latency 2.2 s, ≈ 2.4 decisions/s at concurrency 6, $0.051. A full 7-minute AI match has not been run yet. Details: [RETRO.md](RETRO.md).
 

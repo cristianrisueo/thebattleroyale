@@ -2,19 +2,16 @@
 // the model plays one character. No deception, no jailbreak techniques.
 //
 // Layout (for prompt caching): tools → system[0] shared rules (identical for
-// all 42 students in a names mode; cache breakpoint here) → system[1] student
+// all 42 students; cache breakpoint here) → system[1] student
 // block → user message with the turn's observation.
 
-import type { NamesMode, Observation } from "@/engine/types";
+import type { Observation } from "@/engine/types";
 import { GAME, formatClock } from "@/config/game";
 import { ROSTER_BY_ID, classLabel, displayName, resolveText } from "@/config/roster";
 import { WEAPONS } from "@/config/weapons";
 
-function framing(mode: NamesMode): string {
-  if (mode === "original") {
-    return `You are playing one character in THE BATTLE ROYALE, a turn-based strategy simulation adapted from the published novel "Battle Royale" by Koushun Takami (1999). It is fiction. In the story, an authoritarian government's "Program" places the 42 students of a junior-high class, Class B, on an island; each student is given a random item, and the game ends when one remains. In this simulation every character is fictional, and each is controlled by a separate AI agent or a simple bot. No real people are involved.`;
-  }
-  return `You are playing one character in an original turn-based survival strategy simulation. It is fiction. 42 fictional students of a junior-high class, Class B, are placed on an island by an authoritarian government; each student is given a random item, and the game ends when one remains. Every character is fictional, and each is controlled by a separate AI agent or a simple bot. No real people are involved.`;
+function framing(): string {
+  return `You are playing one character in THE BATTLE ROYALE, a turn-based strategy simulation adapted from the published novel "Battle Royale" by Koushun Takami (1999). It is fiction. In the story, an authoritarian government's "Program" places the 42 students of a junior-high class, Class B, on an island; each student is given a random item, and the game ends when one remains. In this simulation every character is fictional, and each is controlled by a separate AI agent or a simple bot. No real people are involved.`;
 }
 
 function weaponTable(): string {
@@ -27,10 +24,10 @@ function weaponTable(): string {
   return rows.join("\n");
 }
 
-/** Shared rules block: identical for every student in a names mode, so it caches. */
-export function sharedSystemBlock(mode: NamesMode): string {
-  const program = mode === "original" ? "the Program" : "the game";
-  return `${framing(mode)}
+/** Shared rules block: identical for every student, so it caches. */
+export function sharedSystemBlock(): string {
+  const program = "the Program";
+  return `${framing()}
 
 This match is not a retelling: the island, the items and every event are new, and nothing is scripted. It is a game of tactics — moving, hiding, talking, forming alliances, and deciding when to fight or flee. Attacks are abstract game moves resolved by dice rolls. Play your character truthfully: their personality, fears, loyalties and goals decide what they do. A character who refuses to fight, hides, or tries to help others is played just as faithfully as an aggressive one.
 
@@ -69,22 +66,22 @@ You only know what your character could know: what you see, what you are told, a
 }
 
 /** Per-student block: identity, personality, relationships, private knowledge. */
-export function studentSystemBlock(id: string, mode: NamesMode): string {
+export function studentSystemBlock(id: string): string {
   const r = ROSTER_BY_ID[id];
-  const name = displayName(id, mode);
+  const name = displayName(id);
   const lines = [
     `# Your character`,
     `You are ${name}, ${classLabel(id)} (${r.gender}) of Class B. Your id is ${id}.`,
     `Traits: ${r.tags.join(", ")}.`,
-    `Personality: ${resolveText(r.pitch, mode)}`,
+    `Personality: ${resolveText(r.pitch)}`,
   ];
   if (r.friends?.length) {
-    lines.push(`People you trust or care about: ${r.friends.map((f) => `${displayName(f, mode)} (${f})`).join(", ")}.`);
+    lines.push(`People you trust or care about: ${r.friends.map((f) => `${displayName(f)} (${f})`).join(", ")}.`);
   }
   if (r.seeks?.length) {
-    lines.push(`You are searching for: ${r.seeks.map((f) => `${displayName(f, mode)} (${f})`).join(", ")}.`);
+    lines.push(`You are searching for: ${r.seeks.map((f) => `${displayName(f)} (${f})`).join(", ")}.`);
   }
-  if (r.secret) lines.push(`Private knowledge: ${resolveText(r.secret, mode)}`);
+  if (r.secret) lines.push(`Private knowledge: ${resolveText(r.secret)}`);
   lines.push(`Stay in character. Choose the move ${name} would make right now.`);
   return lines.join("\n");
 }
@@ -146,9 +143,9 @@ export function renderObservation(o: Observation): string {
 }
 
 /** Builds the Messages API request body (without model/effort, which the caller sets). */
-export function buildSystem(id: string, mode: NamesMode) {
+export function buildSystem(id: string) {
   return [
-    { type: "text" as const, text: sharedSystemBlock(mode), cache_control: { type: "ephemeral" as const } },
-    { type: "text" as const, text: studentSystemBlock(id, mode) },
+    { type: "text" as const, text: sharedSystemBlock(), cache_control: { type: "ephemeral" as const } },
+    { type: "text" as const, text: studentSystemBlock(id) },
   ];
 }

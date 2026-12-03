@@ -13,7 +13,6 @@ Fan project, not affiliated with the author or publishers. Contains stylized, no
 - **Each student is an agent.** It decides from a partial observation: what it can see, its messages and alliance proposals, the zone announcements, and its last five moves. It answers with one `act` tool call: move, hide, attack, flee, pick up, propose or answer an alliance, say something, or wait. Each answer includes a one-line thought, shown on the student's file.
 - **Failures never stall a match.** A timeout, refusal, invalid answer or API error hands that one decision to the heuristic bot, and the outcome is logged. When the spend cap is reached, the bots take over for the rest of the match.
 - **Rules.** 7:00 match clock, departures every 0.75 s, forbidden zones announced 20 s before they activate, a stalemate rule, an endgame that shrinks to one sector, collars that detonate after 10 s in a forbidden zone, and every collar at once if more than one student is alive at 7:00.
-- **Anonymized mode** swaps in invented names and strips every reference to the novel, in both the prompts and the UI.
 - **Same seed, same island.** A seed fixes the weapons, departure order and zones. With bots, RERUN SAME SEED replays the exact match.
 
 ## Stack
@@ -28,7 +27,7 @@ src/render/   Pixi island scene + baked chart
 src/ui/       design-system components (also shown in /playground)
 src/store/    zustand store + game runner
 docs/         documentation (index: docs/README.md)
-scripts/      balance, refusal spike, screenshot loop, AI check, anonymized leak check, OG render, roster doc
+scripts/      balance, refusal spike, screenshot loop, AI check, OG render, roster doc
 ```
 
 ## Develop
@@ -45,7 +44,6 @@ Scripts (run with `npx tsx`):
 |---|---|
 | `scripts/balance.ts --n 60` | Headless bot matches: winner rate, median duration, decisions per match. |
 | `scripts/shots.ts [--only playground\|game] [--vp 1440x900]` | Screenshot loop for visual QA (needs the dev server). |
-| `scripts/anon-check.ts` | Scans anonymized prompts, observations and a full match log for novel references. |
 | `scripts/refusal-spike.ts` | M1 refusal spike across models and efforts (reads `BR_SPIKE_KEY`, budget-capped). |
 | `scripts/ai-check.ts` | One short, capped real AI match in the dev browser (reads `BR_SPIKE_KEY`; never prints it). |
 | `scripts/og.ts` | Renders `/og` to `public/og.png`. |

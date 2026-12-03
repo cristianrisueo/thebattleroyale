@@ -2,7 +2,7 @@
 // refusal spike so both exercise exactly the same request shape.
 
 import Anthropic from "@anthropic-ai/sdk";
-import type { ActInput, Effort, NamesMode, Observation } from "@/engine/types";
+import type { ActInput, Effort, Observation } from "@/engine/types";
 import { MAX_TOKENS, costUsd, timeoutMs, type Usage } from "@/config/models";
 import { ACT_TOOL, validateAct } from "./tool";
 import { buildSystem, renderObservation } from "./prompt";
@@ -47,12 +47,11 @@ export async function callAgent(opts: {
   model: string;
   effort: Effort;
   studentId: string;
-  mode: NamesMode;
   observation: Observation;
   signal?: AbortSignal;
   timeoutOverrideMs?: number;
 }): Promise<AgentCallResult> {
-  const { client, model, effort, studentId, mode, observation } = opts;
+  const { client, model, effort, studentId, observation } = opts;
   const started = Date.now();
   const limit = opts.timeoutOverrideMs ?? timeoutMs(model, effort);
   const controller = new AbortController();
@@ -65,7 +64,7 @@ export async function callAgent(opts: {
       {
         model,
         max_tokens: MAX_TOKENS[effort],
-        system: buildSystem(studentId, mode),
+        system: buildSystem(studentId),
         tools: [ACT_TOOL as unknown as Anthropic.Tool],
         tool_choice: { type: "auto", disable_parallel_tool_use: true },
         output_config: { effort },

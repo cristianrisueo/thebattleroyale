@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import type { Effort, NamesMode } from "@/engine/types";
+import type { Effort } from "@/engine/types";
 import { IconArrow, IconEye, IconEyeOff, IconShuffle } from "./icons";
 import { Button, Kanji, Label, Stamp, cx } from "./primitives";
 
@@ -23,8 +23,6 @@ export interface ConfigPanelProps {
   efforts: Effort[];
   effort: Effort;
   onEffort: (v: Effort) => void;
-  namesMode: NamesMode;
-  onNamesMode: (v: NamesMode) => void;
   seed: string;
   onSeed: (v: string) => void;
   onShuffle: () => void;
@@ -68,7 +66,7 @@ export function ConfigPanel(p: ConfigPanelProps) {
           </div>
           <div className="flex flex-col items-end gap-1 pt-0.5 text-right">
             <Kanji className="text-[15px] font-bold text-ink">許可申請</Kanji>
-            <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-ink-faint">Class B · 42 students</span>
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-faint">Class B · 42 students</span>
           </div>
         </header>
 
@@ -153,44 +151,22 @@ export function ConfigPanel(p: ConfigPanelProps) {
           </div>
         </section>
 
-        {/* 04-05 Names + seed */}
-        <section className="mt-3 grid grid-cols-[1fr_190px] gap-5">
-          <div>
-            <FieldLabel no="04">Names</FieldLabel>
-            <div className="mt-2 grid grid-cols-2 border border-ink/60">
-              {(["original", "anonymized"] as NamesMode[]).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => p.onNamesMode(m)}
-                  className={cx(
-                    "h-8 font-display text-[12px] font-medium uppercase tracking-[0.14em] transition-colors",
-                    p.namesMode === m ? "bg-ink text-paper" : "text-ink-soft hover:text-ink",
-                  )}
-                >
-                  {m === "original" ? "Original names" : "Anonymized"}
-                </button>
-              ))}
-            </div>
-            <div className="mt-1 font-mono text-[10px] leading-snug text-ink-faint">
-              {p.namesMode === "anonymized" ? "Same personalities, invented names, no reference to the novel." : "Characters from Koushun Takami's novel."}
-            </div>
+        {/* 04 Seed */}
+        <section className="mt-3">
+          <FieldLabel no="04">Seed</FieldLabel>
+          <div className="mt-1.5 flex items-center gap-1">
+            <input value={p.seed} onChange={(e) => p.onSeed(e.target.value.slice(0, 24))} spellCheck={false} className="field h-9 min-w-0 flex-1 text-[13px] uppercase tracking-[0.1em]" />
+            <button type="button" onClick={p.onShuffle} className="flex h-9 w-9 items-center justify-center text-ink-soft transition-colors hover:text-ink" aria-label="Shuffle seed">
+              <IconShuffle size={18} />
+            </button>
           </div>
-          <div>
-            <FieldLabel no="05">Seed</FieldLabel>
-            <div className="mt-1.5 flex items-center gap-1">
-              <input value={p.seed} onChange={(e) => p.onSeed(e.target.value.slice(0, 24))} spellCheck={false} className="field h-9 min-w-0 flex-1 text-[13px] uppercase tracking-[0.1em]" />
-              <button type="button" onClick={p.onShuffle} className="flex h-9 w-9 items-center justify-center text-ink-soft transition-colors hover:text-ink" aria-label="Shuffle seed">
-                <IconShuffle size={18} />
-              </button>
-            </div>
-          </div>
+          <div className="mt-1 font-mono text-[10px] leading-snug text-ink-faint">Fixes the issued items, the departure order and the forbidden zones.</div>
         </section>
 
-        {/* 06-07 Estimate + cap */}
+        {/* 05-06 Estimate + cap */}
         <section className="mt-4 grid grid-cols-[1fr_150px] items-end gap-5 border-t border-dashed rule-ink pt-3">
           <div>
-            <FieldLabel no="06">Estimated cost for this match</FieldLabel>
+            <FieldLabel no="05">Estimated cost for this match</FieldLabel>
             <div className="mt-1.5 flex items-baseline gap-2">
               {p.estimate ? (
                 <>
@@ -205,7 +181,7 @@ export function ConfigPanel(p: ConfigPanelProps) {
             </div>
           </div>
           <div>
-            <FieldLabel no="07">Spend cap</FieldLabel>
+            <FieldLabel no="06">Spend cap</FieldLabel>
             <div className="mt-1.5 flex items-baseline gap-1">
               <span className="font-mono text-[13px] text-ink-soft">$</span>
               <input

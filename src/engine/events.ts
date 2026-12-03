@@ -3,7 +3,7 @@
 // Documented in docs/EVENTS.md — keep the two in sync.
 
 import type { WeaponId } from "@/config/weapons";
-import type { ActionKind, DecisionTrigger, NamesMode, StudentId } from "./types";
+import type { ActionKind, DecisionTrigger, StudentId } from "./types";
 
 export type DecisionOutcome = "ok" | "heuristic" | "fallback_timeout" | "fallback_refusal" | "fallback_invalid" | "fallback_error";
 export type DeathCause = "combat" | "zone" | "collar";
@@ -17,7 +17,7 @@ interface Base {
 }
 
 export type GameEventBody =
-  | { type: "match_start"; seed: string; namesMode: NamesMode; aiEnabled: boolean; model: string | null; effort: string | null; weapons: Record<StudentId, WeaponId>; departureOrder: StudentId[] }
+  | { type: "match_start"; seed: string; aiEnabled: boolean; model: string | null; effort: string | null; weapons: Record<StudentId, WeaponId>; departureOrder: StudentId[] }
   | { type: "depart"; id: StudentId; weapon: WeaponId }
   | {
       type: "decision";

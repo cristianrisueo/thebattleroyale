@@ -10,13 +10,13 @@ Every event carries:
 | `seq` | number | Monotonic sequence number within the match (0, 1, 2, …). |
 | `type` | string | One of the types below. |
 
-Student ids are stable across names modes: `B06` = Boy No.6, `G11` = Girl No.11. Names are resolved at display time.
+Student ids are stable: `B06` = Boy No.6, `G11` = Girl No.11. Names are resolved at display time.
 
 ## Types
 
 | `type` | Fields | When |
 |---|---|---|
-| `match_start` | `seed`, `namesMode`, `aiEnabled`, `model`, `effort`, `weapons` (id → weapon), `departureOrder` (ids) | Once, at t=0. Weapons and departure order come only from the seed. |
+| `match_start` | `seed`, `aiEnabled`, `model`, `effort`, `weapons` (id → weapon), `departureOrder` (ids) | Once, at t=0. Weapons and departure order come only from the seed. |
 | `depart` | `id`, `weapon` | A student leaves the school (every 750 ms). |
 | `decision` | `id`, `trigger`, `action`, `thought`, `targetId?`, `sector?`, `message?`, `accept?`, `outcome`, `source`, `latencyMs?`, `usage?`, `costUsd?`, `detail?` | Every decision, AI or heuristic, after it is executed. `detail` explains a degraded action (target out of sight, too far to talk, …). |
 | `refusal` | `id`, `model`, `detail?` | The model refused (`stop_reason: "refusal"` or a text-only decline). The heuristic decides instead; a `decision` with `outcome: "fallback_refusal"` follows. |

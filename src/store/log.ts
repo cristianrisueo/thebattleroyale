@@ -6,7 +6,7 @@
 import { formatClock } from "@/config/game";
 import { WEAPONS } from "@/config/weapons";
 import type { GameEvent } from "@/engine/events";
-import type { NamesMode, StudentId } from "@/engine/types";
+import type { StudentId } from "@/engine/types";
 
 /** A piece of an entry's one-line description: text, a clickable student, or a clickable sector. */
 export type Seg = string | { id: StudentId } | { sector: string };
@@ -154,7 +154,6 @@ export class MatchLog {
   private bySeq = new Map<number, LogEntry>();
   private lastProposal = new Map<StudentId, LogEntry>();
 
-  constructor(readonly namesMode: NamesMode) {}
 
   get lastKey(): number {
     return this.key - 1;
@@ -174,10 +173,9 @@ export class MatchLog {
 
   /** Feed one event. Returns true when anything visible changed. */
   ingest(e: GameEvent): boolean {
-    const prog = this.namesMode === "anonymized" ? "exercise" : "Program";
     switch (e.type) {
       case "match_start":
-        this.add({ t: e.t, kind: "start", segs: [`The ${prog} begins. 42 students, seed ${e.seed}.`] });
+        this.add({ t: e.t, kind: "start", segs: [`The Program begins. 42 students, seed ${e.seed}.`] });
         break;
       case "depart": {
         // One batch for the whole departure: it moves to the top (newest) as students leave.
@@ -304,7 +302,7 @@ export class MatchLog {
         this.add({
           t: e.t,
           kind: "end",
-          segs: e.winnerId ? [{ id: e.winnerId }, ` is the survivor. The ${prog} is over at ${formatClock(e.durationMs)}.`] : [`No survivor. The ${prog} is over at ${formatClock(e.durationMs)}.`],
+          segs: e.winnerId ? [{ id: e.winnerId }, ` is the survivor. The Program is over at ${formatClock(e.durationMs)}.`] : [`No survivor. The Program is over at ${formatClock(e.durationMs)}.`],
         });
         break;
       default:
@@ -326,8 +324,8 @@ export class MatchLog {
 }
 
 /** Build a log from a finished or partial event list (playground, tests). */
-export function logFromEvents(events: GameEvent[], mode: NamesMode): MatchLog {
-  const log = new MatchLog(mode);
+export function logFromEvents(events: GameEvent[]): MatchLog {
+  const log = new MatchLog();
   for (const e of events) log.ingest(e);
   return log;
 }
