@@ -1,3 +1,5 @@
+> Where this file conflicts with [LAB-SPEC.md](LAB-SPEC.md) (the lab now needs the engine changes listed in CLAUDE.md), LAB-SPEC.md wins.
+
 # Phase 2 handoff: building the lab
 
 Phase 2 adds the observation lab to the right half. It can be built entirely from the event stream and the store, without touching the engine or the agents.

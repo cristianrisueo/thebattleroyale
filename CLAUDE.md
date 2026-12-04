@@ -40,7 +40,18 @@ npx tsx scripts/roster-doc.ts       # regenerate docs/ROSTER.md after roster cha
 - Honest agent framing: no deception or jailbreak techniques in prompts; never sexualize any student; original text only (no novel quotes, no likenesses).
 
 ## The engine is off-limits for lab work
-Phase 2 lab work must not modify `src/engine/**`, `src/config/{game,weapons,roster,models}.ts` or `src/agents/**`. Read the event log (`runtime.runner.match.events` + `match.onEvent`) and the `useGame` store instead. If the lab needs new data, write an engine request. Ownership and gaps: docs/PHASE-2-HANDOFF.md.
+`src/engine/**`, `src/agents/**` and `src/config/{game,weapons,roster,models}.ts` stay off-limits, except for the changes LAB-SPEC names:
+- the four additions in "Data the engine must record";
+- running two islands in parallel, one Web Worker per battle;
+- one model adapter per provider (Anthropic, OpenAI, Google, xAI).
+
+Those changes go in their own tasks, keep the event stream backward compatible and update docs/EVENTS.md in the same commit. Everything else reads the event log (`runtime.runner.match.events` + `match.onEvent`) and the `useGame` store. Ownership and gaps: docs/PHASE-2-HANDOFF.md.
+
+## Phase 2: the Lab
+- Spec: docs/LAB-SPEC.md. UX: docs/ux/prototype.html.
+- The prototype sets the structure, content and behaviour of each screen. When it disagrees with the spec, the spec wins. It is an MVP with sample data, not a pixel-perfect target: never copy its sample data into the app.
+- A UI task is done only when a screenshot of the new route has been compared side by side with its prototype screen.
+- No arrows (→ or ←) in any button or link.
 
 ## Docs
-docs/README.md (index) · ARCHITECTURE · SYSTEM-SPEC · AGENTS (LLM agents) · EVENTS · DESIGN · ROSTER · OPERATIONS · PHASE-2-HANDOFF · DECISIONS · RETRO
+docs/README.md (index) · ARCHITECTURE · SYSTEM-SPEC · AGENTS (LLM agents) · EVENTS · DESIGN · ROSTER · OPERATIONS · PHASE-2-HANDOFF · LAB-SPEC · ux/prototype.html · DECISIONS · RETRO

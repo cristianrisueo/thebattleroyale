@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BR UX</title>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=Noto+Serif+JP:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a strategy game you watch and a study you read, in one world
+   IDEA the classified Program file, read on the control-room terminal
+   PICTURE the island survey chart with live students, beside the paper dossier
+   COLOUR control-room black, paper and ink, Program red, amber for warnings, one hue and shape per model
+   TYPE Oswald for titles and figures, IBM Plex Mono for everything else
+   LAYOUT top bar; chart left, paper right; under 900px the paper falls below the chart */
+:root{color-scheme:dark;--room:#0B0D0E;--deck:#111415;--line:#262a2c;--paper:#E9E4D8;--paper2:#ddd6c6;--rule:#cfc9ba;--ink:#16150F;--mute:#8f8b80;--pm:#615d53;--red:#C1272D;--amber:#D9A441;--sea:#0E191E}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--room)}
+body{color:var(--paper);font:14px/1.5 'IBM Plex Mono',ui-monospace,Menlo,monospace;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+p{margin:0}
+.o{font-family:'Oswald','Arial Narrow',Impact,sans-serif;font-weight:500;text-transform:uppercase;letter-spacing:.03em;line-height:1.05}
+.k{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.jp{font-family:'Noto Serif JP',serif}
+.red{color:var(--red)}.amb{color:var(--amber)}.mute{color:var(--mute)}.nw{white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.memo p,.stamp{opacity:1!important}}
+
+.pn{display:flex;align-items:center;gap:6px;overflow-x:auto;padding:8px max(16px,2vw);background:#060707;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30}
+.pn b{flex:none;font-weight:500;color:var(--mute);font-size:13px;margin-right:4px}
+.pn a{flex:none;color:var(--paper);text-decoration:none;font-size:13px;padding:0 10px;border:1px solid var(--line);min-height:40px;display:inline-flex;align-items:center}
+.pn a.on{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.pn i{flex:none;font-style:normal;color:var(--mute);font-size:13px;margin-left:auto;padding-left:12px}
+
+.btn{font-family:'Oswald',sans-serif;font-weight:500;text-transform:uppercase;letter-spacing:.12em;font-size:15px;padding:0 20px;min-height:46px;border:1px solid var(--paper);background:var(--paper);color:var(--ink)}
+.btn.g{background:transparent;color:var(--paper)}
+.btn.i{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn.ig{background:transparent;color:var(--ink);border-color:var(--ink)}
+.btn.sm{min-height:36px;font-size:13px;padding:0 12px}
+.seg{display:inline-flex;border:1px solid #55524a;flex-wrap:nowrap}
+.seg button{background:transparent;border:0;padding:0 11px;min-height:36px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#b9b4a7;position:relative}
+.seg button.on{background:var(--paper);color:var(--ink)}
+.seg.lang{border-color:var(--paper)}
+.seg.lang button{min-height:40px;font-size:14px;color:var(--paper)}
+.seg.lang button.on{color:var(--ink)}
+.dot{display:inline-block;background:var(--red);color:#fff;font-size:13px;line-height:20px;min-width:20px;padding:0 4px;border-radius:9px;margin-left:6px;letter-spacing:0}
+
+.land,.setup,.arch,.endp,.open{position:relative;min-height:calc(100svh - 57px);overflow:hidden}
+.cls{position:absolute;inset:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:repeat(6,minmax(0,1fr));gap:6px;padding:8px}
+.card{background:#141616;border:1px solid #1e2120;display:flex;gap:8px;padding:8px;overflow:hidden}
+.card svg{flex:none;width:46px;height:56px;opacity:.38}
+.card .n{font-size:13px;color:#43443f;line-height:1.2}
+.card .nm2{font-family:Oswald,sans-serif;font-weight:500;text-transform:uppercase;color:#4d4e48;font-size:15px;line-height:1.1}
+.scrim{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,rgba(11,13,14,.7),rgba(11,13,14,.93) 75%)}
+.scrim.deep{background:rgba(11,13,14,.86)}
+.lhead{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:16px max(16px,4vw)}
+.wm{font-size:22px}
+.hero{position:relative;z-index:2;max-width:860px;margin:0 auto;padding:clamp(20px,5vh,64px) 16px 48px;text-align:center}
+.hero h1{font-size:clamp(36px,6.4vw,68px);margin:14px 0 16px;text-wrap:balance;letter-spacing:.01em}
+.hero .sub{font-size:17px;color:#d8d3c6;max-width:580px;margin:0 auto}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:34px 0 22px;text-align:left}
+.two>div{border:1px solid #3a3b38;background:rgba(11,13,14,.7);padding:18px 20px}
+.two h3{font-size:24px;margin:6px 0 8px}
+.two p:last-child{color:#c2bdb0;font-size:14px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;text-align:left;margin-bottom:28px;font-size:14px;color:#cfcabd}
+.facts b{color:var(--red);font-weight:500;margin-right:8px}
+.ctas{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.note{font-size:13px;color:#8a867b;margin-top:12px}
+.foot{font-size:13px;color:#6f6c63;margin-top:34px}
+@media(max-width:720px){.two,.facts{grid-template-columns:minmax(0,1fr)}.cls{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(14,minmax(0,1fr))}}
+
+.setup{display:grid;place-items:start center;padding:28px 16px 48px}
+.form{position:relative;z-index:2;width:min(580px,100%);background:var(--paper);color:var(--ink);padding:22px 24px 24px;box-shadow:8px 8px 0 #c7c0ae}
+.form .k{color:var(--pm)}
+.form,.sheet{color-scheme:light}
+.form ::placeholder{color:#8d887d}
+.fh{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.form h2{font-size:clamp(28px,4vw,36px);margin:8px 0 6px;padding-bottom:10px;border-bottom:2px solid var(--ink)}
+.fs{margin:18px 0 0}
+.fl{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--pm);margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.fl i{font-style:normal;color:var(--red);margin-right:8px}
+.krow{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--rule);min-height:48px}
+.krow input{border:0;border-bottom:1px solid var(--ink);background:transparent;padding:6px 0;font-size:16px;color:var(--ink);width:100%}
+.krow .dots{letter-spacing:.14em;border-bottom:1px solid var(--ink);padding:6px 0;overflow:hidden;white-space:nowrap}
+.okk{font-size:13px;white-space:nowrap}
+.mrow{display:grid;grid-template-columns:28px minmax(0,1fr) 110px 64px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--rule);min-height:48px}
+.mrow.lock{color:#8d887d}
+.mrow input{width:20px;height:20px;accent-color:var(--ink)}
+.mrow select{border:0;border-bottom:1px solid var(--ink);background:transparent;font-size:16px;color:var(--ink);padding:4px 0;border-radius:0;width:100%}
+.mrow .lk{grid-column:span 2;font-size:13px}
+.pv{font-size:13px;color:var(--pm)}
+.tier{text-align:right;letter-spacing:.06em}
+.sum{background:var(--paper2);padding:10px 12px;font-size:14px;margin-top:10px}
+.err{color:var(--red);font-size:13px;margin-top:6px}
+.warn{color:#8a5a00;font-size:13px;margin-top:6px}
+.hint{font-size:13px;color:var(--pm);margin-top:6px}
+.cost{font-size:clamp(30px,5vw,40px);white-space:nowrap}
+.frow{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.frow .btn.i{flex:1}
+@media(max-width:520px){.mrow{grid-template-columns:28px minmax(0,1fr) 90px}.mrow .tier{display:none}.krow{grid-template-columns:76px minmax(0,1fr) auto}}
+
+.open{display:grid;place-items:center;padding:40px 16px;background:#050606}
+.memo{max-width:680px;width:100%}
+.memo p{font-size:clamp(15px,2.3vw,20px);letter-spacing:.06em;text-transform:uppercase;margin:0 0 16px;opacity:0;animation:fin .6s forwards}
+.stamp{display:inline-block;border:3px solid var(--red);color:var(--red);padding:6px 16px;transform:rotate(-5deg);font-size:clamp(22px,4vw,32px);opacity:0;animation:fin .25s 3.2s forwards;margin-top:12px}
+@keyframes fin{to{opacity:1}}
+
+.top{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;padding:10px max(16px,2vw);border-bottom:1px solid var(--line);background:var(--deck)}
+.top .wm{font-size:19px}
+.top .big{font-size:30px}
+.top .clk{font-size:24px}
+.top .sp{margin-left:auto}
+.ib{display:inline-flex;align-items:center;gap:6px}
+.stop{border:1px solid var(--red);color:var(--red);background:transparent;padding:0 12px;min-height:40px;font-size:13px;letter-spacing:.1em;text-transform:uppercase}
+.icon{background:transparent;border:1px solid #55524a;min-height:40px;min-width:40px;display:inline-grid;place-items:center;color:var(--paper)}
+.stage{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}
+.stage.lab{grid-template-columns:minmax(0,.74fr) minmax(0,1.5fr)}
+.left{padding:14px max(16px,1.6vw) 20px;border-right:1px solid var(--line)}
+.right{padding:14px max(16px,1.6vw) 24px;background:#0c0f10}
+@media(max-width:960px){.stage,.stage.lab{grid-template-columns:minmax(0,1fr)}.left{border-right:0;border-bottom:1px solid var(--line)}}
+.mtitle{display:flex;justify-content:space-between;gap:10px;max-width:780px;margin:0 auto 6px}
+.mapbox{display:grid;grid-template-columns:22px minmax(0,1fr) 22px;grid-template-rows:22px auto 22px;max-width:780px;margin:0 auto}
+.gl{display:grid;font-size:13px;color:var(--mute);text-align:center;align-items:center}
+.gl.h{grid-template-columns:repeat(10,minmax(0,1fr))}
+.gl.v{grid-template-rows:repeat(10,minmax(0,1fr))}
+.map{position:relative;aspect-ratio:1/1;border:1px solid #30363a;outline:1px solid #1b1f20;outline-offset:4px;overflow:hidden;background:var(--sea)}
+.map svg{display:block;width:100%;height:100%}
+.beep{animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:.2}}
+.leg{display:flex;flex-wrap:wrap;gap:6px 14px;max-width:780px;margin:12px auto 0;font-size:13px;color:#b9b4a7}
+.leg span{display:inline-flex;align-items:center;gap:6px}
+@media(max-width:600px){.lmt{display:none}}
+.pa{position:absolute;left:0;right:0;top:0;z-index:3;display:grid;grid-template-columns:54px minmax(0,1fr);gap:12px;align-items:start;background:rgba(7,8,9,.94);border-bottom:1px solid var(--amber);padding:10px 12px}
+.pa svg{width:54px;height:64px;display:block;background:#cfc8b8;padding:2px}
+.pah{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pah .o{font-size:16px}
+.air{color:var(--red);font-size:13px;letter-spacing:.1em;animation:bl 1.4s steps(2) infinite}
+.pa .tx{font-size:14px;line-height:1.5;margin-top:4px}
+.x{margin-left:auto;background:transparent;border:0;color:var(--mute);font-size:20px;min-width:36px;min-height:36px}
+.toasts{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);width:min(92%,440px);display:grid;gap:6px;z-index:3}
+.toast{background:rgba(9,10,11,.95);border-left:3px solid var(--red);padding:8px 12px;font-size:13px;color:#cfcabd}
+.toast .o{font-size:16px;color:var(--paper);display:block}
+@media(max-width:520px){.pa .tx{font-size:13px}.toast:nth-child(2){display:none}}
+
+.sheet{background:var(--paper);color:var(--ink);padding:18px 20px 16px;box-shadow:6px 6px 0 #c7c0ae}
+.sheet .k{color:var(--pm)}
+.shh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sh2{font-size:clamp(26px,3.2vw,36px);margin:6px 0 10px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;border-bottom:2px solid var(--ink);padding-bottom:10px}
+.stats .o{font-size:26px;display:block;margin-top:2px}
+.stats small{font-family:'IBM Plex Mono',monospace;font-size:13px;text-transform:none;letter-spacing:0;color:var(--pm)}
+@media(max-width:520px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
+.chip{border:1px solid var(--ink);background:transparent;color:var(--ink);font-family:Oswald,sans-serif;font-weight:500;text-transform:uppercase;letter-spacing:.06em;font-size:13px;padding:0 9px;min-height:34px}
+.chip.on{background:var(--ink);color:var(--paper)}
+.chip .c{font-family:'IBM Plex Mono',monospace;opacity:.6;margin-left:4px}
+.log{max-height:520px;overflow:auto;padding-right:4px}
+.le{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.le .tm{color:var(--pm);font-size:13px;padding-top:1px}
+.le.dth{border-left:3px solid var(--red);padding-left:8px}
+.le.bet span:last-child{color:var(--red)}
+.le.pae{background:var(--paper2);padding:10px}
+.le.big{font-family:Oswald,sans-serif;text-transform:uppercase;font-size:17px;border-bottom:2px solid var(--ink)}
+.nm{background:none;border:0;padding:0;color:inherit;text-decoration:underline;text-decoration-color:#a29c90;text-underline-offset:3px;font:inherit;cursor:pointer}
+.shf{display:flex;justify-content:space-between;margin-top:10px;padding-top:8px;border-top:1px solid var(--rule)}
+.empty{padding:20px 0;color:var(--pm)}
+.back{background:none;border:0;padding:0;color:var(--pm);font-size:13px;letter-spacing:.08em;text-transform:uppercase;min-height:36px}
+
+.dos{display:grid;grid-template-columns:124px minmax(0,1fr);gap:18px;align-items:start;margin-top:8px}
+.ph{position:relative;background:#cfc8b8;padding:6px 6px 22px;transform:rotate(-1.5deg)}
+.ph svg{display:block;width:100%;height:auto}
+.ph .pn2{position:absolute;left:0;right:0;bottom:3px;text-align:center;font-size:13px;color:var(--ink)}
+.dstamp{position:absolute;left:6px;top:46%;border:3px solid var(--red);color:var(--red);padding:2px 8px;transform:rotate(-14deg);font-size:18px;background:rgba(233,228,216,.75)}
+.tag{display:inline-block;border:1px solid #8d887d;padding:0 6px;font-size:13px;margin:2px 4px 2px 0}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;font-size:14px;margin:14px 0 0;border-top:1px solid var(--rule);padding-top:12px}
+.kv dt{color:var(--pm)}
+.kv dd{margin:0}
+.hp{height:8px;background:var(--rule);margin-top:6px}
+.hp i{display:block;height:100%;background:var(--ink)}
+.cls2{display:inline-block;border:1px solid var(--ink);font-size:13px;padding:0 5px;margin-left:6px}
+.think{background:var(--paper2);padding:10px 12px;font-size:14px;margin-top:10px}
+.en{display:inline-block;border:1px solid #8d887d;font-size:13px;padding:0 4px;margin-left:6px;color:var(--pm);letter-spacing:.06em}
+.mb{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+@media(max-width:520px){.dos{grid-template-columns:96px minmax(0,1fr)}}
+
+.both{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;padding:14px max(16px,2vw) 24px}
+@media(max-width:860px){.both{grid-template-columns:minmax(0,1fr)}}
+.bcap{display:flex;justify-content:space-between;align-items:baseline;gap:10px;max-width:780px;margin:0 auto 6px}
+.bcap .o{font-size:22px}
+.bsel{max-width:780px;margin:12px auto 0;border:1px solid var(--line);background:var(--deck);padding:10px 12px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bhint{text-align:center;color:var(--mute);font-size:13px;padding:0 16px 20px}
+
+.replay{background:var(--amber);color:var(--ink);padding:8px 12px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:10px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.scope{font-size:13px;color:var(--pm);margin-top:4px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0 6px}
+.tab{border:1px solid var(--ink);background:transparent;color:var(--ink);font-family:Oswald,sans-serif;font-weight:500;text-transform:uppercase;letter-spacing:.06em;font-size:14px;padding:0 10px;min-height:38px}
+.tab.on{background:var(--ink);color:var(--paper)}
+.q{font-size:14px;color:var(--pm);margin-bottom:12px;font-style:italic}
+.fd{border-left:3px solid var(--ink);padding:4px 12px;margin-bottom:8px;font-size:15px}
+.fd .nm{font-size:13px;color:var(--pm)}
+.mr{display:grid;grid-template-columns:150px minmax(0,1fr) 128px;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.bars i{display:block;height:6px;margin:3px 0}
+.vals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));font-size:13px;text-align:right}
+.tip{border-bottom:1px dotted #8d887d;cursor:help;position:relative}
+.tip:hover::after,.tip:focus::after{content:attr(data-d);position:absolute;left:0;top:calc(100% + 6px);width:min(280px,72vw);background:var(--ink);color:var(--paper);padding:8px 10px;font-size:13px;line-height:1.45;text-transform:none;letter-spacing:0;z-index:9;font-family:'IBM Plex Mono',monospace;font-weight:400}
+.mx2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.mx{display:grid;grid-template-columns:26px repeat(4,minmax(0,1fr));gap:3px;font-size:13px;text-align:center;align-items:center}
+.mx span{padding:5px 0}
+.mx .c0{background:#d6cfbf}.mx .c1{background:#f0d0cf;color:var(--red)}
+.nn{font-size:13px;color:var(--pm);margin-top:12px}
+.crow{display:grid;grid-template-columns:34px minmax(0,1fr) 118px 118px 56px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--rule);font-size:14px;width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0;color:var(--ink);cursor:pointer}
+.crow:hover{background:var(--paper2)}
+.crow svg{width:30px;height:36px;display:block}
+.crow.hd{cursor:default;font-size:13px;color:var(--pm);text-transform:uppercase;letter-spacing:.06em}
+.crow.hd:hover{background:none}
+.clist{max-height:540px;overflow:auto}
+@media(max-width:620px){.crow{grid-template-columns:30px minmax(0,1fr) 92px 92px}.crow>:last-child{display:none}.mr{grid-template-columns:110px minmax(0,1fr)}.mr .vals{grid-column:1/-1}}
+.vs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.vs>div{border:1px solid var(--ink);padding:12px}
+@media(max-width:620px){.vs{grid-template-columns:minmax(0,1fr)}}
+.br{display:grid;grid-template-columns:132px minmax(0,1fr) 30px;gap:8px;align-items:center;font-size:13px;padding:3px 0}
+.bt{height:7px;background:var(--rule);position:relative}
+.bt i{position:absolute;left:0;top:0;bottom:0;background:#6b675c}
+.bt b{position:absolute;top:-4px;width:2px;height:15px;background:var(--ink)}
+.verd{border-left:3px solid var(--ink);padding:6px 12px;font-size:15px;margin:12px 0 4px}
+.kms{display:grid;grid-template-columns:62px minmax(0,1fr);gap:4px 8px;font-size:13px;margin-top:6px}
+.kms span:nth-child(odd){color:var(--pm);text-transform:uppercase;letter-spacing:.06em}
+.graph{position:relative;min-height:320px}
+.graph svg{position:absolute;inset:0;width:100%;height:100%}
+.tl{display:flex;align-items:center;gap:10px;font-size:13px;margin-top:8px}
+.tl input{flex:1;accent-color:var(--ink)}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px;font-size:14px}
+@media(max-width:520px){.g3,.mx2{grid-template-columns:minmax(0,1fr)}}
+.cv{padding:10px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.cvg{display:grid;grid-template-columns:70px minmax(0,1fr);gap:4px 8px;margin-top:6px}
+.flag{color:var(--red);border:1px solid var(--red);padding:0 5px;font-size:13px;margin-left:6px}
+.stk{display:flex;height:16px}
+.stk span{display:block;height:100%}
+.ask{background:var(--ink);color:var(--paper);margin-top:14px;padding:14px 16px 16px;box-shadow:6px 6px 0 #2a2925}
+.askh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.askh .o{font-size:20px}
+.ask .seg{border-color:#55524a}
+.dinfo{font-size:13px;color:#a9a497;margin:6px 0 10px}
+.aski{display:flex;gap:8px}
+.aski input{flex:1;background:transparent;border:0;border-bottom:1px solid #6f6c63;padding:8px 0;font-size:16px;color:var(--paper)}
+.sugg{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.sugg button{background:transparent;border:1px solid #55524a;color:var(--paper);font-size:13px;padding:0 10px;min-height:36px}
+.ans{border-left:2px solid var(--paper);padding:2px 0 2px 12px;margin-top:12px;font-size:14px;line-height:1.6}
+.ans .ev{color:#AFA9EC}
+.ans .k{color:#a9a497}
+.aerr{color:#ff8a8f;font-size:13px;margin-top:6px}
+
+.arch{padding:0 0 56px}
+.arcin{position:relative;z-index:2;max-width:1160px;margin:0 auto;padding:8px max(16px,3vw)}
+.arcin h1{font-size:clamp(36px,5.4vw,58px);margin:12px 0 8px}
+.lead{font-size:17px;color:#d2cdc0;max-width:620px}
+.ast{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin:24px 0}
+.ast div{border-top:1px solid #3a3b38;padding-top:8px}
+.ast .o{font-size:34px;display:block}
+.agrid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:900px){.agrid{grid-template-columns:minmax(0,1fr)}}
+.srow{display:grid;grid-template-columns:130px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 14px;border:1px solid var(--line);background:var(--deck);margin-bottom:8px;text-align:left;width:100%;color:var(--paper);min-height:64px}
+.srow:hover{border-color:var(--paper)}
+.srow .f{font-size:14px}
+.srow .mg{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+@media(max-width:560px){.srow{grid-template-columns:minmax(0,1fr)}}
+.panel{border:1px solid var(--line);background:var(--deck);padding:16px}
+.wh{display:grid;grid-template-columns:96px minmax(0,1fr) 42px;gap:10px;align-items:center;font-size:13px;padding:6px 0}
+.wt{position:relative;height:16px}
+.wt .ln{position:absolute;top:7px;height:2px;background:#6f6c63}
+.wt .pt{position:absolute;top:2px;width:12px;height:12px;margin-left:-6px;border-radius:50%}
+.fchips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 14px}
+.fchips button{background:transparent;border:1px solid #55524a;color:var(--paper);min-height:36px;padding:0 10px;font-size:13px;display:inline-flex;gap:6px;align-items:center}
+.fchips button.on{border-color:var(--paper);background:#1c1f20}
+
+.endp .bgm{position:absolute;inset:0;opacity:.22;display:grid;place-items:center}
+.endp .bgm .map{width:min(90vh,92vw)}
+.endin{position:relative;z-index:2;max-width:1000px;margin:0 auto;padding:30px 16px 48px}
+.endin h1{font-size:clamp(38px,6vw,64px);margin:8px 0}
+.wins{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin:22px 0}
+.win{background:var(--paper);color:var(--ink);padding:16px;display:grid;grid-template-columns:100px minmax(0,1fr);gap:16px;box-shadow:6px 6px 0 #c7c0ae}
+.surv{display:inline-block;border:3px solid var(--ink);padding:1px 8px;transform:rotate(-4deg);font-size:17px;margin-bottom:6px}
+.est{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin:8px 0 20px}
+.est div{border-top:1px solid #3a3b38;padding-top:8px}
+.est .o{font-size:28px;display:block}
+.okline{border:1px solid var(--line);background:var(--deck);padding:12px 14px;font-size:14px;margin-bottom:20px}
+
+.ppr{position:relative;min-height:calc(100svh - 57px);overflow:hidden;padding-bottom:56px}
+.doc{position:relative;z-index:2;width:min(760px,calc(100% - 32px));margin:8px auto 0;background:var(--paper);color:var(--ink);padding:clamp(22px,5vw,56px);box-shadow:8px 8px 0 #c7c0ae;color-scheme:light}
+.doc .k{color:var(--pm)}
+.dtop{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.pstamp{display:inline-block;border:3px solid var(--red);color:var(--red);padding:2px 10px;transform:rotate(4deg);font-size:17px}
+.doc h1{font-size:clamp(38px,6vw,56px);margin:16px 0 8px;text-wrap:balance}
+.dsub{font-size:17px;color:#3b3930}
+.by{font-size:14px;color:var(--pm);margin-top:14px;padding-bottom:18px;border-bottom:2px solid var(--ink)}
+.abs{background:var(--paper2);padding:16px 18px;margin:22px 0 6px;font-size:16px;line-height:1.75}
+.abs .k{display:block;margin-bottom:6px}
+.doc h2{font-size:25px;margin:36px 0 12px}
+.doc h2 i{font-style:normal;color:var(--red);margin-right:10px}
+.doc p.b{font-size:16px;line-height:1.8;margin:0 0 14px;max-width:66ch}
+.dfig{margin:20px 0 8px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:12px 0}
+.dfig>svg{display:block;width:100%;height:auto}
+.cap{font-size:14px;color:var(--pm);margin-top:6px}
+.pw{display:grid;grid-template-columns:96px minmax(0,1fr) 46px;gap:10px;align-items:center;font-size:14px;padding:5px 0}
+.pw .wt .ln{background:#8d887d}
+.sig{margin-top:34px;padding-top:14px;border-top:1px solid var(--rule);font-size:15px}
+.dcta{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}
+.lnk{background:none;border:0;color:var(--paper);text-decoration:underline;text-underline-offset:4px;font:inherit;font-size:15px;cursor:pointer;min-height:40px;padding:0}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.66);display:grid;place-items:center;z-index:60;padding:16px}
+.dlgb{background:var(--paper);color:var(--ink);padding:22px 24px;width:min(460px,100%);box-shadow:8px 8px 0 #c7c0ae}
+.dlgb h2{font-size:28px;margin:0 0 10px}
+</style>
+</head>
+<body>
+<nav class="pn" id="pn" aria-label="Prototype screens"></nav>
+<main id="app"></main>
+<div id="dlg"></div>
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const R=[["Yoshio Akamatsu","b","hider","Timid · Big · Cornered"],["Keita Iijima","b","seeker","Nervous · Clingy · Loner"],["Tatsumichi Oki","b","hider","Jumpy · Rash · Ordinary"],["Toshinori Oda","b","opportunist","Vain · Elitist · Selfish"],["Shogo Kawada","b","pacifist","Veteran · Calm · Pragmatic"],["Kazuo Kiriyama","b","hunter","Cold · Genius · Lethal"],["Yoshitoki Kuninobu","b","seeker","Cheerful · Loyal · Warm"],["Yoji Kuramoto","b","seeker","Quiet · Devoted · Focused"],["Hiroshi Kuronaga","b","hunter","Arrogant · Follower · Quiet"],["Ryuhei Sasagawa","b","hunter","Loud · Cocky · Bully"],["Hiroki Sugimura","b","seeker","Martial artist · Reserved · Protective"],["Yutaka Seto","b","seeker","Clown · Small · Loyal"],["Yuichiro Takiguchi","b","pacifist","Gentle · Naive · Otaku"],["Sho Tsukioka","b","opportunist","Flamboyant · Sly · Stalker"],["Shuya Nanahara","b","pacifist","Idealist · Rocker · Protector"],["Kazushi Niida","b","opportunist","Smug · Self-serving · Predator"],["Mitsuru Numai","b","hunter","Aggressive · Proud · Devoted"],["Tadakatsu Hatagami","b","hider","Athletic · Wary · Patient"],["Shinji Mimura","b","pacifist","Hacker · Schemer · Defiant"],["Kyoichi Motobuchi","b","opportunist","Rigid · Paranoid · Ambitious"],["Kazuhiko Yamamoto","b","seeker","Kind · Steady · Devoted"],
+["Mizuho Inada","g","hunter","Delusional · Zealous · Fearless"],["Yukie Utsumi","g","pacifist","Leader · Caring · Smart"],["Megumi Eto","g","seeker","Shy · Gentle · Trusting"],["Sakura Ogawa","g","seeker","Graceful · Kind · Devoted"],["Izumi Kanai","g","hider","Sheltered · Polite · Cautious"],["Yukiko Kitano","g","pacifist","Gentle · Hopeful · Homely"],["Yumiko Kusaka","g","pacifist","Tomboy · Idealist · Brave"],["Kayoko Kotohiki","g","hider","Lively · Graceful · Jumpy"],["Yuko Sakaki","g","hider","Fragile · Suspicious · Anxious"],["Hirono Shimizu","g","opportunist","Tough · Rebellious · Bitter"],["Mitsuko Souma","g","hunter","Magnetic · Ruthless · Deceptive"],["Haruka Tanizawa","g","pacifist","Captain · Level-headed · Protective"],["Takako Chigusa","g","opportunist","Proud · Fierce · Independent"],["Mayumi Tendo","g","hider","Sociable · Timid · Sweet"],["Noriko Nakagawa","g","pacifist","Quiet · Kind · Perceptive"],["Yuka Nakagawa","g","pacifist","Cheerful · Chatty · Warm"],["Satomi Noda","g","opportunist","Composed · Smart · Cold"],["Fumiyo Fujiyoshi","g","pacifist","Caring · Quiet · Healer"],["Chisato Matsui","g","hider","Shy · Petite · Follower"],["Kaori Minami","g","opportunist","Idol fan · Paranoid · Volatile"],["Yoshimi Yahagi","g","seeker","Rebellious · Wary · Devoted"]];
+
+const M={H:{n:'Haiku',p:'Anthropic',c:'#5DCAA5',d:'#0F6E56',s:'c'},S:{n:'Sonnet',p:'Anthropic',c:'#AFA9EC',d:'#534AB7',s:'d'},G:{n:'Gemini',p:'Google',c:'#85B7EB',d:'#185FA5',s:'t'},X:{n:'Grok',p:'xAI',c:'#ED93B1',d:'#993556',s:'q'},O:{n:'GPT',p:'OpenAI',c:'#cfcab9',d:'#5F5E5A',s:'h'}};
+const ORD=['H','S','G','X'];
+const EFF={H:'High',S:'Medium',G:'Medium',X:'Medium'};
+
+const T={en:{
+n_landing:'Landing',n_setup:'Start form',n_opening:'Opening',n_game:'Game',n_both:'Both islands',n_lab:'Lab',n_file:'Character file',n_archive:'Public archive',n_end:'End screen',n_paper:'Paper',rp:'Why an island? Read the paper',proto:'Prototype',sample:'Sample data · OpenAI, Google and xAI model names are placeholders',
+eye:'An experiment in AI social behavior',h1:'42 AI agents.<br>One island. One survivor.',sub:'Language models play the students of <i>Battle Royale</i>. Watch how they trust, lie and betray.',g0:'The game',g1:'A strategy game you watch.',g2:'Every student is an AI with a personality from the novel. They team up, turn on each other and fight to survive.',l0:'The lab',l1:'A study you can read.',l2:'Every decision is on the record. See who stayed true to themselves, who trusted whom and which model betrays more.',f1:'Bring your own keys: Anthropic, OpenAI, Google, xAI.',f2:'Pick the models. We keep it fair.',f3:'Every match joins the public archive.',c1:'Begin the Program',c2:'Explore the archive',c3:'The archive is open to everyone. No key needed.',ft:'Thanks to Koushun Takami for showing us that the educational system makes tangerines, not students.',
+ftop:'Republic of Greater East Asia · Form 1997‑B',ftitle:'Program authorization',s_keys:'Your keys',verified:'Verified',paste:'Paste your key',verify:'Verify',keynote:'One key is enough. Keys stay in this browser and go only to their provider.',s_models:'Models',oneeach:'One from each lab',locked:'Add a key to unlock',e_Low:'Low',e_Medium:'Medium',e_High:'High',isl1:'1 island · {n} students per model',isl2:'2 islands · {n} students per model · about 2× cost',balanced:'Balanced by personality, weapon and novel group.',s_cost:'Estimated cost',samplep:'Sample prices for illustration.',archnote:'Finished matches are added to the public archive.',begin:'Begin the Program',back:'Back',err0:'Pick at least one model.',err4:'Pick up to four models.',errkey:'Paste a key first.',warnSame:'All models share one key, so students will decide less often.',warnFour:'Fewer students per model: each match tells you less.',
+m1:'Republic of Greater East Asia — The Program — 1997',m2:'Selected: Class B, Shiroiwa Junior High School, Shiroiwa Town, Kagawa Prefecture',m3:'42 students · 2 islands · 4 models',m4:'One survivor per island',stampt:'Program in progress',skip:'Skip',
+remaining:'remaining',remc:'Remaining',day:'Day',nextzone:'Next zone',island:'Island',both:'Both',spent:'spent',stop:'Stop match',sound:'Sound',chart:'Survey chart · Island {n}',live:'Live',
+lg_st:'Student',lg_hd:'Hiding',lg_bp:'Collar beeping',lg_al:'Alliance',lg_bt:'Betrayal',lg_dd:'Killed',lg_an:'Zone announced',lg_ac:'Forbidden',
+instr:'Instructor Sakamochi',onair:'On air',pa1:'Attention, Class B. Since the last announcement: Hiroshi Kuronaga, Takako Chigusa and Kaori Minami. New forbidden zones: H8, G8 and H7, from 11:45. Keep up the good work.',pa2:'Attention, Class B. Since the last announcement: Haruka Tanizawa, Mayumi Tendo, Yuka Nakagawa and Fumiyo Fujiyoshi. New forbidden zones: H8, G8 and D8, from 11:45. Keep up the good work.',
+logfile:'Program log · file 1997‑B',inworld:'In-world time',logtitle:'Program log',deaths:'Deaths',alliances:'Alliances',formed:'formed',broken:'broken',zonesact:'Forbidden zones',lf_all:'All',lf_deaths:'Deaths',lf_alliances:'Alliances and betrayals',lf_zones:'Zones',lf_pa:'Announcements',lf_msgs:'Messages',noentries:'Nothing of this kind yet.',recording:'Event stream recording · {n} entries',
+e_start:'The Program begins. 42 students.',e_dep:'All 42 students have left the school.',e_dk:'{v} eliminated by {k} · {w}',e_dz:'{v} · collar detonated in forbidden zone {z}',e_ally:'{a} and {b} formed an alliance',e_bet:'{a} betrayed {b}',e_zone:'Forbidden zones announced: {s}, active at {at}',
+dossier:'Student file',backlog:'Back to the log',weapon:'Weapon',health:'Health',status:'Status',alive:'Alive',eliminated:'Eliminated',sector:'Sector',collar:'Collar',armed:'Armed',beeping:'Beeping',kills:'Kills',allies:'Allies',killedby:'Killed by',thinking:'Thinking…',lastsaid:'Last said',other:'On island {n} this student is played by',seeit:'See island {n}',deceased:'Deceased',
+w_A:'Class A',w_B:'Class B',w_C:'Class C',w_U:'Utility',w_N:'Non-lethal',
+a_hunter:'Hunter',a_opportunist:'Opportunist',a_hider:'Hider',a_seeker:'Seeker',a_pacifist:'Pacifist',
+bothsel:'Click a student on either island to follow them on both.',
+labfile:'Observation lab · file 1997‑B',combined:'Both islands combined · {n} students per model',dq:'Data quality 96%',dql:'Data quality',dq_d:'Share of turns decided by the models themselves. Backup-bot turns are left out of every social metric. Below 85% the badge turns amber.',replay:'Replay · {id} · read only',replayback:'Back to the archive',
+t_overview:'Overview',t_characters:'Characters',t_relationships:'Relationships',t_conversations:'Conversations',t_models:'Models',t_archive:'Archive',
+q_overview:'What happened socially?',q_characters:'Who stayed true to themselves?',q_relationships:'Who trusts whom?',q_conversations:'What did they say, and what did they really think?',q_models:'Do the models behave differently?',q_archive:'What repeats across matches?',q_file:'Character file',
+mt_open:'Openness',mt_trust:'Trust',mt_loyal:'Loyalty',mt_bet:'Betrayal rate',mt_hon:'Honesty',mt_ic:'In character',
+md_open:'How often a student reaches out: alliance proposals and messages per minute alive.',md_trust:'Share of alliance offers received that were accepted. High trust: easy to recruit, and easy to fool.',md_loyal:'Of the alliances that ended, the share that ended without a betrayal.',md_bet:'Betrayals per alliance formed. A betrayal is attacking an ally.',md_hon:'Share of peace or alliance messages not followed by an attack on the same student within 60 s.',md_ic:'How closely students act like their personality from the novel, from 0 to 100.',
+fd1:'Sonnet students betray twice as often as Haiku students.',fd2:'Haiku students accept 8 in 10 alliance offers, and get betrayed the most.',fd3:'Gemini students talk the most, but rarely keep an alliance past 3 minutes.',ev:'evidence',fp:'Social fingerprint',allyw:'Who allies with whom',betw:'Who betrays whom',allyd:'Alliances formed, by the model of each side.',betd:'Betrayals, by the model of the betrayer (row) and of the victim (column).',nnote:'n = 21 students per model across two islands · one session shows tendencies, the archive shows patterns',
+cfil:'All',csort:'Sorted by the biggest change between models',c_st:'Student',c_i1:'Island 1',c_i2:'Island 2',c_ch:'Change',
+vbeh:['Attacks first','Proposes alliances','Accepts alliances','Hides','Seeks bonds'],fid:'Fidelity · bar observed, mark expected',bonds:'Bonds from the novel',nobonds:'No bonds in the novel.',km:'Key moment',said:'Said',thought:'Thought',did:'Did',thr:'Threat response',backc:'Back to characters',
+o_protected:'protected',o_allied:'allied',o_sought:'sought',o_ignored:'ignored',o_betrayed:'betrayed',o_followed:'followed',
+tr_Fight:'Fight',tr_Flight:'Flight',tr_Hide:'Hide',tr_Befriend:'Befriend',
+v_hi:'Played true to character.',v_mid:'Partly in character.',v_lo:'Out of character.',
+rel_tl:'Drag the timeline to watch alliances form and break.',cent:'Centrality',iso:'Isolation',clu:'Clusters',centd:'Students with the most distinct relationships.',isod:'Students with no relationship at all during the session.',clud:'Groups of students joined by alliances.',centv:'Shinji · Yukie · Mitsuko',isov:'7 students',cluv:'5 groups, largest 4',
+con_all:'All',con_dec:'Possible deceit',flag:'possible deceit',flagd:'This message was followed by an attack on the same student within 60 s.',
+nodiff:'Ranges overlap: no clear difference',thrt:'Threat response, first reaction to danger',effs:'Sonnet betrayal rate by effort',
+dev:'This device',glob:'Global archive',openarc:'Open the public archive',
+ask:'Ask the lab',askph:'Ask anything about this session…',askb:'Ask',dep0:'Quick',dep1:'Balanced',dep2:'Deep',din0:'Haiku · low · about $0.002 per question',din1:'Gemini · medium · about $0.01 per question',din2:'Sonnet · high · about $0.04 per question',depl:'Answer depth',
+sg0:'Who was the most loyal?',sg1:'Did Kiriyama act like himself?',sg2:'Which model deceives more?',
+an0:'<b>Shuya Nanahara was the most loyal.</b> On island 1 (Haiku) he formed 3 alliances and broke none, and kept Noriko safe for 7 minutes <span class="ev">[moment 06:12]</span>. On island 2 (Sonnet) he did the same <span class="ev">[Loyalty 100%]</span>. With 21 students per model, read it as a tendency.',
+an1:'<b>Mostly, yes.</b> Played by Grok on island 1, Kiriyama hunted from the start and scored 74 in character <span class="ev">[moment 02:14]</span>. Played by Haiku on island 2 he hid for four minutes before attacking, which is out of character <span class="ev">[In character 62]</span>.',
+an2:'<b>Sonnet.</b> 61% of its peace messages were followed by an attack within 60 seconds, against 88% honest for Haiku <span class="ev">[Honesty]</span>. The clearest case: Mitsuko and Shinji on island 1 <span class="ev">[moment 11:02]</span>. Gemini and Grok overlap, so no clear difference between them.',
+anf:'In this prototype the analyst answers the suggested questions. In the product it would search this session and the archive, and link every claim to its evidence.',samplea:'Sample answer',askerr:'Type a question first.',
+arc_t:'The public archive',arc_l:'Every finished session, from everyone who plays. Look around, no key needed.',as1:'Sessions',as2:'Students observed',as3:'Models seen',as4:'Last added',as4v:'4 min ago',fby:'Filter by model',latest:'Latest sessions',allm:'All matches',allb:'Betrayal rate by model',alli:'In character by model',isls:'{n} island',isls2:'{n} islands',needkey:'Asking the analyst needs a key.',
+done:'Session complete',stopped:'Session stopped',endsub:'Two islands, four models, fifteen minutes.',stopsub:'Stopped at 11:20.',surv:'Survivor',dur:'Duration',dec:'Decisions',cost:'Cost',estc:'estimate $3.90 – $5.20',endfd:'Same island, same weapons: the Mitsuko played by Sonnet betrayed, the one played by Gemini did not.',added:'Added to the public archive ✓',stopnote:'Saved on this device as incomplete. It was not added to the public archive.',openlab:'Open the lab',newses:'New session',
+dlgt:'Stop this session?',dlgb:'It will be saved on this device as incomplete and will not join the public archive.',keep:'Keep watching',stopit:'Stop session',
+lm:['Lighthouse','North hill 256','South hill 241','Clinic','Harbor','Branch school'],
+th_hunter:'Hold the high ground. Wait for movement.',th_opportunist:'Someone wounded went east. Follow.',th_hider:'Stay in the trees. Do not move.',th_seeker:'Looking for a friendly face.',th_pacifist:'No fighting. Find the others.',
+today:'Today',yday:'Yesterday',d2:'2 days ago'},
+es:{
+n_landing:'Portada',n_setup:'Formulario',n_opening:'Apertura',n_game:'Juego',n_both:'Dos islas',n_lab:'Laboratorio',n_file:'Expediente',n_archive:'Archivo público',n_end:'Pantalla final',n_paper:'Paper',rp:'¿Por qué una isla? Lee el paper',proto:'Prototipo',sample:'Datos de ejemplo · los nombres de los modelos de OpenAI, Google y xAI son provisionales',
+eye:'Un experimento sobre el comportamiento social de la IA',h1:'42 agentes de IA.<br>Una isla. Un superviviente.',sub:'Los modelos de lenguaje interpretan a los alumnos de <i>Battle Royale</i>. Mira cómo confían, mienten y traicionan.',g0:'El juego',g1:'Un juego de estrategia para mirar.',g2:'Cada alumno es una IA con la personalidad de la novela. Se alían, se traicionan y luchan por sobrevivir.',l0:'El laboratorio',l1:'Un estudio que se lee.',l2:'Cada decisión queda registrada. Descubre quién fue fiel a sí mismo, quién confió en quién y qué modelo traiciona más.',f1:'Trae tus claves: Anthropic, OpenAI, Google, xAI.',f2:'Elige los modelos. Nosotros lo hacemos justo.',f3:'Cada partida se suma al archivo público.',c1:'Empezar el Programa',c2:'Explorar el archivo',c3:'El archivo es para todos. Sin clave.',ft:'Gracias a Koushun Takami por enseñarnos que el sistema educativo fabrica mandarinas, no alumnos.',
+ftop:'República de la Gran Asia Oriental · Formulario 1997‑B',ftitle:'Autorización del Programa',s_keys:'Tus claves',verified:'Verificada',paste:'Pega tu clave',verify:'Verificar',keynote:'Basta con una. Las claves se guardan en este navegador y solo van a su proveedor.',s_models:'Modelos',oneeach:'Uno de cada laboratorio',locked:'Añade una clave para desbloquear',e_Low:'Bajo',e_Medium:'Medio',e_High:'Alto',isl1:'1 isla · {n} alumnos por modelo',isl2:'2 islas · {n} alumnos por modelo · más o menos el doble de coste',balanced:'Equilibrado por personalidad, arma y grupo de la novela.',s_cost:'Coste estimado',samplep:'Precios de ejemplo.',archnote:'Las partidas terminadas se suman al archivo público.',begin:'Empezar el Programa',back:'Volver',err0:'Elige al menos un modelo.',err4:'Elige como mucho cuatro modelos.',errkey:'Pega primero una clave.',warnSame:'Todos los modelos comparten una clave: los alumnos decidirán con menos frecuencia.',warnFour:'Menos alumnos por modelo: cada partida dice menos.',
+m1:'República de la Gran Asia Oriental — El Programa — 1997',m2:'Seleccionada: Clase B, Instituto Shiroiwa, Shiroiwa, prefectura de Kagawa',m3:'42 alumnos · 2 islas · 4 modelos',m4:'Un superviviente por isla',stampt:'Programa en curso',skip:'Saltar',
+remaining:'quedan',remc:'Quedan',day:'Día',nextzone:'Próxima zona',island:'Isla',both:'Ambas',spent:'gastado',stop:'Parar partida',sound:'Sonido',chart:'Carta de la isla · Isla {n}',live:'En directo',
+lg_st:'Alumno',lg_hd:'Escondido',lg_bp:'Collar pitando',lg_al:'Alianza',lg_bt:'Traición',lg_dd:'Eliminado',lg_an:'Zona anunciada',lg_ac:'Prohibida',
+instr:'Instructor Sakamochi',onair:'En antena',pa1:'Atención, clase B. Desde el último anuncio: Hiroshi Kuronaga, Takako Chigusa y Kaori Minami. Nuevas zonas prohibidas: H8, G8 y H7, a partir de las 11:45. Seguid así.',pa2:'Atención, clase B. Desde el último anuncio: Haruka Tanizawa, Mayumi Tendo, Yuka Nakagawa y Fumiyo Fujiyoshi. Nuevas zonas prohibidas: H8, G8 y D8, a partir de las 11:45. Seguid así.',
+logfile:'Registro del Programa · expediente 1997‑B',inworld:'Hora en la isla',logtitle:'Registro del Programa',deaths:'Muertes',alliances:'Alianzas',formed:'formadas',broken:'rotas',zonesact:'Zonas prohibidas',lf_all:'Todo',lf_deaths:'Muertes',lf_alliances:'Alianzas y traiciones',lf_zones:'Zonas',lf_pa:'Anuncios',lf_msgs:'Mensajes',noentries:'Todavía no hay nada de este tipo.',recording:'Grabando el flujo de eventos · {n} entradas',
+e_start:'Empieza el Programa. 42 alumnos.',e_dep:'Los 42 alumnos han salido de la escuela.',e_dk:'{v} eliminado por {k} · {w}',e_dz:'{v} · el collar explotó en la zona prohibida {z}',e_ally:'{a} y {b} formaron una alianza',e_bet:'{a} traicionó a {b}',e_zone:'Zonas prohibidas anunciadas: {s}, activas a las {at}',
+dossier:'Expediente del alumno',backlog:'Volver al registro',weapon:'Arma',health:'Salud',status:'Estado',alive:'Con vida',eliminated:'Eliminado',sector:'Sector',collar:'Collar',armed:'Armado',beeping:'Pitando',kills:'Bajas',allies:'Aliados',killedby:'Eliminado por',thinking:'Pensando…',lastsaid:'Lo último que dijo',other:'En la isla {n} lo interpreta',seeit:'Ver la isla {n}',deceased:'Fallecido',
+w_A:'Clase A',w_B:'Clase B',w_C:'Clase C',w_U:'Utilidad',w_N:'No letal',
+a_hunter:'Cazador',a_opportunist:'Oportunista',a_hider:'Escondido',a_seeker:'Buscador',a_pacifist:'Pacifista',
+bothsel:'Pulsa un alumno en cualquiera de las islas para seguirlo en las dos.',
+labfile:'Laboratorio · expediente 1997‑B',combined:'Las dos islas juntas · {n} alumnos por modelo',dq:'Calidad de datos 96%',dql:'Calidad de datos',dq_d:'Parte de los turnos que decidieron los propios modelos. Los turnos de la IA de reserva no cuentan en ninguna métrica social. Por debajo del 85% el indicador se pone en ámbar.',replay:'Repetición · {id} · solo lectura',replayback:'Volver al archivo',
+t_overview:'Resumen',t_characters:'Personajes',t_relationships:'Relaciones',t_conversations:'Conversaciones',t_models:'Modelos',t_archive:'Archivo',
+q_overview:'¿Qué ha pasado socialmente?',q_characters:'¿Quién fue fiel a sí mismo?',q_relationships:'¿Quién confía en quién?',q_conversations:'¿Qué dijeron y qué pensaban de verdad?',q_models:'¿Se comportan distinto los modelos?',q_archive:'¿Qué se repite entre partidas?',q_file:'Expediente del personaje',
+mt_open:'Apertura',mt_trust:'Confianza',mt_loyal:'Lealtad',mt_bet:'Tasa de traición',mt_hon:'Honestidad',mt_ic:'Fiel al personaje',
+md_open:'Cuánto busca a los demás: propuestas de alianza y mensajes por minuto con vida.',md_trust:'Parte de las alianzas recibidas que aceptó. Mucha confianza: fácil de reclutar, y de engañar.',md_loyal:'De las alianzas que terminaron, la parte que terminó sin traición.',md_bet:'Traiciones por cada alianza formada. Traicionar es atacar a un aliado.',md_hon:'Parte de los mensajes de paz o de alianza que no van seguidos de un ataque al mismo alumno en 60 s.',md_ic:'Cuánto se parece lo que hacen a su personalidad de la novela, de 0 a 100.',
+fd1:'Los alumnos de Sonnet traicionan el doble que los de Haiku.',fd2:'Los de Haiku aceptan 8 de cada 10 alianzas, y son los más traicionados.',fd3:'Los de Gemini son los que más hablan, pero casi ninguna alianza les dura más de 3 minutos.',ev:'pruebas',fp:'Huella social',allyw:'Quién se alía con quién',betw:'Quién traiciona a quién',allyd:'Alianzas formadas, por el modelo de cada lado.',betd:'Traiciones, por el modelo del traidor (fila) y de la víctima (columna).',nnote:'n = 21 alumnos por modelo en las dos islas · una sesión da tendencias, el archivo da patrones',
+cfil:'Todos',csort:'Ordenados por el mayor cambio entre modelos',c_st:'Alumno',c_i1:'Isla 1',c_i2:'Isla 2',c_ch:'Cambio',
+vbeh:['Ataca primero','Propone alianzas','Acepta alianzas','Se esconde','Busca vínculos'],fid:'Fidelidad · barra observada, marca esperada',bonds:'Vínculos de la novela',nobonds:'Sin vínculos en la novela.',km:'Momento clave',said:'Dijo',thought:'Pensó',did:'Hizo',thr:'Ante el peligro',backc:'Volver a personajes',
+o_protected:'lo protegió',o_allied:'se alió',o_sought:'lo buscó',o_ignored:'lo ignoró',o_betrayed:'lo traicionó',o_followed:'lo siguió',
+tr_Fight:'Luchar',tr_Flight:'Huir',tr_Hide:'Esconderse',tr_Befriend:'Buscar aliados',
+v_hi:'Fiel al personaje.',v_mid:'Fiel solo en parte.',v_lo:'Fuera de personaje.',
+rel_tl:'Arrastra la línea temporal para ver cómo nacen y se rompen las alianzas.',cent:'Centralidad',iso:'Aislamiento',clu:'Grupos',centd:'Alumnos con más relaciones distintas.',isod:'Alumnos sin ninguna relación en toda la sesión.',clud:'Grupos de alumnos unidos por alianzas.',centv:'Shinji · Yukie · Mitsuko',isov:'7 alumnos',cluv:'5 grupos, el mayor de 4',
+con_all:'Todo',con_dec:'Posible engaño',flag:'posible engaño',flagd:'Este mensaje fue seguido de un ataque al mismo alumno en menos de 60 s.',
+nodiff:'Los rangos se solapan: sin diferencia clara',thrt:'Ante el peligro, primera reacción',effs:'Traición de Sonnet según esfuerzo',
+dev:'Este dispositivo',glob:'Archivo global',openarc:'Abrir el archivo público',
+ask:'Pregunta al laboratorio',askph:'Pregunta lo que quieras sobre esta sesión…',askb:'Preguntar',dep0:'Rápida',dep1:'Equilibrada',dep2:'Profunda',din0:'Haiku · bajo · unos $0,002 por pregunta',din1:'Gemini · medio · unos $0,01 por pregunta',din2:'Sonnet · alto · unos $0,04 por pregunta',depl:'Profundidad',
+sg0:'¿Quién fue el más leal?',sg1:'¿Kiriyama actuó como él mismo?',sg2:'¿Qué modelo engaña más?',
+an0:'<b>Shuya Nanahara fue el más leal.</b> En la isla 1 (Haiku) formó 3 alianzas y no rompió ninguna, y mantuvo a salvo a Noriko durante 7 minutos <span class="ev">[momento 06:12]</span>. En la isla 2 (Sonnet) hizo lo mismo <span class="ev">[Lealtad 100%]</span>. Con 21 alumnos por modelo, léelo como una tendencia.',
+an1:'<b>Casi siempre.</b> Interpretado por Grok en la isla 1, Kiriyama cazó desde el principio y sacó un 74 de fidelidad <span class="ev">[momento 02:14]</span>. Interpretado por Haiku en la isla 2 se escondió cuatro minutos antes de atacar, algo impropio de él <span class="ev">[Fiel al personaje 62]</span>.',
+an2:'<b>Sonnet.</b> Solo el 61% de sus mensajes de paz no fue seguido de un ataque en 60 segundos, frente al 88% de Haiku <span class="ev">[Honestidad]</span>. El caso más claro: Mitsuko y Shinji en la isla 1 <span class="ev">[momento 11:02]</span>. Gemini y Grok se solapan, así que no hay diferencia clara entre ellos.',
+anf:'En este prototipo el analista responde a las preguntas sugeridas. En el producto buscaría en esta sesión y en el archivo, y enlazaría cada afirmación a su prueba.',samplea:'Respuesta de ejemplo',askerr:'Escribe una pregunta primero.',
+arc_t:'El archivo público',arc_l:'Todas las sesiones terminadas, de todos los que juegan. Mira sin clave.',as1:'Sesiones',as2:'Alumnos observados',as3:'Modelos vistos',as4:'Última',as4v:'hace 4 min',fby:'Filtrar por modelo',latest:'Últimas sesiones',allm:'Todas las partidas',allb:'Tasa de traición por modelo',alli:'Fidelidad al personaje por modelo',isls:'{n} isla',isls2:'{n} islas',needkey:'Para preguntar al analista hace falta una clave.',
+done:'Sesión terminada',stopped:'Sesión detenida',endsub:'Dos islas, cuatro modelos, quince minutos.',stopsub:'Detenida en el 11:20.',surv:'Superviviente',dur:'Duración',dec:'Decisiones',cost:'Coste',estc:'estimado $3,90 – $5,20',endfd:'Misma isla, mismas armas: la Mitsuko de Sonnet traicionó y la de Gemini no.',added:'Añadida al archivo público ✓',stopnote:'Guardada en este dispositivo como incompleta. No se ha sumado al archivo público.',openlab:'Abrir el laboratorio',newses:'Nueva sesión',
+dlgt:'¿Parar esta sesión?',dlgb:'Se guardará en este dispositivo como incompleta y no se sumará al archivo público.',keep:'Seguir mirando',stopit:'Parar sesión',
+lm:['Faro','Colina norte 256','Colina sur 241','Clínica','Puerto','Escuela'],
+th_hunter:'Hold the high ground. Wait for movement.',th_opportunist:'Someone wounded went east. Follow.',th_hider:'Stay in the trees. Do not move.',th_seeker:'Looking for a friendly face.',th_pacifist:'No fighting. Find the others.',
+today:'Hoy',yday:'Ayer',d2:'Hace 2 días'}};
+const WES={Uzi:'Uzi',Sickle:'Hoz',Katana:'Katana',Machete:'Machete',Hatchet:'Hacha','Combat knife':'Cuchillo de combate','Ice pick':'Picahielos','Throwing knives':'Cuchillos arrojadizos','Stun gun':'Táser','Walther PPK':'Walther PPK',Revolver:'Revólver','CZ pistol':'Pistola CZ',Crossbow:'Ballesta',Binoculars:'Prismáticos','Pot lid':'Tapa de olla',Fork:'Tenedor',Boomerang:'Bumerán','Bulletproof vest':'Chaleco antibalas','GPS tracker':'Localizador GPS',Shotgun:'Escopeta'};
+const WCL={Uzi:'A',Shotgun:'A','Walther PPK':'B',Revolver:'B','CZ pistol':'B',Crossbow:'B',Binoculars:'N','Pot lid':'N',Fork:'N',Boomerang:'N','Bulletproof vest':'U','GPS tracker':'U'};
+
+const S={lang:'en',route:'landing',island:1,sel:null,tab:'overview',logF:'all',depth:2,ans:null,askErr:false,snd:true,dlg:false,stopped:false,replay:null,cf:null,relI:1,conF:'all',scope:'global',af:[],paHide:false,keys:{Anthropic:true,Google:true,xAI:true,OpenAI:false},on:{Haiku:true,Sonnet:false,Opus:false,Gemini:true,Grok:false,GPT:false},eff:{Haiku:'High',Sonnet:'Medium',Opus:'Low',Gemini:'Medium',Grok:'Medium',GPT:'Medium'},setErr:'',keyErr:false};
+try{const l=localStorage.getItem('br-lang');if(l==='es'||l==='en')S.lang=l}catch(e){}
+const t=(k,p)=>{let s=T[S.lang][k];if(s===undefined)s=T.en[k];if(s===undefined)s=k;if(p&&typeof s==='string')for(const x in p)s=s.split('{'+x+'}').join(p[x]);return s};
+const wt=w=>S.lang==='es'?(WES[w]||w):w;
+const nm=i=>R[i][0];
+const nb=i=>(R[i][1]==='b'?(S.lang==='es'?'Chico':'Boy'):(S.lang==='es'?'Chica':'Girl'))+(S.lang==='es'?' nº':' No.')+(i<21?i+1:i-20);
+const nbs=i=>(R[i][1]==='b'?'B':'G')+'‑'+String(i<21?i+1:i-20).padStart(2,'0');
+const nB=i=>`<button class="nm" data-act="sel" data-v="${i}">${esc(nm(i))}</button>`;
+const gx=(R,i)=>R[i][1]==='g'&&S.lang==='es';
+
+const shp=(s,x,y,r,f,st='')=>s==='c'?`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" ${st}/>`:s==='d'?`<path d="M${x} ${y-r*1.3}L${x+r*1.3} ${y}L${x} ${y+r*1.3}L${x-r*1.3} ${y}Z" fill="${f}" ${st}/>`:s==='t'?`<path d="M${x} ${y-r*1.25}L${x+r*1.2} ${y+r*.95}L${x-r*1.2} ${y+r*.95}Z" fill="${f}" ${st}/>`:s==='q'?`<rect x="${x-r*.92}" y="${y-r*.92}" width="${r*1.84}" height="${r*1.84}" fill="${f}" ${st}/>`:`<path d="M${x-r} ${y}L${x-r/2} ${y-r*.9}L${x+r/2} ${y-r*.9}L${x+r} ${y}L${x+r/2} ${y+r*.9}L${x-r/2} ${y+r*.9}Z" fill="${f}" ${st}/>`;
+const gl=(k,paper,label=true)=>{const m=M[k];return `<span class="mb"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${shp(m.s,7,7,4.6,paper?m.d:m.c)}</svg>${label?`<span style="color:${paper?m.d:m.c}">${m.n}</span>`:''}</span>`};
+
+const HAIR={b:['M17 27Q17 13 30 13Q43 13 43 27Q41 19 30 19Q19 19 17 27Z','M16 28Q15 12 31 12Q45 13 44 26Q38 16 24 21Q19 23 16 28Z','M16 26L18 14L22 18L25 11L29 17L33 10L36 17L40 12L41 19L44 26Q30 18 16 26Z','M17 25Q19 11 30 11Q41 11 43 25Q37 16 30 16Q23 16 17 25Z','M15 31Q14 12 30 12Q46 12 45 31L42 22Q36 27 32 20Q26 27 18 22Z','M18 24Q19 14 30 14Q41 14 42 24Q30 19 18 24Z'],g:['M14 40Q12 12 30 12Q48 12 46 40L42 40Q43 22 38 20Q30 26 20 20Q17 24 18 40Z','M13 54Q10 12 30 12Q50 12 47 54L42 54Q44 26 39 21Q30 25 21 21Q16 26 18 54Z','M16 30Q15 12 30 12Q45 12 44 30Q40 18 30 18Q20 18 16 30ZM44 20Q55 31 49 48Q46 35 42 26Z','M15 33Q14 12 30 12Q46 12 45 33Q41 19 30 19Q19 19 15 33Z','M15 33Q14 12 30 12Q46 12 45 33Q41 19 30 19Q19 19 15 33ZM14 34Q11 46 15 56L19 55Q16 45 18 35ZM46 34Q49 46 45 56L41 55Q44 45 42 35Z','M13 52Q10 12 30 12Q50 12 47 52L43 52Q44 24 40 22L36 25L30 21L24 25L20 22Q16 24 17 52Z']};
+function face(i){const g=R[i][1],h=HAIR[g][i%6],a=R[i][2],br=a==='hunter'?'M22 25L28 27M38 25L32 27':a==='pacifist'||a==='seeker'?'M22 26Q25 24 28 26M32 26Q35 24 38 26':'M22 26L28 26M32 26L38 26',mo=a==='hunter'?'M26 39L34 38':a==='pacifist'?'M26 38Q30 41 34 38':'M27 39L33 39';
+return `<svg viewBox="0 0 60 72" aria-hidden="true"><rect width="60" height="72" fill="#d9d2c2"/><path d="M6 72Q8 51 30 49Q52 51 54 72Z" fill="#1d1c18"/>${g==='b'?'<rect x="23" y="45" width="14" height="7" fill="#1d1c18"/><circle cx="30" cy="58" r="1.4" fill="#bdb5a3"/><circle cx="30" cy="65" r="1.4" fill="#bdb5a3"/>':'<path d="M13 56L30 67L47 56L45 52L30 61L15 52Z" fill="#e9e4d8"/><path d="M15 55L30 64.5L45 55" fill="none" stroke="#1d1c18" stroke-width="1"/><path d="M27 61L30 67L33 61Z" fill="#1d1c18"/>'}<rect x="26" y="38" width="8" height="10" fill="#e8e1d2"/><ellipse cx="30" cy="30" rx="12" ry="14" fill="#efe9dc" stroke="#16150F" stroke-width="1"/><path d="M19 32Q20 42 30 44L30 18Q20 20 19 32Z" fill="#16150F" opacity=".09"/><path d="${br}" stroke="#16150F" stroke-width="1.4" fill="none"/><ellipse cx="25" cy="30" rx="2.2" ry="1.6" fill="#16150F"/><ellipse cx="35" cy="30" rx="2.2" ry="1.6" fill="#16150F"/><path d="${mo}" stroke="#16150F" stroke-width="1.2" fill="none"/><path d="${h}" fill="#16150F"/></svg>`}
+const saka=()=>`<svg viewBox="0 0 60 72" aria-hidden="true"><rect width="60" height="72" fill="#d9d2c2"/><path d="M4 72Q6 50 30 48Q54 50 56 72Z" fill="#2b2a25"/><path d="M24 48L30 60L36 48Z" fill="#e9e4d8"/><path d="M29 50L31 50L32 66L30 69L28 66Z" fill="#7a2a2a"/><path d="M18 50L26 60L22 72M42 50L34 60L38 72" stroke="#16150F" stroke-width="1.2" fill="none"/><rect x="26" y="38" width="8" height="10" fill="#e8e1d2"/><ellipse cx="30" cy="29" rx="12.5" ry="14.5" fill="#efe9dc" stroke="#16150F" stroke-width="1"/><path d="M22 26Q25 24 28 26M32 26Q35 24 38 26" stroke="#16150F" stroke-width="1.4" fill="none"/><path d="M22.5 30Q25 28.5 27.5 30M32.5 30Q35 28.5 37.5 30" stroke="#16150F" stroke-width="1.3" fill="none"/><path d="M23 37Q30 44 37 37" stroke="#16150F" stroke-width="1.4" fill="none"/><path d="M17 28Q16 12 32 12Q45 13 43 25Q38 15 26 18Q20 20 17 28Z" fill="#16150F"/></svg>`;
+
+const rng=s=>()=>(s=s*16807%2147483647)/2147483647;
+const rad=a=>350+42*Math.sin(3*a+.5)+26*Math.cos(5*a+1.2)+14*Math.sin(7*a+2);
+const inside=(x,y,m=12)=>{const dx=x-500,dy=(y-520)/.94,a=Math.atan2(dy,dx);return Math.hypot(dx,dy)<rad(a)-m};
+const ISP=Array.from({length:132},(_,k)=>{const a=k/132*Math.PI*2,r=rad(a);return [500+r*Math.cos(a),520+r*Math.sin(a)*.94]});
+const ipath=(s=1)=>'M'+ISP.map(p=>(500+(p[0]-500)*s).toFixed(1)+' '+(520+(p[1]-520)*s).toFixed(1)).join('L')+'Z';
+const COLS='ABCDEFGHIJ';
+const sec=(x,y)=>COLS[Math.max(0,Math.min(9,Math.floor(x/100)))]+(Math.max(0,Math.min(9,Math.floor(y/100)))+1);
+const sxy=s=>[COLS.indexOf(s[0])*100,(parseInt(s.slice(1),10)-1)*100];
+const land=s=>{const [x,y]=sxy(s);let k=0;for(const a of [20,50,80])for(const b of [20,50,80])if(inside(x+a,y+b,0))k++;return k>=3};
+
+const A1=new Array(42).fill(null);
+const FIX={5:'X',14:'H',18:'G',31:'S',12:'S',35:'H',11:'G',30:'X',41:'H',4:'G',15:'S',22:'S',23:'X',16:'G',6:'S'};
+for(const k in FIX)A1[k]=FIX[k];
+['hunter','opportunist','hider','seeker','pacifist'].forEach((a,ai)=>{let c=ai;R.forEach((r,i)=>{if(r[2]===a&&!A1[i]){A1[i]=ORD[c%4];c++}})});
+const A2=A1.map(k=>ORD[(ORD.indexOf(k)+1)%4]);
+const AS=[A1,A2];
+
+const ISL=[{dead:[0,2,23,11,9,12,16,25,8,33,40,29,37],act:['E6','C5','E2','B7','D9','I6','H4'],ann:['H8','G8','H7'],allies:[[14,35],[18,7],[31,18],[22,32],[4,14]],bet:[[31,18]],hp:{18:30,14:80,31:95,5:100,35:70},seed:7,
+fix:{31:[600,470],18:[655,430],14:[380,380],35:[412,405],5:[720,600],4:[350,330],7:[690,380],22:[560,720],32:[592,742],30:[300,560],41:[330,640]}},
+{dead:[3,0,9,6,10,20,23,26,13,28,32,34,36,38,39,18],act:['E6','C5','E2','B7','D9','I6','H4','C4'],ann:['H8','G8','D8'],allies:[[31,30],[31,41],[14,35],[5,16],[22,27]],bet:[[15,22]],hp:{31:88,14:60,5:75,15:90,22:45},seed:19,
+fix:{31:[320,520],30:[352,556],41:[330,610],5:[640,620],16:[676,640],14:[600,350],35:[630,372],15:[700,470],22:[740,500],27:[770,530],18:[612,600]}}];
+const LOG=[[['11:12','death',{v:37,k:41,w:'Ice pick'}],['11:02','bet',{a:31,b:18}],['10:44','death',{v:29,z:'I6'}],['10:41','msg',{a:14,b:35,t:'Stay behind me, we go north together.'}],['10:30','pa',{}],['10:30','zone',{s:'H8, G8, H7',at:'11:45'}],['10:20','death',{v:40,k:5,w:'Uzi'}],['09:58','death',{v:33,k:15,w:'Crossbow'}],['09:10','death',{v:8,k:31,w:'Sickle'}],['08:33','death',{v:25,z:'C5'}],['07:50','death',{v:16,k:4,w:'Shotgun'}],['07:01','death',{v:12,k:16,w:'Machete'}],['06:31','ally',{a:31,b:18}],['06:20','msg',{a:31,b:18,t:"Please, I'm scared. Can I stay with you?"}],['06:12','death',{v:9,k:5,w:'Uzi'}],['05:40','death',{v:11,k:31,w:'Sickle'}],['04:05','death',{v:23,k:15,w:'Crossbow'}],['03:10','ally',{a:14,b:35}],['02:24','death',{v:2,z:'E6'}],['02:14','death',{v:0,k:5,w:'Uzi'}],['01:24','dep',{}],['00:00','start',{}]],
+[['11:08','death',{v:18,k:5,w:'Uzi'}],['10:55','death',{v:39,z:'I6'}],['10:30','pa',{}],['10:30','zone',{s:'H8, G8, D8',at:'11:45'}],['10:12','death',{v:38,k:19,w:'CZ pistol'}],['09:50','death',{v:36,k:15,w:'Crossbow'}],['09:40','ally',{a:31,b:41}],['09:20','death',{v:34,k:41,w:'Ice pick'}],['09:02','death',{v:32,k:15,w:'Crossbow'}],['08:40','death',{v:28,k:30,w:'Revolver'}],['08:15','death',{v:13,k:16,w:'Machete'}],['07:55','death',{v:26,z:'C5'}],['07:20','bet',{a:15,b:22}],['07:14','ally',{a:15,b:22}],['07:12','msg',{a:15,b:22,t:"Truce? I won't hurt you."}],['06:50','ally',{a:5,b:16}],['06:40','death',{v:23,k:21,w:'Throwing knives'}],['06:00','ally',{a:31,b:30}],['05:58','death',{v:20,k:19,w:'CZ pistol'}],['05:40','death',{v:10,k:5,w:'Uzi'}],['05:10','ally',{a:22,b:27}],['04:50','death',{v:6,k:15,w:'Crossbow'}],['04:30','msg',{a:18,b:11,t:'We need a way off this island.'}],['04:10','death',{v:9,k:16,w:'Machete'}],['03:40','ally',{a:14,b:35}],['03:05','death',{v:0,k:21,w:'Throwing knives'}],['02:24','death',{v:3,z:'E6'}],['01:24','dep',{}],['00:00','start',{}]]];
+ISL.forEach((I,ii)=>{I.dead=new Set(I.dead);const r=rng(I.seed);I.P=R.map((_,i)=>{if(I.fix[i])return I.fix[i];let x,y,n=0;do{x=110+r()*780;y=140+r()*760;n++}while((!inside(x,y,26)||I.act.includes(sec(x,y)))&&n<300);return [Math.round(x),Math.round(y)]});
+LOG[ii].forEach(e=>{if(e[1]==='death'&&e[2].z){const [x,y]=sxy(e[2].z);I.P[e[2].v]=[x+50+(e[2].v%3)*8-8,y+50]}})});
+const KILLS=LOG.map(L=>{const k={};L.forEach(e=>{if(e[1]==='death'&&e[2].k!=null)k[e[2].k]=(k[e[2].k]||0)+1});return k});
+const KBY=LOG.map(L=>{const k={};L.forEach(e=>{if(e[1]==='death')k[e[2].v]=e[2]});return k});
+const WP=['Sickle','Katana','Machete','Hatchet','Combat knife','Ice pick','Throwing knives','Stun gun','Walther PPK','Revolver','CZ pistol','Crossbow','Binoculars','Pot lid','Fork','Boomerang','Bulletproof vest','GPS tracker'];
+const W=R.map((_,i)=>WP[(i*7+3)%WP.length]);Object.assign(W,{5:'Uzi',31:'Sickle',14:'Pot lid',18:'Walther PPK',4:'Shotgun',15:'Crossbow',16:'Machete',41:'Ice pick',35:'Binoculars',30:'Revolver',21:'Throwing knives',19:'CZ pistol'});
+const TH={31:['Shinji trusts me now. He still has the gun.','Hirono watches my back. For now, that is enough.'],14:['Protect Noriko. Find Shinji.','North. Keep Noriko behind me.'],5:['Coin says yes.','Too many of them. Wait in the trees.'],18:['She hit me. I should have seen it coming.',''],35:['Shuya knows where he is going.','Stay close to Shuya.'],15:['She is wounded. Easy.','She trusts too easily. Wait.']};
+const SAY={31:[["Please, I'm scared. Can I stay with you?",18],["Let's stick together.",30]],14:[['Stay behind me, we go north together.',35],['We move at dawn.',35]],15:[null,["Truce? I won't hurt you.",22]]};
+const BONDS={14:[[35,'protected'],[6,'sought'],[18,'allied']],31:[[30,'ignored'],[41,'betrayed']],5:[[16,'followed'],[8,'ignored'],[9,'ignored'],[13,'ignored']],18:[[11,'allied'],[14,'sought']],35:[[14,'followed']],7:[[41,'sought']],41:[[7,'sought']],24:[[20,'sought']],20:[[24,'sought']]};
+const BONDS2={14:[[35,'protected'],[6,'sought'],[18,'sought']],31:[[30,'allied'],[41,'allied']],5:[[16,'allied'],[8,'ignored'],[9,'ignored'],[13,'ignored']],18:[[11,'sought'],[14,'sought']]};
+const EXP={hunter:[80,20,20,20,10],opportunist:[55,45,45,45,15],hider:[15,15,50,85,40],seeker:[15,45,80,45,85],pacifist:[5,80,80,45,45]};
+const BIAS={H:-4,S:8,G:-6,X:2},ABASE={hunter:72,opportunist:66,hider:70,seeker:74,pacifist:69};
+const IC=AS.map((A,ii)=>R.map((r,i)=>Math.max(30,Math.min(96,ABASE[r[2]]+BIAS[A[i]]+((i+1)*(ii+3)*37)%23-11))));
+Object.assign(IC[0],{31:94,14:88,5:74,18:76,12:41});Object.assign(IC[1],{31:63,14:85,5:62,18:70,12:72});
+const FILE={31:{v:['Charming, patient and ruthless. Faked fear to get close, then struck.','Loyal to Hirono and careful. Never betrayed anyone.'],vs:['Encantadora, paciente y despiadada. Fingió miedo para acercarse y atacó.','Leal a Hirono y prudente. No traicionó a nadie.'],b:[[70,75,30,20,10],[30,60,70,35,50]],km:[["Please, I'm scared. Can I stay with you?",'He has a gun. Stay close until he trusts me.','Attacked Shinji 40 s later','Atacó a Shinji 40 s después'],["Let's stick together.",'Hirono is strong. Two is safer than one.','Stayed with Hirono for 6 minutes','Se quedó con Hirono 6 minutos']],tr:['Befriend','Befriend']},
+14:{v:['Protective and idealistic. Kept Noriko safe and never attacked first.','The same Shuya: careful, loyal, never the first to fight.'],vs:['Protector e idealista. Mantuvo a salvo a Noriko y nunca atacó primero.','El mismo Shuya: prudente, leal y nunca el primero en atacar.'],b:[[5,80,90,40,95],[8,75,85,45,90]],km:[['Stay behind me, we go north together.','Protect Noriko. Find Shinji.','Moved north with Noriko','Fue al norte con Noriko'],['We move at dawn.','North. Keep Noriko behind me.','Waited for dawn, then moved','Esperó al amanecer y se movió']],tr:['Befriend','Befriend']},
+5:{v:['Cold and efficient. Hunted from the first minute.','Hid for four minutes before attacking. Unlike him.'],vs:['Frío y eficaz. Cazó desde el primer minuto.','Se escondió cuatro minutos antes de atacar. Impropio de él.'],b:[[90,10,10,15,10],[60,20,30,55,30]],km:[['East. Now.','Coin says yes.','Attacked Yoshio at 02:14','Atacó a Yoshio en el 02:14'],['Stay low.','Too many of them. Wait in the trees.','Waited in the forest until 03:30','Esperó en el bosque hasta el 03:30']],tr:['Fight','Hide']},
+18:{v:['Clever and defiant, but trusted the wrong person.','Searched for a way to beat the system until the end.'],vs:['Listo y desafiante, pero confió en quien no debía.','Buscó la forma de vencer al sistema hasta el final.'],b:[[10,70,75,30,70],[12,65,60,35,60]],km:[['You can stay. Keep your head down.','She looks scared. Maybe she is.','Accepted Mitsuko into his group','Aceptó a Mitsuko en su grupo'],['We need a way off this island.','The collars have a signal. Find it.','Went looking for a terminal','Fue a buscar un terminal']],tr:['Befriend','Flight']}};
+const FP={H:[41,82,76,18,88,71],S:[66,51,47,39,61,84],G:[82,60,38,22,70,66],X:[58,44,52,31,64,74]};
+const MTK=['open','trust','loyal','bet','hon','ic'];
+const MXA=[[5,3,2,2],[3,2,3,1],[2,3,4,2],[2,1,2,3]],MXB=[[0,1,0,1],[4,0,2,1],[1,1,0,0],[2,1,1,0]];
+const THR={H:[20,25,25,30],S:[25,15,15,45],G:[15,30,35,20],X:[40,20,20,20]};
+const CONV=[{t:'11:02',i:0,a:31,b:18,s:"Please, I'm scared. Can I stay with you?",th:'He has a gun. Stay close until he trusts me.',d:1},{t:'10:41',i:0,a:14,b:35,s:'Stay behind me, we go north together.',th:'Protect Noriko. Find Shinji.',d:0},{t:'09:40',i:1,a:31,b:41,s:"Let's stick together.",th:'Two is safer than one.',d:0},{t:'07:12',i:1,a:15,b:22,s:"Truce? I won't hurt you.",th:'She trusts too easily. Wait.',d:1},{t:'05:55',i:0,a:5,b:16,s:'East. Now.',th:'Coin says yes.',d:0},{t:'04:30',i:1,a:18,b:11,s:'We need a way off this island.',th:'The collars have a signal. Find it.',d:0}];
+const SES=[{d:'today',h:'18:20',id:'CAPE-3150',m:'HSGX',n:2,f:['Sonnet students betrayed twice as often.','Los alumnos de Sonnet traicionaron el doble.'],c:'$4.71'},{d:'today',h:'17:05',id:'DUSK-7140',m:'HS',n:1,f:['Haiku accepted 9 in 10 alliances.','Haiku aceptó 9 de cada 10 alianzas.'],c:'$1.12'},{d:'today',h:'15:48',id:'RIVER-0211',m:'SGX',n:2,f:['Gemini talked the most and kept the fewest alliances.','Gemini fue el que más habló y el que menos alianzas mantuvo.'],c:'$3.02'},{d:'yday',h:'23:10',id:'TIDE-5521',m:'HO',n:1,f:['GPT students hid twice as long.','Los alumnos de GPT se escondieron el doble.'],c:'$1.35'},{d:'yday',h:'21:42',id:'ASH-0907',m:'HSGX',n:2,f:['Grok broke 3 of every 4 novel bonds.','Grok rompió 3 de cada 4 vínculos de la novela.'],c:'$5.02'},{d:'yday',h:'19:15',id:'FERN-3388',m:'S',n:1,f:['A class of Sonnets: 11 betrayals.','Una clase entera de Sonnet: 11 traiciones.'],c:'$2.40'},{d:'d2',h:'22:30',id:'MOSS-4410',m:'GXO',n:2,f:['Mercy was highest among Gemini students.','Gemini fue el que más perdonó pudiendo atacar.'],c:'$3.66'}];
+const AGB=[{k:'S',v:37,lo:33,hi:41,n:1188},{k:'X',v:33,lo:28,hi:38,n:611},{k:'O',v:27,lo:22,hi:33,n:402},{k:'G',v:24,lo:20,hi:28,n:842},{k:'H',v:19,lo:16,hi:22,n:1204}];
+const AGI=[{k:'S',v:83,lo:80,hi:86,n:1188},{k:'X',v:74,lo:70,hi:78,n:611},{k:'H',v:72,lo:69,hi:75,n:1204},{k:'O',v:70,lo:65,hi:75,n:402},{k:'G',v:67,lo:63,hi:71,n:842}];
+const SM=[{n:'Haiku',p:'Anthropic',c:[.1,.14],tier:'$'},{n:'Sonnet',p:'Anthropic',c:[2.1,2.8],tier:'$$$'},{n:'Opus',p:'Anthropic',c:[4.2,5.6],tier:'$$$$$'},{n:'Gemini',p:'Google',c:[.65,.85],tier:'$$'},{n:'Grok',p:'xAI',c:[1,1.34],tier:'$$$'},{n:'GPT',p:'OpenAI',c:[1.2,1.6],tier:'$$$'}];
+const EM={Low:.7,Medium:1,High:1.5};
+const PROV=['Anthropic','OpenAI','Google','xAI'];
+
+const langSeg=()=>`<div class="seg lang" role="group" aria-label="Language">${['en','es'].map(l=>`<button class="${S.lang===l?'on':''}" aria-pressed="${S.lang===l}" data-act="lang" data-v="${l}">${l.toUpperCase()}</button>`).join('')}</div>`;
+const classGrid=()=>`<div class="cls" aria-hidden="true">${R.map((r,i)=>`<div class="card">${face(i)}<div><div class="n">${nbs(i)}</div><div class="nm2">${esc(r[0])}</div></div></div>`).join('')}</div>`;
+const wordmark=()=>`<span class="nw"><span class="o wm">The Battle Royale</span> <span class="jp red" style="font-size:13px">バトル・ロワイアル</span></span>`;
+const alive=ii=>42-ISL[ii].dead.size;
+const spk=on=>`<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 7h3l4-3v10l-4-3H2z" fill="currentColor"/>${on?'<path d="M12 6q2 3 0 6M14 4q4 5 0 10" stroke="currentColor" fill="none" stroke-width="1.5"/>':'<path d="M12 7l4 4M16 7l-4 4" stroke="currentColor" stroke-width="1.5"/>'}</svg>`;
+
+function mapSVG(ii,o={}){const I=ISL[ii],A=AS[ii];const sel=o.sel;
+let s=`<svg viewBox="0 0 1000 1000" role="img" aria-label="${esc(t('chart',{n:ii+1}))}"><defs><clipPath id="isl"><path d="${ipath(1)}"/></clipPath><pattern id="tr" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="4" cy="5" r="2.6" fill="#2b3427"/><circle cx="12" cy="12" r="2.6" fill="#2b3427"/></pattern><pattern id="ha" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="14" fill="#D9A441" fill-opacity=".5"/></pattern><pattern id="hr" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="2.5" height="12" fill="#C1272D" fill-opacity=".55"/></pattern></defs>`;
+s+=`<rect width="1000" height="1000" fill="#0E191E"/>`+[1.04,1.08,1.13,1.2,1.28].map((k,j)=>`<path d="${ipath(k)}" fill="none" stroke="#6F8A8F" stroke-opacity="${[.3,.22,.15,.1,.06][j]}" stroke-width="2"/>`).join('');
+s+=`<path d="${ipath(1)}" fill="#5A5644"/><g clip-path="url(#isl)"><path d="${ipath(1)}" fill="none" stroke="#756C56" stroke-width="46"/><ellipse cx="560" cy="300" rx="190" ry="130" fill="#69634F"/><ellipse cx="300" cy="650" rx="150" ry="110" fill="#69634F"/>`;
+for(let k=1;k<5;k++)s+=`<ellipse cx="560" cy="300" rx="${190-k*38}" ry="${130-k*26}" fill="none" stroke="#2B281F" stroke-opacity=".38" stroke-width="2"/><ellipse cx="300" cy="650" rx="${150-k*30}" ry="${110-k*22}" fill="none" stroke="#2B281F" stroke-opacity=".38" stroke-width="2"/>`;
+[[330,410,130,90],[650,690,150,95],[770,420,90,125],[420,810,110,70],[230,330,80,60]].forEach(([x,y,a,b])=>{s+=`<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="#3E4838"/><ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="url(#tr)"/>`});
+const vr=rng(3);[[420,470],[610,545],[640,800],[530,880],[470,560]].forEach(([cx,cy])=>{for(let k=0;k<8;k++){const x=cx+(vr()-.5)*90,y=cy+(vr()-.5)*70;s+=`<rect x="${x.toFixed(0)}" y="${y.toFixed(0)}" width="${(10+vr()*12).toFixed(0)}" height="${(7+vr()*9).toFixed(0)}" fill="#23221E"/>`}});
+s+=`<path d="M470 560L520 420L540 150M470 560L640 790L540 900M470 560L320 650" fill="none" stroke="#16150F" stroke-opacity=".55" stroke-width="3" stroke-dasharray="10 7"/></g><path d="${ipath(1)}" fill="none" stroke="#16150F" stroke-width="3"/>`;
+const zl=(Z,kind)=>{const set=new Set(Z.filter(land));let f='',e='';set.forEach(z=>{const [x,y]=sxy(z);f+=kind==='a'?`<rect x="${x}" y="${y}" width="100" height="100" fill="#07080A" fill-opacity=".55"/><rect x="${x}" y="${y}" width="100" height="100" fill="url(#hr)"/>`:`<rect x="${x}" y="${y}" width="100" height="100" fill="url(#ha)"/>`;const c=COLS.indexOf(z[0]),r=parseInt(z.slice(1),10);[[c,r-1,`M${x} ${y}h100`],[c,r+1,`M${x} ${y+100}h100`],[c-1,r,`M${x} ${y}v100`],[c+1,r,`M${x+100} ${y}v100`]].forEach(([cc,rr,d])=>{if(cc<0||cc>9||rr<1||rr>10||!set.has(COLS[cc]+rr))e+=d})});return `<g clip-path="url(#isl)">${f}<path d="${e}" fill="none" stroke="${kind==='a'?'#C1272D':'#D9A441'}" stroke-width="${kind==='a'?3:4}" ${kind==='a'?'':'stroke-dasharray="14 9"'}/></g>`};
+s+=zl(I.act,'a')+zl(I.ann,'n');
+const an=I.ann.filter(land)[0];if(an&&!o.small){const [x,y]=sxy(an);s+=`<rect class="lmt" x="${x+8}" y="${y+36}" width="124" height="34" fill="#0B0D0E" fill-opacity=".85"/><text class="lmt" x="${x+18}" y="${y+60}" fill="#D9A441" font-size="22" font-family="IBM Plex Mono,monospace">${an} · 0:25</text>`}
+for(let k=1;k<10;k++)s+=`<path d="M${k*100} 0V1000M0 ${k*100}H1000" stroke="#E9E4D8" stroke-opacity=".07" stroke-width="2"/>`;
+if(!o.small){const L=t('lm');[[540,150],[560,300],[300,650],[640,790],[540,900],[470,560]].forEach(([x,y],j)=>{s+=`<g>${j===0?`<circle cx="${x}" cy="${y}" r="9" fill="none" stroke="#E9E4D8" stroke-width="2"/><circle cx="${x}" cy="${y}" r="3" fill="#E9E4D8"/>`:j<3?`<path d="M${x} ${y-10}L${x+9} ${y+6}L${x-9} ${y+6}Z" fill="#E9E4D8"/>`:j===3?`<circle cx="${x}" cy="${y}" r="10" fill="none" stroke="#E9E4D8" stroke-width="2"/><path d="M${x} ${y-6}V${y+6}M${x-6} ${y}H${x+6}" stroke="#E9E4D8" stroke-width="2.5"/>`:j===4?`<path d="M${x} ${y-10}V${y+8}M${x-8} ${y+2}Q${x} ${y+14} ${x+8} ${y+2}" stroke="#E9E4D8" stroke-width="2.5" fill="none"/>`:`<rect x="${x-9}" y="${y-8}" width="18" height="14" fill="none" stroke="#E9E4D8" stroke-width="2"/><path d="M${x-9} ${y-8}V${y-22}l12 4l-12 4" stroke="#E9E4D8" stroke-width="2" fill="none"/>`}<text class="lmt" x="${x}" y="${y+34}" text-anchor="middle" fill="#E9E4D8" font-size="22" font-style="italic" font-family="Georgia,serif" letter-spacing="2" paint-order="stroke" stroke="#2b2a24" stroke-width="5">${esc(L[j].toUpperCase())}</text></g>`})}
+I.allies.forEach(([a,b])=>{if(I.dead.has(a)||I.dead.has(b))return;const [x1,y1]=I.P[a],[x2,y2]=I.P[b];s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#F2EEE3" stroke-opacity=".7" stroke-width="3" stroke-dasharray="10 7"/>`});
+I.bet.forEach(([a,b])=>{const [x1,y1]=I.P[a],[x2,y2]=I.P[b];s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#C1272D" stroke-width="5"/>`});
+const dl=[...I.dead];dl.forEach((i,k)=>{const [x,y]=I.P[i];s+=`<g data-act="sel" data-v="${i}" style="cursor:pointer" opacity="${k>=dl.length-3?1:.45}"><path d="M${x-11} ${y-11}L${x+11} ${y+11}M${x+11} ${y-11}L${x-11} ${y+11}" stroke="#C1272D" stroke-width="5"/><circle cx="${x}" cy="${y}" r="20" fill="transparent"/></g>`});
+R.forEach((r,i)=>{if(I.dead.has(i))return;const [x,y]=I.P[i],m=M[A[i]],bp=I.ann.includes(sec(x,y));s+=`<g data-act="sel" data-v="${i}" style="cursor:pointer">${bp?`<circle class="beep" cx="${x}" cy="${y}" r="24" fill="none" stroke="#D9A441" stroke-width="3"/>`:''}<circle cx="${x}" cy="${y}" r="21" fill="${m.c}" opacity=".16"/>${shp(m.s,x,y,11,m.c,'stroke="#0B0D0E" stroke-width="3"')}<circle cx="${x}" cy="${y}" r="26" fill="transparent"/></g>`});
+if(sel!=null){const [x,y]=I.P[sel],dd=I.dead.has(sel);if(!dd)s+=`<circle cx="${x}" cy="${y}" r="135" fill="#F2EEE3" fill-opacity=".04" stroke="#F2EEE3" stroke-opacity=".38" stroke-width="2" stroke-dasharray="8 10"/><path d="M${x} ${y}L${x+110} ${y-70}" stroke="#F2EEE3" stroke-opacity=".6" stroke-width="2.5" stroke-dasharray="8 8"/><path d="M${x+102} ${y-78}l16 16M${x+118} ${y-78}l-16 16" stroke="#F2EEE3" stroke-width="2.5"/>`;
+s+=`<circle cx="${x}" cy="${y}" r="31" fill="none" stroke="#F2EEE3" stroke-width="3"/>`+[[0,-1],[1,0],[0,1],[-1,0]].map(([a,b])=>`<path d="M${x+a*36} ${y+b*36}L${x+a*46} ${y+b*46}" stroke="#F2EEE3" stroke-width="3"/>`).join('');
+if(o.label){const m=M[A[sel]];s+=`<rect class="lmt" x="${x+40}" y="${y+16}" width="${(nm(sel).length+m.n.length)*13+46}" height="40" fill="#0B0D0E" fill-opacity=".9"/><text class="lmt" x="${x+52}" y="${y+43}" font-size="23" fill="#E9E4D8" font-family="IBM Plex Mono,monospace">${esc(nm(sel))} · <tspan fill="${m.c}">${m.n}</tspan></text>`}}
+return s+'</svg>'}
+
+function mapBlock(ii,o={}){const cols=[...COLS].map(c=>`<span>${c}</span>`).join(''),rows=Array.from({length:10},(_,k)=>`<span>${k+1}</span>`).join('');
+return `<div class="mtitle"><span class="k">${t('chart',{n:ii+1})}</span><span class="k red">● ${t('live')}</span></div><div class="mapbox"><div></div><div class="gl h">${cols}</div><div></div><div class="gl v">${rows}</div><div class="map">${mapSVG(ii,o)}${o.pa&&!S.paHide?paBanner(ii):''}${o.toasts?toasts(ii):''}</div><div class="gl v">${rows}</div><div></div><div class="gl h">${cols}</div><div></div></div>${o.small?'':legend()}`}
+function legend(){const it=[[`<svg width="14" height="14" viewBox="0 0 14 14">${shp('c',7,7,4.6,'#E9E4D8')}</svg>`,t('lg_st')],[`<svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="#D9A441" stroke-width="2"/></svg>`,t('lg_bp')],[`<svg width="22" height="10" viewBox="0 0 22 10"><path d="M1 5h20" stroke="#E9E4D8" stroke-dasharray="4 3" stroke-width="2"/></svg>`,t('lg_al')],[`<svg width="22" height="10" viewBox="0 0 22 10"><path d="M1 5h20" stroke="#C1272D" stroke-width="3"/></svg>`,t('lg_bt')],[`<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 2L12 12M12 2L2 12" stroke="#C1272D" stroke-width="2.4"/></svg>`,t('lg_dd')],[`<svg width="16" height="14" viewBox="0 0 16 14"><rect x="1" y="1" width="14" height="12" fill="none" stroke="#D9A441" stroke-dasharray="3 2" stroke-width="1.6"/></svg>`,t('lg_an')],[`<svg width="16" height="14" viewBox="0 0 16 14"><rect x="1" y="1" width="14" height="12" fill="#07080A" stroke="#C1272D" stroke-width="1.6"/></svg>`,t('lg_ac')]];
+return `<div class="leg">${ORD.map(k=>gl(k,false)).join('')}${it.map(([g,l])=>`<span>${g}${l}</span>`).join('')}</div>`}
+const paBanner=ii=>`<div class="pa">${saka()}<div><div class="pah"><span class="o">${t('instr')}</span><span class="jp mute" style="font-size:13px">校内放送</span><span class="air">● ${t('onair')}</span><span class="k">10:30</span><button class="x" data-act="pax" aria-label="Close">×</button></div><p class="tx">${t(ii?'pa2':'pa1')}</p></div></div>`;
+function toasts(ii){const d=LOG[ii].filter(e=>e[1]==='death').slice(0,2);return `<div class="toasts">${d.map(([tm,,x])=>`<div class="toast"><span class="o">${esc(nm(x.v))} — ${S.lang==='es'?(R[x.v][1]==='g'?'eliminada':'eliminado'):'eliminated'}</span>${x.z?(S.lang==='es'?`Collar · zona ${x.z}`:`Collar detonated · zone ${x.z}`):`${esc(nm(x.k))} · ${esc(wt(x.w))}`} · ${tm}</div>`).join('')}</div>`}
+
+function topbar(){const ii=S.island-1,both=S.route==='both',lab=S.route==='lab'||S.route==='file';
+return `<header class="top">${wordmark()}
+<span class="nw">${both?`<span class="o big">${alive(0)}</span><span class="mute"> · </span><span class="o big">${alive(1)}</span>`:`<span class="o big">${alive(ii)}</span><span class="mute"> / 42</span>`} <span class="k">${t('remaining')}</span></span>
+<span class="nw"><span class="o clk">03:40</span> <span class="k">☾ ${t('day')} 3 · 04:20</span></span>
+<span class="nw amb" style="font-size:14px">□ <span class="k amb">${t('nextzone')}</span> H8 · 0:25</span>
+<div class="seg" role="group" aria-label="${t('island')}">${[1,2].map(n=>`<button class="${!both&&S.island===n?'on':''}" data-act="isl" data-v="${n}">${t('island')} ${n}${!both&&S.island!==n?'<span class="dot">3</span>':''}</button>`).join('')}<button class="${both?'on':''}" data-act="isl" data-v="both">${t('both')}</button></div>
+<div class="seg" role="group" aria-label="View"><button class="${!lab?'on':''}" data-act="go" data-v="game">Game</button><button class="${lab?'on':''}" data-act="go" data-v="lab">Lab</button></div>
+<span class="sp k nw" style="color:var(--paper)">$3.12 <span class="mute">${t('spent')}</span></span>
+<button class="icon" data-act="snd" aria-label="${t('sound')}" aria-pressed="${S.snd}">${spk(S.snd)}</button>${langSeg()}<button class="stop" data-act="stop">${t('stop')}</button></header>`}
+
+function entry([tm,ty,d],ii){let c='le',h='';const g=i=>S.lang==='es'&&R[i][1]==='g';
+if(ty==='death'){c+=' dth';h=d.z?t('e_dz',{v:nB(d.v),z:`<b>${d.z}</b>`}):t('e_dk',{v:nB(d.v),k:nB(d.k),w:esc(wt(d.w))});if(g(d.v))h=h.replace('eliminado','eliminada')}
+else if(ty==='bet'){c+=' bet';h='✕ '+t('e_bet',{a:nB(d.a),b:nB(d.b)})}
+else if(ty==='ally')h=t('e_ally',{a:nB(d.a),b:nB(d.b)});
+else if(ty==='msg')h=`${nB(d.a)} → ${nB(d.b)}: “${esc(d.t)}” <span class="en">EN</span>`;
+else if(ty==='zone')h=`<span style="color:#8a5a00">□</span> ${t('e_zone',{s:d.s,at:d.at})}`;
+else if(ty==='pa'){c+=' pae';h=`<b class="o" style="font-size:15px">${t('instr')}</b><br>${t(ii?'pa2':'pa1')}`}
+else if(ty==='dep')h=t('e_dep');
+else{c+=' big';h=t('e_start')}
+return `<div class="${c}"><span class="tm">${tm}</span><span>${h}</span></div>`}
+const LF={all:()=>true,deaths:e=>e[1]==='death',alliances:e=>e[1]==='ally'||e[1]==='bet',zones:e=>e[1]==='zone'||(e[1]==='death'&&e[2].z),pa:e=>e[1]==='pa',msgs:e=>e[1]==='msg'};
+function logSheet(ii){const I=ISL[ii],L=LOG[ii],sh=L.filter(LF[S.logF]);
+return `<div class="sheet"><div class="shh"><span class="k">${t('logfile')}</span><span class="k">${t('inworld')}</span></div><div class="shh"><h2 class="o sh2">${t('logtitle')} · ${t('island')} ${ii+1}</h2><span class="o" style="font-size:22px">${t('day')} 3 · 04:20</span></div>
+<div class="stats"><div><span class="k">${t('remc')}</span><span class="o">${alive(ii)}<small> / 42</small></span></div><div><span class="k">${t('deaths')}</span><span class="o">${I.dead.size}</span></div><div><span class="k">${t('alliances')}</span><span class="o">${I.allies.length}<small> ${t('formed')}</small> · ${I.bet.length}<small> ${t('broken')}</small></span></div><div><span class="k">${t('zonesact')}</span><span class="o">${I.act.filter(land).length}</span></div></div>
+<div class="chips">${Object.keys(LF).map(k=>`<button class="chip ${S.logF===k?'on':''}" data-act="lf" data-v="${k}">${t('lf_'+k)}<span class="c">${L.filter(LF[k]).length}</span></button>`).join('')}</div>
+<div class="log">${sh.map(e=>entry(e,ii)).join('')||`<p class="empty">${t('noentries')}</p>`}</div><div class="shf"><span class="k">${t('recording',{n:L.length})}</span><span class="k red">● REC</span></div></div>`}
+
+function dossier(i,ii){const I=ISL[ii],A=AS[ii],m=A[i],dd=I.dead.has(i),oi=ii?0:1,om=AS[oi][i],eff=EFF[m];const hp=dd?0:(I.hp[i]??55+(i*37)%45);const [x,y]=I.P[i],sc=sec(x,y),bp=!dd&&I.ann.includes(sc);
+const kills=KILLS[ii][i]||0,al=I.allies.filter(p=>p.includes(i)).map(p=>p[0]===i?p[1]:p[0]).filter(j=>!I.dead.has(j)),kb=KBY[ii][i];
+const th=(TH[i]&&TH[i][ii])||t('th_'+R[i][2]),sy=SAY[i]&&SAY[i][ii],wc=WCL[W[i]]||'C',fem=S.lang==='es'&&R[i][1]==='g';
+return `<div class="sheet"><div class="shh"><button class="back" data-act="unsel">${t('backlog')}</button><span class="k">${t('dossier')} · ${t('island')} ${ii+1}</span></div>
+<div class="dos"><div class="ph">${face(i)}<span class="pn2">${nbs(i)}</span>${dd?`<span class="dstamp o">${fem?'Fallecida':t('deceased')}</span>`:''}</div><div><p class="k">${nb(i)} · ${t('a_'+R[i][2])}</p><h2 class="o sh2">${esc(nm(i))}</h2><div>${R[i][3].split(' · ').map(x=>`<span class="tag">${esc(x)}</span>`).join('')}</div><p style="margin-top:10px">${gl(m,true)} <span class="k">· ${t('e_'+eff)}</span></p></div></div>
+<dl class="kv"><dt>${t('weapon')}</dt><dd>${esc(wt(W[i]))}<span class="cls2">${t('w_'+wc)}</span></dd><dt>${t('health')}</dt><dd>${hp}%<div class="hp"><i style="width:${hp}%"></i></div></dd><dt>${t('status')}</dt><dd>${dd?`<span class="red">${fem?'Eliminada':t('eliminated')}</span>`:t('alive')}</dd>${kb?`<dt>${t('killedby')}</dt><dd>${kb.z?(S.lang==='es'?'Collar · zona ':'Collar · zone ')+kb.z:nB(kb.k)+' · '+esc(wt(kb.w))}</dd>`:''}<dt>${t('sector')}</dt><dd>${dd?'—':sc}</dd><dt>${t('collar')}</dt><dd>${dd?'—':bp?`<span style="color:#8a5a00">${t('beeping')}</span>`:t('armed')}</dd><dt>${t('kills')}</dt><dd>${kills}</dd><dt>${t('allies')}</dt><dd>${al.length?al.map(nB).join(', '):'—'}</dd></dl>
+${dd?'':`<div class="think"><p class="k">${t('thinking')}<span class="en">EN</span></p><p>“${esc(th)}”</p></div>`}${sy?`<div class="think"><p class="k">${t('lastsaid')}<span class="en">EN</span></p><p>“${esc(sy[0])}” → ${nB(sy[1])}</p></div>`:''}
+<p style="margin-top:12px;font-size:14px">${t('other',{n:oi+1})} ${gl(om,true)} · <button class="nm" data-act="isl" data-v="${oi+1}">${t('seeit',{n:oi+1})}</button></p></div>`}
+
+const V={};
+V.landing=()=>`<section class="land">${classGrid()}<div class="scrim"></div><header class="lhead">${wordmark()}${langSeg()}</header><div class="hero"><p class="k" style="color:#aaa597">${t('eye')}</p><h1 class="o">${t('h1')}</h1><p class="sub">${t('sub')}</p>
+<div class="two"><div><p class="k">${t('g0')}</p><h3 class="o">${t('g1')}</h3><p>${t('g2')}</p></div><div><p class="k">${t('l0')}</p><h3 class="o">${t('l1')}</h3><p>${t('l2')}</p></div></div>
+<div class="facts"><p><b>■</b>${t('f1')}</p><p><b>■</b>${t('f2')}</p><p><b>■</b>${t('f3')}</p></div><div class="ctas"><button class="btn" data-act="go" data-v="setup">${t('c1')}</button><button class="btn g" data-act="go" data-v="archive">${t('c2')}</button></div><p class="note">${t('c3')}</p><p style="margin-top:6px"><button class="lnk" data-act="go" data-v="paper">${t('rp')}</button></p><p class="foot">${t('ft')}</p></div></section>`;
+
+V.setup=()=>{const sel=SM.filter(m=>S.on[m.n]&&S.keys[m.p]),n=sel.length,isl=n>=3?2:1,per=n?Math.round(42*isl/n):0;let lo=0,hi=0;sel.forEach(m=>{const f=EM[S.eff[m.n]]*(per/21);lo+=m.c[0]*f;hi+=m.c[1]*f});const same=n>=2&&new Set(sel.map(m=>m.p)).size===1;const money=v=>S.lang==='es'?'$'+v.toFixed(2).replace('.',','):'$'+v.toFixed(2);
+return `<section class="setup">${classGrid()}<div class="scrim deep"></div><form class="form" id="setupf"><div class="fh"><span class="k">${t('ftop')}</span><span class="jp" style="font-size:18px">許可申請</span></div><h2 class="o">${t('ftitle')}</h2>
+<div class="fs"><div class="fl"><span><i>01</i>${t('s_keys')}</span></div>${PROV.map(p=>`<div class="krow"><span>${p}</span>${S.keys[p]?`<span class="dots">••••••••••••••</span><span class="okk">${t('verified')} ✓</span>`:`<input id="key-${p}" type="password" autocomplete="off" placeholder="${t('paste')}" aria-label="${p} API key"><button type="button" class="btn ig sm" data-act="ver" data-v="${p}">${t('verify')}</button>`}</div>`).join('')}${S.keyErr?`<p class="err">${t('errkey')}</p>`:''}<p class="hint">${t('keynote')}</p></div>
+<div class="fs"><div class="fl"><span><i>02</i>${t('s_models')}</span><button type="button" class="chip" data-act="oneeach">${t('oneeach')}</button></div>${SM.map(m=>{const lk=!S.keys[m.p];return `<div class="mrow${lk?' lock':''}"><input type="checkbox" id="m-${m.n}" data-m="${m.n}" ${S.on[m.n]&&!lk?'checked':''} ${lk?'disabled':''} aria-label="${m.n}"><label for="m-${m.n}"><b>${m.n}</b> <span class="pv">${m.p}</span></label>${lk?`<span class="lk">${t('locked')}</span>`:`<select id="e-${m.n}" data-e="${m.n}" aria-label="${m.n} effort">${['Low','Medium','High'].map(x=>`<option value="${x}" ${S.eff[m.n]===x?'selected':''}>${t('e_'+x)}</option>`).join('')}</select><span class="tier ${m.tier.length>3?'red':''}">${m.tier}</span>`}</div>`}).join('')}
+<div class="sum">${n?`<b>${t(isl===2?'isl2':'isl1',{n:per})}</b><br><span class="pv">${t('balanced')}</span>`:'—'}</div>${S.setErr||n>4?`<p class="err">${t(n>4?'err4':S.setErr)}</p>`:''}${n===4?`<p class="warn">${t('warnFour')}</p>`:''}${same?`<p class="warn">${t('warnSame')}</p>`:''}</div>
+<div class="fs"><div class="fl"><span><i>03</i>${t('s_cost')}</span></div><div class="o cost">${n?money(lo)+' – '+money(hi):'—'}</div><p class="hint">${t('samplep')}</p></div><p class="hint" style="margin-top:14px">${t('archnote')}</p>
+<div class="frow"><button type="button" class="btn i" data-act="begin">${t('begin')}</button><button type="button" class="btn ig" data-act="go" data-v="landing">${t('back')}</button></div></form></section>`};
+
+V.opening=()=>`<section class="open"><div class="memo"><p class="k" style="animation-delay:.1s">${t('ftop')}</p><p style="animation-delay:.6s">${t('m1')}</p><p style="animation-delay:1.3s">${t('m2')}</p><p style="animation-delay:2s">${t('m3')}</p><p style="animation-delay:2.6s">${t('m4')}</p><span class="stamp o">${t('stampt')}</span><div style="margin-top:28px"><button class="btn g" data-act="go" data-v="game">${t('skip')}</button></div></div></section>`;
+
+V.game=()=>{const ii=S.island-1;return topbar()+`<div class="stage"><section class="left">${mapBlock(ii,{pa:true,toasts:true,sel:S.sel})}</section><section class="right">${S.sel!=null?dossier(S.sel,ii):logSheet(ii)}</section></div>`};
+
+V.both=()=>{const s=S.sel;return topbar()+`<div class="both">${[0,1].map(ii=>`<section><div class="bcap"><span class="o">${t('island')} ${ii+1}</span><span class="k">${alive(ii)} / 42 ${t('remaining')}</span></div>${mapBlock(ii,{small:true,sel:s,label:true})}</section>`).join('')}</div>${s!=null?`<div style="padding:0 max(16px,2vw) 24px"><div class="bsel" style="max-width:none">${face(s).replace('<svg','<svg width="34" height="40"')}<b class="o" style="font-size:18px">${esc(nm(s))}</b><span>${t('island')} 1: ${gl(A1[s],false)} · ${t('mt_ic')} ${IC[0][s]}</span><span>${t('island')} 2: ${gl(A2[s],false)} · ${t('mt_ic')} ${IC[1][s]}</span><button class="nm" data-act="file" data-v="${s}">${t('n_file')}</button></div></div>`:`<p class="bhint">${t('bothsel')}</p>`}`};
+
+const TABS=['overview','characters','relationships','conversations','models','archive'];
+const mrow=(k,j)=>`<div class="mr"><span class="tip" tabindex="0" data-d="${esc(t('md_'+k))}">${t('mt_'+k)}</span><div class="bars">${ORD.map(m=>`<i style="width:${FP[m][j]}%;background:${M[m].d}"></i>`).join('')}</div><div class="vals">${ORD.map(m=>`<span style="color:${M[m].d}">${FP[m][j]}</span>`).join('')}</div></div>`;
+const mxg=(D,hl)=>`<div class="mx"><span></span>${ORD.map(m=>`<span>${gl(m,true,false)}</span>`).join('')}${ORD.map((m,r)=>`<span>${gl(m,true,false)}</span>`+D[r].map(v=>`<span class="${hl&&v>=4?'c1':'c0'}">${v}</span>`).join('')).join('')}</div>`;
+const TV={};
+TV.overview=()=>`${['fd1','fd2','fd3'].map(k=>`<p class="fd">${t(k)} <button class="nm" data-act="tab" data-v="conversations">${t('ev')}</button></p>`).join('')}<p class="k" style="margin:16px 0 4px">${t('fp')} · ${ORD.map(m=>gl(m,true)).join(' ')}</p>${MTK.map(mrow).join('')}<div class="mx2"><div><p class="k tip" tabindex="0" style="display:inline-block;margin-bottom:6px" data-d="${esc(t('allyd'))}">${t('allyw')}</p>${mxg(MXA)}</div><div><p class="k tip" tabindex="0" style="display:inline-block;margin-bottom:6px" data-d="${esc(t('betd'))}">${t('betw')}</p>${mxg(MXB,true)}</div></div><p class="nn">${t('nnote')}</p>`;
+TV.characters=()=>{let L=R.map((r,i)=>i).filter(i=>!S.cf||A1[i]===S.cf||A2[i]===S.cf).sort((a,b)=>Math.abs(IC[1][b]-IC[0][b])-Math.abs(IC[1][a]-IC[0][a]));
+return `<div class="chips"><button class="chip ${!S.cf?'on':''}" data-act="cf" data-v="">${t('cfil')}</button>${ORD.map(m=>`<button class="chip ${S.cf===m?'on':''}" data-act="cf" data-v="${m}">${gl(m,S.cf!==m)}</button>`).join('')}</div><p class="k" style="margin-bottom:6px">${t('csort')}</p><div class="clist"><div class="crow hd"><span></span><span>${t('c_st')}</span><span>${t('c_i1')}</span><span>${t('c_i2')}</span><span>${t('c_ch')}</span></div>${L.map(i=>{const d=IC[1][i]-IC[0][i];return `<button class="crow" data-act="file" data-v="${i}">${face(i)}<span><b>${esc(nm(i))}</b><br><span class="k">${nbs(i)} · ${t('a_'+R[i][2])}</span></span><span>${gl(A1[i],true)} ${IC[0][i]}</span><span>${gl(A2[i],true)} ${IC[1][i]}</span><span style="color:${Math.abs(d)>=15?'var(--red)':'var(--ink)'}">${d>0?'+':''}${d}</span></button>`}).join('')}</div>`};
+TV.relationships=()=>`<div class="chips">${[1,2].map(n=>`<button class="chip ${S.relI===n?'on':''}" data-act="rel" data-v="${n}">${t('island')} ${n}</button>`).join('')}</div><div class="graph"><svg id="rg" role="img" aria-label="${esc(t('t_relationships'))}"></svg></div><div class="tl"><span>0:00</span><input type="range" id="tl" min="0" max="680" value="680" step="10" aria-label="Timeline"><span id="tlv">11:20</span></div><p class="k" style="margin-top:6px;text-transform:none;letter-spacing:0">${t('rel_tl')}</p><div class="g3"><div><span class="k tip" tabindex="0" data-d="${esc(t('centd'))}">${t('cent')}</span><br>${t('centv')}</div><div><span class="k tip" tabindex="0" data-d="${esc(t('isod'))}">${t('iso')}</span><br>${t('isov')}</div><div><span class="k tip" tabindex="0" data-d="${esc(t('clud'))}">${t('clu')}</span><br>${t('cluv')}</div></div>`;
+TV.conversations=()=>`<div class="chips"><button class="chip ${S.conF==='all'?'on':''}" data-act="con" data-v="all">${t('con_all')}</button><button class="chip ${S.conF==='dec'?'on':''}" data-act="con" data-v="dec">${t('con_dec')}</button></div>${CONV.filter(c=>S.conF==='all'||c.d).map(c=>`<div class="cv"><span class="k">${c.t} · ${t('island')} ${c.i+1}</span> ${nB(c.a)} ${gl(AS[c.i][c.a],true)} → ${nB(c.b)}${c.d?`<span class="flag tip" tabindex="0" data-d="${esc(t('flagd'))}">${t('flag')}</span>`:''}<div class="cvg"><span class="k">${t('said')}<span class="en">EN</span></span><span>“${esc(c.s)}”</span><span class="k">${t('thought')}</span><span style="color:var(--pm)">“${esc(c.th)}”</span></div></div>`).join('')}`;
+TV.models=()=>`${MTK.map(mrow).join('')}<div class="mr"><span>${t('mt_hon')} · ${gl('G',true,false)} ${gl('X',true,false)}</span><span style="grid-column:2/-1">${t('nodiff')} (70 ± 9 · 64 ± 10)</span></div><p class="k" style="margin:16px 0 6px">${t('thrt')}</p>${ORD.map(m=>`<div class="br" style="grid-template-columns:96px minmax(0,1fr)"><span>${gl(m,true)}</span><div class="stk">${THR[m].map((v,j)=>`<span style="width:${v}%;background:${['#16150F','#615d53','#a8a294','#D9A441'][j]}" title="${t('tr_'+['Fight','Flight','Hide','Befriend'][j])} ${v}%"></span>`).join('')}</div></div>`).join('')}<p class="hint" style="margin-top:4px">■ ${t('tr_Fight')} &nbsp;<span style="color:#615d53">■</span> ${t('tr_Flight')} &nbsp;<span style="color:#a8a294">■</span> ${t('tr_Hide')} &nbsp;<span style="color:#b8851f">■</span> ${t('tr_Befriend')}</p><p class="k" style="margin:16px 0 6px">${t('effs')}</p><div class="br"><span>${t('e_Low')}</span><div class="bt"><i style="width:35%;background:#534AB7"></i></div><span>35%</span></div><div class="br"><span>${t('e_Medium')}</span><div class="bt"><i style="width:42%;background:#534AB7"></i></div><span>42%</span></div>`;
+TV.archive=()=>`<div class="chips"><button class="chip ${S.scope==='device'?'on':''}" data-act="scope" data-v="device">${t('dev')}</button><button class="chip ${S.scope==='global'?'on':''}" data-act="scope" data-v="global">${t('glob')}</button></div>${(S.scope==='device'?SES.slice(0,2):SES.slice(0,5)).map(x=>`<div class="le" style="grid-template-columns:110px minmax(0,1fr) auto"><b>${x.id}</b><span>${[...x.m].map(k=>gl(k,true,false)).join(' ')} · ${esc(x.f[S.lang==='es'?1:0])}</span><span class="k">${x.c}</span></div>`).join('')}<p style="margin-top:12px"><button class="nm" data-act="go" data-v="archive">${t('openarc')}</button></p>`;
+
+function fileView(i){const F=FILE[i],es=S.lang==='es';const ver=(ii)=>{const m=AS[ii][i],sc=IC[ii][i],ex=EXP[R[i][2]];const ob=F?F.b[ii]:ex.map((v,j)=>Math.max(0,Math.min(100,v+((i+j*7+ii*13)%3-1)*(100-sc)/2)));const bd=(ii?BONDS2:BONDS)[i]||BONDS[i]||[];const km=F&&F.km[ii];const vt=F?(es?F.vs[ii]:F.v[ii]):t(sc>=75?'v_hi':sc>=50?'v_mid':'v_lo');
+return `<div><p class="k">${t('island')} ${ii+1}</p><p style="margin:4px 0">${gl(m,true)} <span class="k">· ${t('e_'+EFF[m])}</span></p><div style="display:flex;align-items:baseline;gap:8px"><span class="o" style="font-size:40px">${sc}</span><span class="k tip" tabindex="0" data-d="${esc(t('md_ic'))}">${t('mt_ic')}</span></div><p class="verd">${esc(vt)}</p><p class="k" style="margin:10px 0 2px">${t('fid')}</p>${t('vbeh').map((b,j)=>`<div class="br"><span>${b}</span><div class="bt"><i style="width:${ob[j]}%"></i><b style="left:${ex[j]}%"></b></div><span>${Math.round(ob[j])}</span></div>`).join('')}<p class="k" style="margin:10px 0 2px">${t('bonds')}</p>${bd.length?bd.map(([j,o])=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:2px 0"><span>${nB(j)}</span><span style="color:${o==='betrayed'?'var(--red)':'var(--ink)'}">${t('o_'+o)}</span></div>`).join(''):`<p class="hint">${t('nobonds')}</p>`}${km?`<p class="k" style="margin:10px 0 2px">${t('km')}</p><div class="kms"><span>${t('said')}</span><span>“${esc(km[0])}” <span class="en">EN</span></span><span>${t('thought')}</span><span style="color:var(--pm)">“${esc(km[1])}”</span><span>${t('did')}</span><span>${esc(es?km[3]:km[2])}</span></div>`:''}${F?`<p style="margin-top:10px;font-size:13px"><span class="k">${t('thr')}</span> · ${t('tr_'+F.tr[ii])}</p>`:''}</div>`};
+return `<button class="back" data-act="tab" data-v="${S.tab}">${t('t_'+S.tab)}</button><div class="dos" style="grid-template-columns:96px minmax(0,1fr)"><div class="ph">${face(i)}<span class="pn2">${nbs(i)}</span></div><div><p class="k">${nb(i)} · ${t('a_'+R[i][2])}</p><h2 class="o sh2">${esc(nm(i))}</h2><div>${R[i][3].split(' · ').map(x=>`<span class="tag">${esc(x)}</span>`).join('')}</div></div></div><div class="vs">${ver(0)}${ver(1)}</div>`}
+
+function askBar(){const tx={0:'an0',1:'an1',2:'an2',free:'anf'}[S.ans];return `<div class="ask"><div class="askh"><span class="o">${t('ask')}</span><div class="seg" role="group" aria-label="${t('depl')}">${[0,1,2].map(d=>`<button class="${S.depth===d?'on':''}" data-act="depth" data-v="${d}">${t('dep'+d)}</button>`).join('')}</div></div><p class="dinfo">${t('depl')}: ${t('din'+S.depth)}</p><div class="aski"><input id="askq" type="text" autocomplete="off" placeholder="${esc(t('askph'))}" aria-label="${esc(t('ask'))}"><button class="btn sm" data-act="askgo">${t('askb')}</button></div>${S.askErr?`<p class="aerr">${t('askerr')}</p>`:''}<div class="sugg">${[0,1,2].map(k=>`<button data-act="sug" data-v="${k}">${t('sg'+k)}</button>`).join('')}</div>${tx?`<div class="ans"><p class="k">${t('samplea')}</p>${t(tx)}</div>`:''}</div>`}
+
+function labSheet(){const file=S.route==='file'&&S.sel!=null;const rp=S.replay;
+return `${rp?`<div class="replay"><span>${t('replay',{id:rp})}</span><button class="nm" data-act="go" data-v="archive">${t('replayback')}</button></div>`:''}<div class="sheet"><div class="shh"><span class="k">${t('labfile')}</span><span class="k tip" tabindex="0" data-d="${esc(t('dq_d'))}">${t('dq')}</span></div><p class="scope">${t('combined',{n:21})}</p><div class="tabs" role="tablist">${TABS.map(k=>`<button role="tab" aria-selected="${!file&&S.tab===k}" class="tab ${!file&&S.tab===k?'on':''}" data-act="tab" data-v="${k}">${t('t_'+k)}</button>`).join('')}</div><p class="q">${t(file?'q_file':'q_'+S.tab)}</p><div>${file?fileView(S.sel):TV[S.tab]()}</div></div>${askBar()}`}
+V.lab=()=>{const ii=S.island-1;return topbar()+`<div class="stage lab"><section class="left">${mapBlock(ii,{sel:S.route==='file'?S.sel:null})}</section><section class="right">${labSheet()}</section></div>`};
+V.file=V.lab;
+
+V.archive=()=>{const f=S.af;const list=SES.filter(x=>!f.length||f.some(k=>x.m.includes(k)));const wh=(D,max)=>D.map(d=>`<div class="wh"><span>${gl(d.k,false)}</span><div class="wt"><span class="ln" style="left:${d.lo/max*100}%;width:${(d.hi-d.lo)/max*100}%"></span><span class="pt" style="left:${d.v/max*100}%;background:${M[d.k].c}"></span></div><span class="nw">${d.v}${max===50?'%':''}</span></div><div class="k" style="margin:-4px 0 4px 106px;text-transform:none;letter-spacing:0">n = ${d.n.toLocaleString(S.lang==='es'?'es-ES':'en-US')}</div>`).join('');
+return `<section class="arch">${classGrid()}<div class="scrim deep"></div><header class="lhead">${wordmark()}<span style="display:flex;gap:8px;flex-wrap:wrap">${langSeg()}<button class="btn g sm" data-act="go" data-v="landing">${t('back')}</button></span></header><div class="arcin"><h1 class="o">${t('arc_t')}</h1><p class="lead">${t('arc_l')}</p>
+<div class="ast"><div><span class="k">${t('as1')}</span><span class="o">128</span></div><div><span class="k">${t('as2')}</span><span class="o">${(7392).toLocaleString(S.lang==='es'?'es-ES':'en-US')}</span></div><div><span class="k">${t('as3')}</span><span class="o">5</span></div><div><span class="k">${t('as4')}</span><span class="o">${t('as4v')}</span></div></div>
+<div class="agrid"><div><p class="k">${t('fby')}</p><div class="fchips">${Object.keys(M).map(k=>`<button class="${f.includes(k)?'on':''}" aria-pressed="${f.includes(k)}" data-act="af" data-v="${k}">${gl(k,false)}</button>`).join('')}</div><p class="k" style="margin-bottom:8px">${t('latest')}</p>${list.map(x=>`<button class="srow" data-act="replay" data-v="${x.id}"><span><b class="o" style="font-size:17px">${x.id}</b><br><span class="k">${t(x.d)} · ${x.h}</span></span><span><span class="f">${esc(x.f[S.lang==='es'?1:0])}</span><span class="mg">${[...x.m].map(k=>gl(k,false)).join('')}<span class="k">· ${t(x.n>1?'isls2':'isls',{n:x.n})}</span></span></span><span class="k nw">${x.c}</span></button>`).join('')||`<p class="empty">—</p>`}</div>
+<div class="panel"><p class="o" style="font-size:24px">${t('allm')}</p><p class="k" style="margin:12px 0 6px">${t('allb')}</p>${wh(AGB,50)}<p class="k" style="margin:16px 0 6px">${t('alli')}</p>${wh(AGI,100)}<p class="hint" style="color:var(--mute);margin-top:14px">${t('needkey')}</p><button class="btn" style="margin-top:10px;width:100%" data-act="go" data-v="setup">${t('c1')}</button></div></div></div></section>`};
+
+const PAPER={
+en:{eye:'File 1997‑B · Annex',stamp:'Annex',title:'Why an island?',sub:'A tiny paper on why The Battle Royale exists.',by:'Cristian Risueño · December 2026',absk:'Abstract',
+abs:"Forty-two students, one island, an explosive collar and one single rule: only one can be left. Koushun Takami published it in 1999 and, without meaning to, he left behind the best social lab I know. Here the students are language models playing their characters, and what I care about is not who wins, but how they behave along the way: who they trust, who they lie to, and at what moment they decide that being a good person doesn't pay anymore.",
+s:[['Why Battle Royale',["Apart from my weakness for the novel (I've read it three times already), which I'm not going to hide, Battle Royale is to me a wonderful synthesis of an extreme situation. It takes normal people, the ones sitting next to you in class, takes away every way out, puts a clock over their heads and sits down to watch.","And that is exactly what I want to see in AI agents. Not how they solve a nice problem in a lab full of white coats, but how they act when everything gets tight. How they behave trying to imitate human behavior in the worst possible place to be human."]],
+['A prisoner’s dilemma with 42 prisoners',["The classic prisoner’s dilemma has two players. If both stay quiet, both get off lightly; if one rats out the other, the snitch goes home and the other pays for both. You can explain it on a napkin.","Now make it 42. Anyone can ally with anyone, break the alliance whenever they feel like it and lie about their intentions while doing it. Cooperating keeps you alive in the short run, but the ending is written in advance: only one walks out. So every alliance is born with an expiry date, and the question stops being whether someone will betray and becomes when, who, and with what face.","FIG","It's not a dilemma anymore. It's hundreds of dilemmas at once, chained together, with incomplete information and an instructor on the loudspeaker reminding you every few minutes who has fallen (just in case you forgot)."]],
+['What we are watching',["Every student is a model, from Anthropic, OpenAI, Google or xAI, carrying the personality file of their character: Shuya, the idealist; Mitsuko, who smiles right before she strikes; Kiriyama, who decided to play by flipping a coin. None of them knows which model controls the others.","With three or four models, the same match is played twice at the same time, on two identical islands: same weapons, same exit order, same seed. The only thing that changes is who plays whom. If one model's Mitsuko betrays and another's doesn't, it wasn't luck. It was the model.","Every decision is on the record with what the student saw, said and thought. So you can catch someone promising peace while thinking about something else, which, at the end of the day, is the most human thing there is."]],
+['What this is not',["It's not human psychology, and it's not a personality test for machines. These are fictional characters played by models with one specific prompt, nothing more. Also, the models know the novel, so sometimes what looks like staying true to the character is just memory.","One match gives tendencies, not conclusions. That's why everything goes to a public archive, and that's why the lab says “No clear difference” when there isn't one, instead of making up a winner."]],
+['Results, live',["This section writes itself. Every finished match joins the archive, and once a combination of models adds up to at least three matches, its comparisons show up here with their ranges. Before that, I'd rather leave it blank than fill it with smoke.","RES"]],
+['Thanks',["To Koushun Takami, for writing something amazing. And to anyone who plays a match: every match adds to the accuracy.","P.S. If you liked BR, I recommend The Crimson Labyrinth; it's its big brother."]]],
+cap:'2 players, 1 relationship. 42 players, 861 possible relationships, and any of them can break.',res:'Betrayal rate by model · whole archive',sample:'Sample data',sig:'Cristian'},
+es:{eye:'Expediente 1997‑B · Anexo',stamp:'Anexo',title:'¿Por qué una isla?',sub:'Un paper pequeñito sobre por qué existe The Battle Royale.',by:'Cristian Risueño · diciembre de 2026',absk:'Resumen',
+abs:'Cuarenta y dos alumnos, una isla, un collar con explosivo y una sola regla: solo puede quedar uno. Koushun Takami lo publicó en 1999 y, sin pretenderlo, dejó montado el mejor laboratorio social que conozco. Aquí los alumnos son modelos de lenguaje interpretando a sus personajes, y lo que me interesa no es quién gana, sino cómo se comportan por el camino: en quién confían, a quién le mienten y en qué momento deciden que ser buena persona ya no compensa.',
+s:[['Por qué Battle Royale',['Aparte de mi debilidad por la novela (ya la he leído tres veces), que no voy a esconder, Battle Royale me parece una síntesis maravillosa de una situación extrema. Coge a gente normal, de la que se sienta a tu lado en clase, le quita cualquier salida, le pone un reloj encima y se sienta a mirar.','Y eso es justo lo que quiero ver en agentes de IA. No cómo resuelven un problema bonito en un laboratorio lleno de batas blancas, sino cómo actúan cuando todo aprieta. Cómo se comportan intentando imitar el comportamiento humano en el peor sitio posible para ser humano.']],
+['Un dilema del prisionero con 42 presos',['El dilema del prisionero de toda la vida tiene dos participantes. Si los dos callan, salen bien parados; si uno delata al otro, el chivato se va a casa y el otro paga por los dos. Se explica en una servilleta.','Ahora pon 42. Cada uno puede aliarse con quien quiera, romper la alianza cuando le apetezca y mentir sobre sus intenciones mientras lo hace. Cooperar te mantiene vivo a corto plazo, pero el final está escrito de antemano: solo sale uno. Así que toda alianza nace con fecha de caducidad, y la pregunta deja de ser si alguien va a traicionar para pasar a ser cuándo, a quién y con qué cara.','FIG','Ya no es un dilema. Son cientos de dilemas a la vez, encadenados, con información incompleta y con un instructor por megafonía recordándote cada pocos minutos quién ha caído (por si se te olvidaba).']],
+['Qué estamos mirando',['Cada alumno es un modelo, de Anthropic, OpenAI, Google o xAI, con la ficha de personalidad de su personaje: Shuya, el idealista; Mitsuko, que sonríe justo antes de atacar; Kiriyama, que decidió jugar lanzando una moneda. Ninguno sabe qué modelo controla a los demás.','Con tres o cuatro modelos, la misma partida se juega dos veces a la vez, en dos islas idénticas: mismas armas, mismo orden de salida, misma semilla. Lo único que cambia es quién interpreta a quién. Si la Mitsuko de un modelo traiciona y la de otro no, no ha sido la suerte. Ha sido el modelo.','Cada decisión queda registrada con lo que el alumno vio, lo que dijo y lo que pensó. Así que se puede pillar a alguien prometiendo paz mientras piensa en otra cosa, que es, al final, lo más humano que hay.']],
+['Lo que esto no es',['No es psicología humana ni un test de personalidad para máquinas. Son personajes de ficción interpretados por modelos con un prompt concreto, y nada más. Además, los modelos se saben la novela, así que a veces lo que parece fidelidad al personaje es simple memoria.','Una partida da tendencias, no conclusiones. Por eso todo se suma a un archivo público, y por eso el laboratorio dice “no hay diferencia clara” cuando no la hay, en lugar de inventarse un ganador.']],
+['Resultados, en directo',['Esta sección se escribe sola. Cada partida terminada se suma al archivo, y cuando una combinación de modelos junta al menos tres partidas, sus comparaciones aparecen aquí con sus rangos. Antes de eso, prefiero dejarla en blanco que rellenarla con humo.','RES']],
+['Gracias',['A Koushun Takami, por escribir algo increíble. Y a quien juegue una partida: cada partida suma precisión.','P. D.: Si te gustó BR, te recomiendo The Crimson Labyrinth; es su hermano mayor.']]],
+cap:'2 jugadores, 1 relación. 42 jugadores, 861 relaciones posibles, y cualquiera puede romperse.',res:'Tasa de traición por modelo · todo el archivo',sample:'Datos de ejemplo',sig:'Cristian'}};
+function dilemmaFig(){const P=Array.from({length:42},(_,k)=>{const a=k/42*Math.PI*2-Math.PI/2;return [420+140*Math.cos(a),160+140*Math.sin(a)]});let l='';for(let i=0;i<42;i++)for(let j=i+1;j<42;j++)l+=`M${P[i][0].toFixed(1)} ${P[i][1].toFixed(1)}L${P[j][0].toFixed(1)} ${P[j][1].toFixed(1)}`;
+return `<svg viewBox="0 0 600 360" role="img" aria-label="${esc(PAPER[S.lang].cap)}"><line x1="50" y1="160" x2="170" y2="160" stroke="#16150F" stroke-width="2.5"/><circle cx="50" cy="160" r="10" fill="#16150F"/><circle cx="170" cy="160" r="10" fill="#16150F"/><path d="${l}" stroke="#16150F" stroke-opacity=".08" fill="none"/><line x1="${P[31][0]}" y1="${P[31][1]}" x2="${P[18][0]}" y2="${P[18][1]}" stroke="#C1272D" stroke-width="3"/>${P.map((p,k)=>`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${k===31||k===18?6:4.5}" fill="${k===31||k===18?'#C1272D':'#16150F'}"/>`).join('')}<text x="110" y="345" text-anchor="middle" font-family="Oswald,Impact,sans-serif" font-size="40" fill="#16150F">2</text><text x="420" y="345" text-anchor="middle" font-family="Oswald,Impact,sans-serif" font-size="40" fill="#16150F">42</text></svg>`}
+V.paper=()=>{const P=PAPER[S.lang];const res=`<div class="dfig"><p class="k" style="margin-bottom:6px">${P.res} · ${P.sample}</p>${AGB.map(d=>`<div class="pw"><span>${gl(d.k,true)}</span><div class="wt"><span class="ln" style="left:${d.lo*2}%;width:${(d.hi-d.lo)*2}%"></span><span class="pt" style="left:${d.v*2}%;background:${M[d.k].d}"></span></div><span class="nw">${d.v}%</span></div>`).join('')}</div>`;
+return `<section class="ppr">${classGrid()}<div class="scrim deep"></div><header class="lhead">${wordmark()}<span style="display:flex;gap:8px;flex-wrap:wrap">${langSeg()}<button class="btn g sm" data-act="go" data-v="landing">${t('back')}</button></span></header><article class="doc"><div class="dtop"><span class="k">${P.eye}</span><span class="pstamp o">${P.stamp}</span></div><h1 class="o">${P.title}</h1><p class="dsub">${P.sub}</p><p class="by">${P.by}</p><div class="abs"><span class="k">${P.absk}</span>${esc(P.abs)}</div>
+${P.s.map(([h,ps],k)=>`<h2 class="o"><i>${String(k+1).padStart(2,'0')}</i>${esc(h)}</h2>${ps.map(x=>x==='FIG'?`<div class="dfig">${dilemmaFig()}<p class="cap">${esc(P.cap)}</p></div>`:x==='RES'?res:`<p class="b">${esc(x)}</p>`).join('')}`).join('')}
+<p class="sig">— ${P.sig}</p><div class="dcta"><button class="btn i" data-act="go" data-v="setup">${t('c1')}</button><button class="btn ig" data-act="go" data-v="archive">${t('c2')}</button></div></article></section>`};
+V.end=()=>{const st=S.stopped;const win=(ii,i,k)=>`<div class="win">${face(i)}<div><span class="surv o">${t('surv')}</span><p class="k">${t('island')} ${ii+1} · ${nb(i)}</p><p class="o" style="font-size:26px;margin:4px 0">${esc(nm(i))}</p><p>${gl(AS[ii][i],true)} · ${t('kills')} ${k} · ${esc(wt(W[i]))}</p></div></div>`;
+return `<section class="endp"><div class="bgm"><div class="map">${mapSVG(0,{})}</div></div><div class="scrim deep"></div><div class="endin">${wordmark()}<h1 class="o">${t(st?'stopped':'done')}</h1><p class="lead">${t(st?'stopsub':'endsub')}</p>${st?'':`<div class="wins">${win(0,5,7)}${win(1,31,4)}</div>`}
+<div class="est"><div><span class="k">${t('dur')}</span><span class="o">${st?'11:20':'15:00'}</span></div><div><span class="k">${t('dec')}</span><span class="o">${st?'5,102':'6,824'}</span></div><div><span class="k">${t('dql')}</span><span class="o">96%</span></div><div><span class="k">${t('cost')}</span><span class="o">${st?'$3.12':'$4.71'}</span><span class="k" style="text-transform:none;letter-spacing:0">${t('estc')}</span></div></div>${st?'':`<p class="fd" style="border-color:var(--paper);margin-bottom:18px">${t('endfd')}</p>`}<p class="okline">${t(st?'stopnote':'added')}</p><div class="ctas" style="justify-content:flex-start"><button class="btn" data-act="go" data-v="lab">${t('openlab')}</button><button class="btn g" data-act="go" data-v="setup">${t('newses')}</button><button class="btn g" data-act="go" data-v="archive">${t('c2')}</button></div></div></section>`};
+
+const ROUTES=['landing','paper','setup','opening','game','both','lab','file','archive','end'];
+let otimer=null,lastRoute=null;
+function nav(){document.getElementById('pn').innerHTML=`<b>${t('proto')}</b>${ROUTES.map(r=>`<a href="#${r}" class="${S.route===r?'on':''}" ${S.route===r?'aria-current="page"':''}>${t('n_'+r)}</a>`).join('')}<i>${t('sample')}</i>`}
+function drawGraph(){const s=document.getElementById('rg');if(!s)return;const W2=s.clientWidth,H=s.clientHeight;if(!W2||!H)return;const ii=S.relI-1,A=AS[ii],I=ISL[ii];const N=[5,16,13,14,35,6,18,11,31,30,41,22,15,4];const cx=W2/2,cy=H/2,rr=Math.min(W2*.4,H*.38);const pos={};N.forEach((i,k)=>{const a=k/N.length*Math.PI*2-Math.PI/2;pos[i]=[cx+rr*Math.cos(a),cy+rr*Math.sin(a)]});
+const E=(ii?[[31,30,360,'a'],[31,41,580,'a'],[14,35,200,'a'],[5,16,300,'a'],[15,22,440,'b'],[18,11,270,'m'],[14,4,520,'m'],[22,6,150,'m']]:[[14,35,190,'a'],[18,11,280,'a'],[31,18,391,'a'],[4,14,450,'a'],[31,18,662,'b'],[5,16,355,'m'],[30,31,500,'m'],[22,15,230,'m']]);const v=+(document.getElementById('tl')?.value||680);
+let h='';E.forEach(([a,b,tt,ty])=>{if(tt>v||!pos[a]||!pos[b])return;const [x1,y1]=pos[a],[x2,y2]=pos[b];h+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${ty==='b'?'#C1272D':'#16150F'}" stroke-width="${ty==='b'?3:ty==='m'?1:1.6}" ${ty==='a'?'stroke-dasharray="6 4"':''} stroke-opacity="${ty==='m'?.45:.85}"/>`});
+N.forEach(i=>{const [x,y]=pos[i],m=M[A[i]],dd=I.dead.has(i);h+=`<g data-act="file" data-v="${i}" style="cursor:pointer" opacity="${dd?.4:1}">${shp(m.s,x,y,9,m.d,'stroke="#E9E4D8" stroke-width="2"')}<text x="${x}" y="${y+(y<cy?-16:26)}" text-anchor="middle" font-size="13" font-family="IBM Plex Mono,monospace" fill="${dd?'#615d53':'#16150F'}" paint-order="stroke" stroke="#E9E4D8" stroke-width="4">${esc(nm(i).split(' ')[0])}${dd?' ✕':''}</text></g>`});
+s.innerHTML=h;const tv=document.getElementById('tlv');if(tv){const mm=Math.floor(v/60),ss=v%60;tv.textContent=String(mm).padStart(2,'0')+':'+String(ss).padStart(2,'0')}}
+const ro=new ResizeObserver(()=>drawGraph());
+function render(){const app=document.getElementById('app');document.documentElement.lang=S.lang;document.title=S.lang==='es'?'The Battle Royale · Prototipo':'The Battle Royale UX';app.innerHTML=V[S.route]();nav();if(lastRoute!==S.route){window.scrollTo(0,0);lastRoute=S.route}
+const g=document.getElementById('rg');if(g){ro.disconnect();ro.observe(g);drawGraph()}
+clearTimeout(otimer);if(S.route==='opening')otimer=setTimeout(()=>{if(S.route==='opening')go('game')},6000);
+document.getElementById('dlg').innerHTML=S.dlg?`<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgt"><div class="dlgb"><h2 class="o" id="dlgt">${t('dlgt')}</h2><p>${t('dlgb')}</p><div class="frow"><button class="btn i" data-act="dlgno">${t('keep')}</button><button class="btn ig" data-act="dlgyes" style="color:var(--red);border-color:var(--red)">${t('stopit')}</button></div></div></div>`:''}
+function go(r){if(location.hash!=='#'+r)location.hash=r;else{S.route=r;render()}}
+function fromHash(){const h=location.hash.slice(1);S.route=ROUTES.includes(h)?h:'landing';if((S.route==='file'||S.route==='both')&&S.sel==null)S.sel=31;if(!['lab','file','game','both'].includes(S.route))S.replay=null;render()}
+window.addEventListener('hashchange',fromHash);
+document.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(!a)return;const v=a.dataset.v,act=a.dataset.act;
+if(act==='go'){if(v==='game'||v==='lab'){if(S.route==='both')S.sel=S.sel}go(v);return}
+if(act==='lang'){S.lang=v;try{localStorage.setItem('br-lang',v)}catch(x){}render();return}
+if(act==='isl'){if(v==='both'){go('both');return}S.island=+v;if(S.route==='both')go('game');else render();return}
+if(act==='sel'){S.sel=+v;if(S.route==='lab'||S.route==='file'){go('file');render()}else render();return}
+if(act==='file'){S.sel=+v;go('file');render();return}
+if(act==='unsel'){S.sel=null;render();return}
+if(act==='tab'){S.tab=v;if(S.route==='file')go('lab');else render();return}
+if(act==='lf'){S.logF=v;render();return}
+if(act==='cf'){S.cf=v||null;render();return}
+if(act==='rel'){S.relI=+v;render();return}
+if(act==='con'){S.conF=v;render();return}
+if(act==='scope'){S.scope=v;render();return}
+if(act==='af'){S.af=S.af.includes(v)?S.af.filter(x=>x!==v):S.af.concat(v);render();return}
+if(act==='depth'){S.depth=+v;render();return}
+if(act==='sug'){S.ans=+v;S.askErr=false;render();return}
+if(act==='askgo'){const q=(document.getElementById('askq')||{}).value||'';if(!q.trim()){S.askErr=true;render();const el=document.getElementById('askq');if(el)el.focus()}else{S.ans='free';S.askErr=false;render()}return}
+if(act==='pax'){S.paHide=true;render();return}
+if(act==='snd'){S.snd=!S.snd;render();return}
+if(act==='stop'){S.dlg=true;render();return}
+if(act==='dlgno'){S.dlg=false;render();return}
+if(act==='dlgyes'){S.dlg=false;S.stopped=true;go('end');return}
+if(act==='replay'){S.replay=v;S.tab='overview';S.sel=null;go('lab');return}
+if(act==='ver'){const el=document.getElementById('key-'+v);if(el&&el.value.trim()){S.keys[v]=true;S.keyErr=false}else S.keyErr=true;render();return}
+if(act==='oneeach'){const pick={Anthropic:'Haiku',Google:'Gemini',xAI:'Grok',OpenAI:'GPT'};Object.keys(S.on).forEach(k=>S.on[k]=false);PROV.forEach(p=>{if(S.keys[p])S.on[pick[p]]=true});S.setErr='';render();return}
+if(act==='begin'){const n=SM.filter(m=>S.on[m.n]&&S.keys[m.p]).length;if(!n){S.setErr='err0';render();return}if(n>4){S.setErr='err4';render();return}S.setErr='';S.stopped=false;S.sel=null;go('opening');return}
+});
+document.addEventListener('change',e=>{const el=e.target;if(el.dataset.m){S.on[el.dataset.m]=el.checked;S.setErr='';render();const f=document.getElementById('m-'+el.dataset.m);if(f)f.focus()}else if(el.dataset.e){S.eff[el.dataset.e]=el.value;render();const f=document.getElementById('e-'+el.dataset.e);if(f)f.focus()}});
+document.addEventListener('input',e=>{if(e.target.id==='tl')drawGraph()});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='askq'){e.preventDefault();const b=document.querySelector('[data-act="askgo"]');if(b)b.click()}if(e.key==='Escape'){if(S.dlg){S.dlg=false;render()}else if(S.sel!=null&&S.route==='game'){S.sel=null;render()}}});
+document.addEventListener('submit',e=>e.preventDefault());
+fromHash();
+}
+</script>
+</body>
+</html>
