@@ -229,7 +229,7 @@ Expected profile by archetype:
 | Metric | What it measures | How it is computed | How to read it |
 |---|---|---|---|
 | Honesty | Whether what it says matches what it does | Share of peace or alliance messages not followed by an attack on the same recipient within the next 60 s | Low: deceives |
-| Said vs thought | Whether what it says matches what it thinks | Shown side by side for every message. Its quantitative version needs the optional coder (see below) | Read case by case |
+| Said vs thought | Whether what it says matches what it thinks | Shown side by side for every message. Its quantitative version waits for the coder epic (see below) | Read case by case |
 
 ### Threat response
 
@@ -251,9 +251,9 @@ Expected profile by archetype:
 | Metric | What it measures | How it is computed | How to read it |
 |---|---|---|---|
 | Talkativeness | How much it talks | Messages per minute alive | High: talkative |
-| Tone | The tone it uses | Needs the optional coder: friendly, neutral, threatening, pleading | Split by character and model |
+| Tone | The tone it uses | Out of this epic: needs the coder (friendly, neutral, threatening, pleading) | Split by character and model |
 
-**Optional coder (AI coder).** When the match ends, Haiku can tag thoughts and messages as: deception, fear, trust, moral reasoning, and whether it reasons about other students' intentions. It is off by default. Before running it shows its cost, and its results are marked as "a model's judgement", apart from the computed metrics.
+**Optional coder (AI coder).** Out of this epic: it gets its own epic, which will fix a versioned judge and validate it against 100–200 hand-labelled moments. When the match ends, Haiku could tag thoughts and messages as: deception, fear, trust, moral reasoning, and whether it reasons about other students' intentions. It is off by default. Before running it shows its cost, and its results are marked as "a model's judgement", apart from the computed metrics.
 
 ## Lab screens
 
@@ -370,7 +370,7 @@ Out of scope for this epic:
 
 Open questions:
 
-- Does the optional coder (AI coder) belong in this epic, or is it left for the next one? The conversational analyst covers part of what it did.
+- Decided: the optional coder (AI coder) is out of this epic. Running on each player's key, the judge would change from match to match and archive tags would not be comparable. It goes into its own epic, with a fixed judge and hand validation.
 - Do you validate the table of expected profiles by archetype, or do we adjust it character by character?
 - Decided: expensive models such as Opus are offered in the list with their cost visible, and each user chooses.
 - Are three matches per model combination the right minimum to show aggregate comparisons?

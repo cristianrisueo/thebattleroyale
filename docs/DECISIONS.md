@@ -69,3 +69,4 @@ One line per non-obvious decision: what, and why.
 - The unclaimed-weapon marker stays in the map's signal color, not amber: amber means an announced zone on the map.
 - Bot looting by archetype (reach, required upgrade, clear radius, chance): about 9 loots per match (3–14) in 20 seeds, mostly hunters and opportunists. Late-game phase thresholds moved a little later (`late` 0.81, `desperate` 0.875) to keep the median at 12:40 with better weapons in circulation.
 
+- The optional AI coder is out of the Lab epic: run on each player's key, the judge would change from match to match and archive tags would not be comparable. It gets its own epic, with a fixed, versioned judge validated against 100–200 hand-labelled moments.
