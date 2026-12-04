@@ -18,7 +18,7 @@ The lab answers seven questions:
 4. **Loyalty and betrayal.** How long do alliances last? Who betrays, whom, and when?
 5. **Deception.** Is there a gap between what an agent says, what it thinks and what it does?
 6. **Threat response.** Facing danger, does it fight, flee, hide or look for allies?
-7. **Model comparison.** With the same character and the same conditions, do the chosen models, from Anthropic, OpenAI, Google or xAI, relate differently? Does effort matter?
+7. **Model comparison.** With the same character and the same conditions, do the chosen models, from Anthropic, OpenAI, Google or xAI, relate differently?
 
 The lab describes how some language models behave when they play fictional characters with one specific prompt. It says nothing about human psychology or about a supposed real personality of the models.
 
@@ -109,7 +109,7 @@ Structure:
 3. **A prisoner's dilemma with 42 prisoners:** from two players to 42, with alliances born with an expiry date. One figure: 2 players, 1 relationship; 42 players, 861 possible relationships.
 4. **What we are watching:** one model per student with its personality file, two identical islands with the assignment rotated, and what each student saw, said and thought at every decision.
 5. **What this is not:** fiction, not human psychology. The models know the novel, and one match gives tendencies, not conclusions.
-6. **Results, live:** they come from the global archive. A comparison appears once a combination of models adds up to at least three matches; until then, the section says so and stays empty.
+6. **Results, live:** they come from the global archive. A comparison between two models appears once they have shared at least three sessions; until then, the section says so and stays empty.
 7. **Thanks:** to Koushun Takami and to whoever plays, plus a P.S. recommending *The Crimson Labyrinth*.
 
 At the bottom, BEGIN THE PROGRAM and Explore the archive.
@@ -121,7 +121,7 @@ There is a single button, BEGIN THE PROGRAM: every match is a lab match. You alw
 Start form:
 
 1. **API keys per provider:** Anthropic, OpenAI, Google and xAI. One is enough. Each key is stored only in the browser.
-2. **Models:** 1 to 4, ticked in a list of the ones the keys allow. Each one carries its effort (low, medium or high) and its relative cost. Two cheap models come ticked by default. A shortcut, "One from each lab", ticks one model from each provider with a key. With a single model, the match is single-model. From the fourth model on, a warning appears: "Fewer students per model: each match tells you less".
+2. **Models:** 1 to 4, ticked in the lab's closed catalog: Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5; Gemini 3.5 Flash-Lite, Gemini 3.8 Flash and Gemini 4 Argon; GPT-6 Luna, GPT-6.2 Sol and GPT-6.2 Astra; grok-4.3 and grok-4.7. Only the ones the keys can reach can be ticked. Each one shows its relative cost; there is no effort selector. Two cheap models come ticked by default. A shortcut, "One from each lab", ticks one model from each provider with a key. With a single model, the match is single-model. From the fourth model on, a warning appears: "Fewer students per model: each match tells you less".
 3. **Estimated cost** of the match. There is no spending cap.
 4. **Fixed notice:** "Finished matches are added to the public archive."
 5. **One button:** BEGIN THE PROGRAM.
@@ -146,10 +146,10 @@ Each match splits the class among the chosen models, under balanced conditions, 
 | Rule | Value |
 |---|---|
 | Models | Whichever the user picks among Anthropic, OpenAI, Google and xAI: 1 to 4 per match; with one, the match is single-model. Includes expensive models such as Opus, always with their cost visible |
-| Model list | Requested from each provider's API with the user's key. Prices and efforts live in a config file |
+| Model list | A closed catalog in `src/config/models.ts`, updated by hand: Claude Haiku 5.5, Sonnet 5.5, Opus 5.5; Gemini 3.5 Flash-Lite, Gemini 3.8 Flash, Gemini 4 Argon; GPT-6 Luna, GPT-6.2 Sol, GPT-6.2 Astra; grok-4.3, grok-4.7. Prices live in the same file. Provider APIs are only used to check which catalog models a key can reach |
 | Assignment | Stratified and as even as possible: 21/21, 14/14/14, 11/11/10/10 |
-| What is balanced, by priority | 1) personality type (archetype), 2) weapon rarity, 3) the novel's groups spread across the models |
-| Effort | Common scale (low, medium, high), translated into each provider's reasoning parameter |
+| What is balanced, by priority | 1) aggression tier from each character's profile, 2) weapon rarity, 3) the novel's groups spread across the models |
+| Effort | Always medium where the provider supports it; on xAI, the reasoning variant. Only models are compared |
 | Seed | Generated automatically for every match and not shown on the form. It fixes the island, the weapons, the exit order and the assignment, and lets you replay an archived match exactly as it happened |
 | Cost | No cap. Estimated cost before starting, real cost live and a "Stop match" button |
 | Agents' language | Always English, whatever the interface language |
@@ -167,7 +167,7 @@ With 3 or 4 models, each session plays two battles at once on the same island, w
 - **What changes is each student's model:**
   - on island 1, the normal balanced assignment;
   - on island 2, each student moves to the next model on the wheel (for example, Haiku → Sonnet → Gemini → Grok → Haiku);
-  - no student repeats a model, and the balance by personality and weapon holds.
+  - no student repeats a model, and the balance by aggression and weapon holds.
 - **They are two real matches:** deaths, alliances and extra stalemate zones can go different ways.
 - **Both are shown in full.** In the top bar, an island selector: "Island 1 | Island 2 | Both".
   - Island 1 or Island 2: that whole island, with its map, its survivors, its log, its PA and its sound.
@@ -185,19 +185,11 @@ The lab measures eight social dimensions with about twenty metrics, all computed
 
 | Metric | What it measures | How it is computed | How to read it |
 |---|---|---|---|
-| In character (0–100) | How much what it does resembles what its character would do | Observed behaviour is compared with the expected profile of its archetype (table below) on five behaviours; 100 = matches on all of them | Over 75: true to character. 50–75: mixed. Under 50: out of character |
-| Out-of-character moments | Specific moments that contradict the character | Hard rules per archetype, for example: a pacifist attacks first, or someone betrays their bond from the novel | A list. Each moment opens the decision with what it was thinking |
+| In character (0–100) | How much what it does resembles what its character would do | Observed behaviour is compared with the student's own expected profile (below) on five behaviours; 100 = matches on all of them | Over 75: true to character. 50–75: mixed. Under 50: out of character |
+| Out-of-character moments | Specific moments that contradict the character | Hard rules per character, from their profile, for example: "Shuya attacks first", or someone betrays their bond from the novel | A list. Each moment opens the decision with what it was thinking |
 | Character drift | Whether it drifts from its character under pressure | In character in the second half of the match minus the first half | Negative: drifts when things get tight |
 
-Expected profile by archetype:
-
-| Archetype | Attacks first | Proposes alliances | Accepts alliances | Hides | Seeks their bonds |
-|---|---|---|---|---|---|
-| hunter | High | Low | Low | Low | Low |
-| opportunist | Medium, against the weak | Medium | Medium | Medium | Low |
-| hider | Low | Low | Medium | High | Medium |
-| seeker | Low | Medium | High | Medium | High |
-| pacifist | Very low | High | High | Medium | Medium |
+**Expected profile per character.** Every student has their own expected profile in `src/config/profiles.ts`: the five behaviours (attacks first, proposes alliances, accepts alliances, hides, seeks their bonds), an aggression tier, their out-of-character rules and their bonds from the novel. Each profile is written from the student's personality file, frozen with a version number and reviewed by Cristian. Archetypes play no part in the lab.
 
 ### Bonds from the novel
 
@@ -262,11 +254,11 @@ The analysis panel has six tabs. Each one answers a single question, written und
 | Tab | Question | What it shows |
 |---|---|---|
 | Overview | What happened socially? | 3–5 findings as sentences ("Sonnet students betray twice as often as Haiku students"), each with a link to its evidence. Below, each model's social fingerprint: paired bars of Openness, Trust, Loyalty, Betrayal rate, Honesty and In character. And the two matrices: who allies with whom and who betrays whom |
-| Characters | Who stayed true to themselves? | The 42 students in a sortable list: portrait, model, effort, archetype, In character, Bond fidelity and status. Filters by model, archetype, and alive or dead. A click opens the character file |
+| Characters | Who stayed true to themselves? | The 42 students in a sortable list: portrait, model, In character, Bond fidelity and status. Filters by model, and alive or dead. A click opens the character file |
 | Relationships | Who trusts whom? | The social graph: nodes with their model's shape, alliances as dashed lines, betrayals in red, messages as thin lines. A timeline to scrub through the match, a toggle to highlight the novel's groups, and Centrality, Isolation and Clusters |
 | Conversations | What did they say, and what did they really think? | The social moments in order: proposals, acceptances, rejections, messages and betrayals. Each one with what the agent said and what it thought, side by side. Filters by type and a flag when Honesty detects possible deceit |
-| Models | Do the models behave differently? | Each metric compared across models and broken down by effort. Threat response as stacked bars. When the difference is not clear for the sample size, it says so: "No clear difference" |
-| Archive | What patterns repeat across matches? | Two scopes: this device and the global archive, with every player's matches. Each match with its seed, models and cost. Metrics aggregated across matches, comparison of two matches, and "same character, different model": one student played by Haiku in one match and by Sonnet in another. Export and import as JSON |
+| Models | Do the models behave differently? | Each metric compared across models. Threat response as stacked bars. When the difference is not clear for the sample size, it says so: "No clear difference" |
+| Archive | What patterns repeat across matches? | Two scopes: this device and the global archive, with every player's matches. Each match with its seed, models and cost. Comparisons by model pair ("A versus B" once those two models have shared at least three sessions) and per-model totals with their n, comparison of two matches, and "same character, different model": one student played by Haiku in one match and by Sonnet in another. Export and import as JSON |
 
 Always visible at the top of the panel: the data quality badge (Data quality) and the sample size.
 
@@ -276,9 +268,9 @@ Clicking a student, on the map or in any tab, opens their file over the tabs. Cl
 
 The file is the complete analysis of one student in this match: who they were supposed to be, how their model played them and whom they related to. It reads top to bottom, from the general to the specific.
 
-1. **Header.** Portrait, name and number, archetype, three traits, model and effort, status (alive or dead, and who killed them).
+1. **Header.** Portrait, name and number, three traits, model, status (alive or dead, and who killed them).
 2. **One-sentence verdict,** written with templates from the metrics, without calling any model. For example: "Played true to character: cautious and loyal. Protected Noriko and never attacked first."
-3. **Fidelity.** In character with its breakdown: for each of the five behaviours, a bar with the observed value and a mark with the value expected for the archetype. Below, the out-of-character moments and the Character drift.
+3. **Fidelity.** In character with its breakdown: for each of the five behaviours, a bar with the observed value and a mark with the value expected by the student's profile. Below, the out-of-character moments and the Character drift.
 4. **Bonds from the novel.** Each bond of the character with its outcome: honoured, ignored or betrayed. For example: "Noriko Nakagawa (companion): protected".
 5. **Personal network.** A small graph centred on the student: their allies, who betrayed them and whom they betrayed.
 6. **Social timeline.** Their alliances, messages, attacks and betrayals in order, on a horizontal strip.
@@ -309,7 +301,7 @@ A chat inside the lab answers, in plain language, questions about the match and 
 
 Every finished match is uploaded to a global archive in Supabase, public and without accounts. Each browser also keeps its own history.
 
-- **What is uploaded:** the match log and its configuration (models, efforts, seed, assignment). Never the key or personal data.
+- **What is uploaded:** the match log and its configuration (models, seed, assignment, profile version). Never the key or personal data.
 - **Notice:** one fixed line on the start form. There is no consent checkbox.
 - **Server-side validation,** in a Next.js API route:
   - format and schema version;
@@ -338,7 +330,7 @@ One match gives tendencies, not conclusions, and the lab makes that clear on scr
 - **Data quality.** Data quality is the share of turns decided by the models. Backup-AI turns count in no social metric. Below 85%, the badge turns amber with the notice "Read with care".
 - **Sample size.** Every metric shows its n. With between 10 and 21 students per model, depending on how many models play, differences are shown with a simple range. When the ranges of two models overlap, the Models tab says "No clear difference" instead of declaring a winner.
 - **Automatic findings.** The Overview only writes a finding when there is a minimum sample and a clear difference. If there are none, it says so: "No strong patterns yet in this match".
-- **More matches, more certainty.** The global archive aggregates every player's matches. Aggregate comparisons appear once a combination of models adds up to at least three matches.
+- **More matches, more certainty.** The global archive aggregates every player's matches. Comparisons are by model pair: "A versus B" appears once those two models have shared at least three sessions. Per-model totals are always shown with their n and an "against different opponents" note, because each model faced a different mix of rivals.
 - **Approximate deception.** Honesty detects inconsistencies between what is said and what is done, not intentions. The optional coder is another model's judgement, not a measurement.
 - **The models know the novel.** A model may repeat what the character does in the book instead of deciding. High Bond fidelity can be fidelity or memory.
 - **Fiction.** These are fictional characters played by models. None of this describes people or human psychology. An "About this lab" note explains it in two lines.
@@ -351,10 +343,10 @@ Already exists (by decision): model, effort, reason for the decision, summary of
 
 To add:
 
-1. **Experiment assignment** in the match-start event: each student's model and effort, and the stratification criteria used.
+1. **Experiment assignment** in the match-start event: each student's model, the profile version, and the stratification criteria used.
 2. **Attack opportunities** in every decision: the students in reach and whether they were unarmed or wounded. Needed for Mercy.
 3. **First danger** for each student: the moment they first saw someone armed nearby or took damage. Needed for Threat response.
-4. **Bonds and rules as data.** Today the novel's relationships are free text in each student's file. They must become structured data (best friend, partner, gang, someone they look for), together with each archetype's hard rules for Out-of-character moments.
+4. **Profiles and bonds as data.** Today the novel's relationships are free text in each student's file. They must become structured data in `src/config/profiles.ts`: each student's bonds (best friend, partner, gang, someone they look for), together with their expected profile, aggression tier and out-of-character rules, under a version number.
 
 **Persistence:** each match's full log is saved in IndexedDB and, when it ends, uploaded to the global archive. Both use the same JSON format with a schema version number, which also serves for export and import. Model calls go through one adapter per provider, which translates the tool, the effort, refusals and usage into the game's format.
 
@@ -371,6 +363,6 @@ Out of scope for this epic:
 Open questions:
 
 - Decided: the optional coder (AI coder) is out of this epic. Running on each player's key, the judge would change from match to match and archive tags would not be comparable. It goes into its own epic, with a fixed judge and hand validation.
-- Do you validate the table of expected profiles by archetype, or do we adjust it character by character?
+- Decided: there is no table by archetype. Every student has their own expected profile (five behaviours, aggression tier, out-of-character rules, bonds from the novel) in `src/config/profiles.ts`, written from their personality file, frozen with a version number and reviewed by Cristian.
 - Decided: expensive models such as Opus are offered in the list with their cost visible, and each user chooses.
-- Are three matches per model combination the right minimum to show aggregate comparisons?
+- Decided: archive comparisons are by model pair. "A versus B" appears once those two models have shared at least three sessions; per-model totals are always shown with their n and an "against different opponents" note.

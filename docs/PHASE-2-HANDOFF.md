@@ -88,6 +88,7 @@ Fixing these is an agents change (outside lab scope); re-run a small spike after
 17. `ModelSpec.forcedToolChoice` is informational only (tool choice is always `auto`).
 18. `scripts/refusal-spike.ts` defaults `--out` to a session scratch path that no longer exists.
 19. No tests and no CI: `npm run build` is the only gate. Determinism and balance are checked by hand with `scripts/balance.ts`.
+20. Backup bots still choose behaviour by archetype (`src/engine/heuristics.ts`, the `archetype` field in `src/config/roster.ts`), while the lab measures every student against their own profile in `src/config/profiles.ts`. Two models of character coexist until the bots move onto the profiles.
 
 ## Suggested lab tasks
 
