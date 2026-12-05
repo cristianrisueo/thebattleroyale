@@ -182,6 +182,7 @@ export function TopBar({
         </>
       )}
       <AnimatePresence>
+        {/* The departure ticker needs the width of a large screen; the map shows each exit anyway. */}
         {hud.departing && departingName && !islands && (
           <motion.div
             key={hud.departing}
@@ -189,7 +190,7 @@ export function TopBar({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap !shrink"
+            className="hidden min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap !shrink min-[1800px]:flex"
           >
             <span className="h-1.5 w-1.5 bg-chalk blink-amber" />
             <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-chalk-mute">{t("topbar.departing")}</span>
@@ -333,13 +334,14 @@ export function Badge({ children, tone, sub }: { children: React.ReactNode; tone
       initial={{ opacity: 0, scale: 1.3 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.25, ease: [0.34, 1.56, 0.64, 1] }}
+      title={sub}
       className={cx(
         "inline-flex h-6 items-center gap-2 whitespace-nowrap border px-2",
         tone === "red" ? "border-program text-program" : "border-amber text-amber",
       )}
     >
       <span className="font-display text-[11px] font-semibold uppercase tracking-[0.14em]">{children}</span>
-      {sub && <span className="font-mono text-[10px] lowercase tracking-[0.06em] opacity-80">{sub}</span>}
+      {sub && <span className="hidden font-mono text-[10px] lowercase tracking-[0.06em] opacity-80 min-[1800px]:inline">{sub}</span>}
     </motion.span>
   );
 }

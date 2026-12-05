@@ -57,13 +57,13 @@ export function StopDialog({
         <h2 id="stop-title" className="mb-2.5 font-display text-[28px] font-medium uppercase leading-[1.05] tracking-[0.03em]">
           {asking ? t("stopDialog.title") : t("stopDialog.stoppedTitle")}
         </h2>
-        <p id="stop-body" className={cx("font-mono text-[15px] leading-[1.6]", state === "failed" || state === "noHistory" ? "text-program" : "text-ink")}>
+        <p id="stop-body" className={cx("font-mono text-[15px] leading-[1.6] text-ink", (state === "failed" || state === "noHistory") && "border-l-2 border-amber pl-3")}>
           {asking ? t("stopDialog.body") : t(`stopDialog.${state}`)}
         </p>
         <div className="mt-5 flex flex-wrap gap-2.5">
           {asking ? (
             <>
-              <Button key="keep" autoFocus variant="primary" onClick={onKeep} disabled={state === "saving"}>
+              <Button key="keep" autoFocus={!inline} variant="primary" onClick={onKeep} disabled={state === "saving"}>
                 {t("stopDialog.keep")}
               </Button>
               <Button variant="danger" onClick={onConfirm} disabled={state === "saving"}>
@@ -72,7 +72,7 @@ export function StopDialog({
             </>
           ) : (
             <>
-              <Button key="new" autoFocus variant="primary" onClick={onNew}>
+              <Button key="new" autoFocus={!inline} variant="primary" onClick={onNew}>
                 {t("stopDialog.newSession")}
               </Button>
               <Button variant="secondary" onClick={onHome}>

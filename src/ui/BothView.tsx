@@ -53,24 +53,24 @@ export function BothView({
     <div className="flex h-full min-h-0 flex-col bg-room-950">
       <div className="grid min-h-0 flex-1 grid-cols-2 gap-px bg-chalk/10">
         {islands.map((is) => (
-          <section key={is.island} className="relative min-h-0 bg-room-950" aria-label={t("topbar.island", { n: is.island })}>
-            <IslandView
-              getState={is.getState}
-              onScene={is.onScene}
-              labelFor={is.labelFor}
-              onPick={(p) => onPick(p ? p.id : null)}
-              fit={{ padX: 40, padY: 80 }}
-              legendModels={is.legendModels}
-              captionTop={
-                <div className="flex w-full items-baseline justify-between whitespace-nowrap">
-                  <span className="font-display text-[20px] font-medium uppercase leading-none tracking-[0.04em] text-chalk">{t("topbar.island", { n: is.island })}</span>
-                  <span className="tnum font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">
-                    {is.alive} / 42 {t("topbar.remaining")}
-                  </span>
-                </div>
-              }
-              overlay={overlay?.(is.island)}
-            />
+          <section key={is.island} className="flex min-h-0 flex-col bg-room-950" aria-label={t("topbar.island", { n: is.island })}>
+            <div className="flex shrink-0 items-baseline justify-between whitespace-nowrap px-6 pb-1 pt-3">
+              <span className="font-display text-[22px] font-medium uppercase leading-none tracking-[0.04em] text-chalk">{t("topbar.island", { n: is.island })}</span>
+              <span className="tnum font-mono text-[11px] uppercase tracking-[0.2em] text-chalk-mute">
+                {is.alive} / 42 {t("topbar.remaining")}
+              </span>
+            </div>
+            <div className="relative min-h-0 flex-1">
+              <IslandView
+                getState={is.getState}
+                onScene={is.onScene}
+                labelFor={is.labelFor}
+                onPick={(p) => onPick(p ? p.id : null)}
+                fit={{ padX: 40, padY: 48 }}
+                legendModels={is.legendModels}
+                overlay={overlay?.(is.island)}
+              />
+            </div>
           </section>
         ))}
       </div>
