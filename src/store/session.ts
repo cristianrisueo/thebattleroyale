@@ -35,6 +35,8 @@ import type { StudentId } from "@/engine/types";
 import { IslandHost, emptyHostStats, snapshotOf, type FromWorker, type IslandFrame, type IslandInit, type IslandSnapshot, type ToWorker } from "@/engine/worker";
 import { GameRunner, installRunner, matchModels, matchOptions, runtime, type LiveMatch, type RemoteIsland } from "./game";
 import type { MatchSettings } from "./view";
+import type { ArchiveSession } from "@/archive/schema";
+import { createReplay, replayOptions } from "@/engine/replay";
 
 /** Sessions with this many models or more run two islands. */
 export const TWO_ISLANDS_FROM = 3;
@@ -336,16 +338,19 @@ export class Session {
   private stopped = false;
   private offs: (() => void)[] = [];
 
-  constructor(settings: MatchSettings, opts: SessionKeys = {}) {
+  constructor(settings: MatchSettings, opts: SessionKeys & { replay?: [GameEvent[], GameEvent[]] } = {}) {
     const keys = keysOf(opts);
+    const replay = opts.replay;
     this.settings = settings;
-    this.models = matchModels(settings);
+    // A replay keeps the recorded models as they were (even ones retired from the catalog since).
+    this.models = replay ? [...(settings.models ?? [])] : matchModels(settings);
     this.id = `S${++sessionSeq}-${settings.seed}`;
     const islands = [1, 2] as const;
-    const mirrors = islands.map((island) => new MatchMirror(new Match(matchOptions(settings, island)))) as [MatchMirror, MatchMirror];
+    const optionsOf = (island: 1 | 2, i: number) => (replay ? replayOptions(replay[i]) : matchOptions(settings, island));
+    const mirrors = islands.map((island, i) => new MatchMirror(new Match(optionsOf(island, i)))) as [MatchMirror, MatchMirror];
     this.mirrors = mirrors;
     const bridges = islands.map((island, i) => {
-      const o = matchOptions(settings, island);
+      const o = optionsOf(island, i);
       const init: IslandInit = {
         seed: o.seed,
         island,
@@ -353,8 +358,9 @@ export class Session {
         models: o.models ?? [],
         model: o.model ?? null,
         effort: (o.effort ?? null) as IslandInit["effort"],
-        keys: settings.aiEnabled ? keys : undefined,
+        keys: settings.aiEnabled && !replay ? keys : undefined,
         spendCapUsd: settings.spendCapUsd,
+        replay: replay?.[i],
       };
       return new IslandBridge(init, mirrors[i], () => this.onFrame(i));
     }) as [IslandBridge, IslandBridge];
@@ -581,6 +587,43 @@ export function startSession(settings: MatchSettings, opts: SessionKeys = {}): {
     return { runner, session: null };
   }
   const session = new Session(settings, opts);
+  current = session;
+  installRunner(session.runner(1), settings);
+  session.announce();
+  return { runner: session.runner(1), session };
+}
+
+/**
+ * Replay an archived session (BRLAB-13): one island as a single battle, two as
+ * a two-island session (one worker per island, as live). Each island
+ * re-simulates its seed with the recorded decisions (src/engine/replay.ts), so
+ * it shows the same events, in the same order, as the original. Read-only: no
+ * keys, no model calls, no cost, and PA texts stay the engine's templates.
+ */
+export function startReplay(archived: ArchiveSession): { runner: GameRunner; session: Session | null } {
+  runtime.runner?.stop();
+  current?.stop();
+  const logs = archived.islands.map((i) => i.events);
+  const start = logs[0]?.[0];
+  if (!start || start.type !== "match_start") throw new Error("replay: the session has no match_start");
+  const settings: MatchSettings = {
+    seed: archived.seed,
+    aiEnabled: start.aiEnabled,
+    model: start.model ?? null,
+    effort: (start.effort ?? null) as MatchSettings["effort"],
+    models: [...archived.config.models],
+    spendCapUsd: 0,
+    estimate: null,
+    replay: true,
+  };
+  if (logs.length < 2) {
+    useSession.setState({ session: null });
+    const { match, controller } = createReplay(logs[0]);
+    const runner = new GameRunner(settings, controller, { local: match });
+    installRunner(runner, settings);
+    return { runner, session: null };
+  }
+  const session = new Session(settings, { replay: [logs[0], logs[1]] });
   current = session;
   installRunner(session.runner(1), settings);
   session.announce();

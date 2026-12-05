@@ -80,6 +80,8 @@ export interface MatchSettings {
   island?: 1 | 2;
   spendCapUsd: number;
   estimate: { low: number; high: number } | null;
+  /** Replay of an archived session (BRLAB-13): read-only, no keys, no cost; the match re-simulates its recorded decisions. */
+  replay?: boolean;
 }
 
 export interface MatchStats {

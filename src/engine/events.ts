@@ -65,6 +65,9 @@ export type GameEventBody =
       thought: string;
       targetId?: StudentId;
       sector?: string;
+      /** move_to by coordinates (meters): set on model decisions only, so replay can re-apply them (heuristic moves are recomputed). */
+      x?: number;
+      y?: number;
       message?: string;
       accept?: boolean;
       outcome: DecisionOutcome;

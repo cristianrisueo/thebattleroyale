@@ -120,6 +120,12 @@ export interface DecisionMeta {
    * opportunities are recorded as of that observation; without it, as of now.
    */
   observation?: Observation;
+  /**
+   * Replay only (src/engine/replay.ts): the decision event's recorded detail and
+   * opportunities, emitted as recorded. They come from things a replay cannot
+   * see again: the observation at dispatch time and the controller's own notes.
+   */
+  recorded?: { detail?: string; opportunities?: AttackOpportunity[] };
 }
 
 export interface Controller {
@@ -607,9 +613,11 @@ export class Match {
     if (!s.alive || this.ended) return;
     s.decisions++;
     s.thought = { text: act.thought, atMs: this.t, source: meta.source };
-    const opportunities = (meta.observation && this.observedOpportunities.get(meta.observation)) || this.attackOpportunities(s);
+    const opportunities = meta.recorded ? meta.recorded.opportunities : (meta.observation && this.observedOpportunities.get(meta.observation)) || this.attackOpportunities(s);
     this.choosing = true;
     const detail = this.execute(s, act);
+    // Coordinates only for model moves: heuristic ones are recomputed on replay, and bot logs stay unchanged.
+    const coords = meta.source === "llm" && act.action === "move_to" && !act.sector && typeof act.x === "number" && typeof act.y === "number";
     this.choosing = false;
     const actionDesc = this.describe(act);
     s.memory.push({ atMs: Math.round(this.t), action: actionDesc, thought: act.thought });
@@ -622,6 +630,8 @@ export class Match {
       thought: act.thought,
       targetId: act.target_id,
       sector: act.sector,
+      x: coords ? act.x : undefined,
+      y: coords ? act.y : undefined,
       message: act.message,
       accept: act.accept,
       outcome: meta.outcome,
@@ -629,7 +639,7 @@ export class Match {
       latencyMs: meta.latencyMs,
       usage: meta.usage,
       costUsd: meta.costUsd,
-      detail: [meta.detail, detail].filter(Boolean).join("; ") || undefined,
+      detail: meta.recorded ? meta.recorded.detail : [meta.detail, detail].filter(Boolean).join("; ") || undefined,
       opportunities,
     });
   }

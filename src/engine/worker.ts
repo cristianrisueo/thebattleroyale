@@ -21,6 +21,7 @@ import type { ProviderKeys } from "@/agents/client";
 import type { GameEvent } from "./events";
 import { HeuristicController } from "./heuristics";
 import { Match, type Controller, type Intent, type ZoneState } from "./match";
+import { createReplay } from "./replay";
 import type { DeathCause } from "./events";
 import type { Effort, StudentId } from "./types";
 
@@ -38,6 +39,8 @@ export interface IslandInit {
   apiKey?: string;
   /** AI sessions only: one key per provider, each sent only to its own provider. Kept in the worker's memory. */
   keys?: ProviderKeys;
+  /** Replay (BRLAB-13): this island's recorded event log. The island re-simulates it; no keys, no model calls. */
+  replay?: GameEvent[];
   spendCapUsd: number;
 }
 
@@ -182,6 +185,12 @@ export class IslandHost {
     /** Real-time clock (ms). Injectable for scripts. */
     private readonly now: () => number = () => performance.now(),
   ) {
+    if (init.replay) {
+      const r = createReplay(init.replay);
+      this.match = r.match;
+      this.controller = r.controller;
+      return;
+    }
     this.match = new Match({ seed: init.seed, aiEnabled: init.aiEnabled, model: init.model, effort: init.effort, models: init.models, island: init.island });
     const keys: ProviderKeys = { ...init.keys, ...(init.apiKey && !init.keys?.anthropic ? { anthropic: init.apiKey } : {}) };
     if (init.aiEnabled && Object.values(keys).some(Boolean)) {

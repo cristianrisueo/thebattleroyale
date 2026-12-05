@@ -174,17 +174,22 @@ export class GameRunner {
   announcer: ((e: Extract<GameEvent, { type: "announcement" }>) => Promise<string | null>) | null = null;
   onStop: (() => void) | null = null;
 
-  constructor(settings: MatchSettings, controller?: Controller, binding?: IslandBinding) {
+  /**
+   * `binding`: one island of a two-island session, or `{ local }`: a single
+   * battle on a Match built elsewhere (replay mode: src/engine/replay.ts).
+   */
+  constructor(settings: MatchSettings, controller?: Controller, binding?: IslandBinding | { local: Match }) {
     this.settings = settings;
     this.stats = emptyStats(settings.estimate);
-    this.island = binding?.island ?? null;
-    this.remote = binding?.remote ?? null;
-    if (binding) {
-      this.match = binding.match;
-      this.local = binding.local ?? null;
+    const island = binding && "island" in binding ? binding : null;
+    this.island = island?.island ?? null;
+    this.remote = island?.remote ?? null;
+    if (island) {
+      this.match = island.match;
+      this.local = island.local ?? null;
     } else {
-      const local = new Match(matchOptions(settings));
-      local.controller = controller ?? new HeuristicController();
+      const local = binding?.local ?? new Match(matchOptions(settings));
+      local.controller = controller ?? local.controller ?? new HeuristicController();
       this.match = local;
       this.local = local;
     }
