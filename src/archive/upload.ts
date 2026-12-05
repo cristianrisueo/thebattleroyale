@@ -8,7 +8,7 @@
 
 import { useGame } from "@/store/game";
 import { liveSessionInput } from "@/store/session";
-import { buildSession, exportJson, isComplete, sessionId, type SessionInput } from "./format";
+import { buildSession, exportJson, isComplete, sessionId, sessionQuality, type SessionInput } from "./format";
 import { historyAvailable, loadSession, pendingUploads, saveSession, setArchiveState } from "./local";
 import type { ArchiveSession } from "./schema";
 
@@ -25,9 +25,13 @@ async function gzip(text: string): Promise<Blob | null> {
   return new Response(stream).blob();
 }
 
+/** At least one turn decided by a model: bot-only sessions never go to the public archive (the server refuses them too). */
+export const hasModelTurns = (s: ArchiveSession) => sessionQuality(s).total.model > 0;
+
 /** POST one finished session to the archive. Gzipped when the browser can (sessions are 1–5 MB of JSON). */
 export async function uploadSession(session: ArchiveSession): Promise<UploadResult> {
   if (!isComplete(session)) return { status: "rejected", reason: "incomplete sessions stay local" };
+  if (!hasModelTurns(session)) return { status: "rejected", reason: "bot-only sessions stay local" };
   const { quality: _q, ...body } = session; // the server recomputes quality
   void _q;
   const text = exportJson(body as ArchiveSession);
@@ -64,10 +68,15 @@ async function uploadStored(id: string, session: ArchiveSession): Promise<Upload
 export async function archiveFinishedSession(input: SessionInput): Promise<UploadResult | null> {
   if (!input.models.length) return null;
   const session = buildSession(input);
-  if (!historyAvailable()) return isComplete(session) ? uploadSession(session) : null;
+  if (!historyAvailable()) return isComplete(session) && hasModelTurns(session) ? uploadSession(session) : null;
   const saved = await saveSession(session);
-  if (!saved.complete || saved.archive.status !== "pending") return null;
-  return uploadStored(saved.id, session);
+  if (!saved.complete || saved.archive.status !== "pending" || !hasModelTurns(session) || inflight.has(saved.id)) return null;
+  inflight.add(saved.id);
+  try {
+    return await uploadStored(saved.id, session);
+  } finally {
+    inflight.delete(saved.id);
+  }
 }
 
 /** Retry every complete session in the local history that is still waiting for an upload. */
@@ -75,36 +84,57 @@ export async function retryPendingUploads(): Promise<UploadResult[]> {
   if (!historyAvailable()) return [];
   const out: UploadResult[] = [];
   for (const s of await pendingUploads()) {
+    if (inflight.has(s.id)) continue;
     const session = await loadSession(s.id);
-    if (!session) continue;
-    const r = await uploadStored(s.id, session);
-    out.push(r);
-    if (r.status === "retry") break; // offline or rate limited: stop for now
+    if (!session || !hasModelTurns(session)) continue;
+    inflight.add(s.id);
+    try {
+      const r = await uploadStored(s.id, session);
+      out.push(r);
+      if (r.status === "retry") break; // offline or rate limited: stop for now
+    } finally {
+      inflight.delete(s.id);
+    }
   }
   return out;
 }
 
-let installed: (() => void) | null = null;
+/** Local history ids with an upload in progress (StrictMode mounts twice; never upload the same session twice at once). */
+const inflight = new Set<string>();
+/** Sessions already handed to the archive on this page, by seed and models. */
 const done = new Set<string>();
+let retried = false;
+let installed: (() => void) | null = null;
 
 /**
  * Watches the game store and archives each session once, when its end screen
- * shows (every island ended). Stop match (stats cleared) and replays are
- * skipped. Also retries pending uploads once at install. Returns an unsubscribe
- * function; installing twice is a no-op.
+ * shows (every island ended). Never uploads: Stop match (stats cleared, saved
+ * locally by the Stop flow), replays (`settings.replay`), bot runs including
+ * `?shots` (`aiEnabled` false), or sessions without any model-decided turn.
+ * Retries pending uploads once per page load.
+ *
+ * Idempotent: a second install while one is active returns the same
+ * unsubscribe; after an unsubscribe (React StrictMode mounts, unmounts and
+ * mounts again) the next install subscribes again but `done` and the
+ * once-per-page retry are module state, so nothing is uploaded twice. The
+ * server is idempotent on the session id as a last line.
  */
 export function installArchiveUploader(): () => void {
   if (installed) return installed;
   const off = useGame.subscribe((s, prev) => {
-    if (s.phase !== "ended" || prev.phase === "ended" || !s.stats || !s.settings || s.settings.replay) return;
+    if (s.phase !== "ended" || prev.phase === "ended" || !s.stats || !s.settings) return;
+    if (s.settings.replay || !s.settings.aiEnabled) return;
     const input = liveSessionInput(true);
-    if (!input || !input.complete) return;
+    if (!input || !input.complete || !input.models.length) return;
     const key = `${input.seed}|${input.models.join(",")}`;
     if (done.has(key)) return;
     done.add(key);
     void archiveFinishedSession(input).catch(() => {});
   });
-  void retryPendingUploads().catch(() => {});
+  if (!retried) {
+    retried = true;
+    void retryPendingUploads().catch(() => {});
+  }
   installed = () => {
     off();
     installed = null;

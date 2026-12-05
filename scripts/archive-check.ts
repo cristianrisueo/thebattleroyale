@@ -34,7 +34,8 @@ import { ENGINE_VERSION } from "../src/engine/version";
 import { PROFILE_VERSION } from "../src/config/profiles";
 import { METRICS_VERSION } from "../src/lab/metrics";
 import { aggregateArchive, MIN_PAIR_SESSIONS, summarizeSession, type ArchiveAggregates } from "../src/archive/aggregate";
-import { syntheticSession } from "./archive-fixtures";
+import { botSession, syntheticSession } from "./archive-fixtures";
+import { sessionQuality } from "../src/archive/format";
 import { ROSTER } from "../src/config/roster";
 import { MODELS } from "../src/config/models";
 import { validateSession, type ArchiveSession } from "../src/archive/schema";
@@ -140,6 +141,7 @@ const sameEvents = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.string
   const s1 = await syntheticSession(SEED, [A, B]);
   const s2 = await syntheticSession(`${SEED}-2`, [A, B, C]);
   const s3 = await syntheticSession(`${SEED}-3`, [A, B]);
+  const bots = botSession(`${SEED}-bots`, [A, B]);
   const kb = (s: unknown) => `${Math.round(JSON.stringify(s).length / 1024)} KB, gzip ${Math.round(gzipSync(JSON.stringify(s)).length / 1024)} KB`;
   console.log(`SYNTHETIC fixtures (seeded mock agent, not real models), ${((performance.now() - t0) / 1000).toFixed(1)} s: 1 island ${kb(s1)} · 2 islands ${kb(s2)} · seed ${SEED}\n`);
 
@@ -153,6 +155,8 @@ const sameEvents = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.string
     const r = validateSession(s);
     check(`validator rejects ${label}`, !r.ok, r.ok ? "" : r.errors[0]);
   }
+
+  check("a bot-only run (?shots, no key) is a valid file but has no model turns", validateSession(bots).ok && sessionQuality(bots).total.model === 0 && sessionQuality(s1).total.model > 0);
 
   // ── Server-side analysis, locally ──
   check("replay rebuilds each synthetic island event for event", [s1, s2, s3].every((s) => s.islands.every((i) => replayLog(i.events).exact)));
@@ -182,6 +186,8 @@ const sameEvents = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.string
     check("POST synthetic 2-island session (gzip) returns 201", b.status === 201, `status ${b.status} ${b.json.error ?? ""}`);
     const c = await post(s3, true);
     check("POST a third A+B session returns 201", c.status === 201, `status ${c.status} ${c.json.error ?? ""}`);
+    const nb = await post(bots, true);
+    check("POST a bot-only session returns 400 no_model_turns", nb.status === 400 && nb.json.error === "no_model_turns", `status ${nb.status} ${nb.json.error ?? ""}`);
     const f = await post(fake, true);
     check("POST an edited log returns 400 replay_mismatch", f.status === 400 && f.json.error === "replay_mismatch", `status ${f.status} ${f.json.error ?? ""}`);
     for (const [label, s] of [...bad.slice(0, 4), bad.at(-1)!]) {

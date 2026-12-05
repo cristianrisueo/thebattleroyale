@@ -14,6 +14,7 @@ import { buildSession } from "../src/archive/format";
 import type { ArchiveSession } from "../src/archive/schema";
 import type { GameEvent } from "../src/engine/events";
 import { Match } from "../src/engine/match";
+import { HeuristicController } from "../src/engine/heuristics";
 import { Rng } from "../src/engine/rng";
 import type { ActInput } from "../src/engine/types";
 
@@ -100,4 +101,14 @@ export async function syntheticSession(seed: string, models: string[]): Promise<
     }),
     complete: true,
   });
+}
+
+/** A bot-only session (heuristic controller, no model turns), like a `?shots` or keyless run. The archive must refuse it. */
+export function botSession(seed: string, models: string[]): ArchiveSession {
+  const m = new Match({ seed, aiEnabled: false, model: null, effort: null, models, island: 1 });
+  m.controller = new HeuristicController();
+  while (!m.ended) m.advance(50);
+  const start = m.events[0];
+  if (start.type !== "match_start" || !start.assignment) throw new Error("match_start has no assignment");
+  return buildSession({ seed, models, profileVersion: start.profileVersion ?? null, islands: [{ assignment: start.assignment, events: m.events.slice() }], complete: true });
 }

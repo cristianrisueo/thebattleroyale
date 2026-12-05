@@ -6,13 +6,13 @@
 // replay), scored on the server with the lab's code (src/archive/aggregate.ts),
 // then stored. Nothing the browser computed is kept: quality and metrics are
 // recomputed. Idempotent on the session id (content hash).
-//   201 {id, sessionId} created · 200 {id, sessionId, duplicate} · 400 invalid or
-//   unfinished · 413 too large · 415 not JSON · 429 rate limited · 502 · 503
+//   201 {id, sessionId} created · 200 {id, sessionId, duplicate} · 400 invalid,
+//   unfinished, bot-only (no model-decided turn) or not replaying · 413 too large · 415 not JSON · 429 rate limited · 502 · 503
 //
 // GET: the archive list, newest first: ?model=<catalog id>&limit=1..100&before=<cursor>.
 
 import { gunzipSync } from "node:zlib";
-import { sessionId } from "@/archive/format";
+import { sessionId, sessionQuality } from "@/archive/format";
 import { LIMITS, validateSession } from "@/archive/schema";
 import { MODEL_BY_ID } from "@/config/models";
 import { archiveEnv, clientIp, hashIp, insertSession, listSessions, verifyByReplay } from "./server";
@@ -57,6 +57,9 @@ export async function POST(request: Request): Promise<Response> {
   // Finished sessions only: the archive default rejects `complete: false`.
   const result = validateSession(body);
   if (!result.ok) return json(400, { error: "invalid_session", details: result.errors });
+
+  // Every lab match is an AI match: a session no model decided a turn in (bot runs) is not archived.
+  if (sessionQuality(result.session).total.model === 0) return json(400, { error: "no_model_turns", details: ["no turn was decided by a model: bot-only sessions are not archived"] });
 
   const env = archiveEnv();
   if (!env) return json(503, { error: "archive_unavailable" });
