@@ -26,7 +26,7 @@ docs/         documentation (start at docs/README.md)
 
 ## Commands
 ```bash
-npm run dev                         # localhost:3000; scripts expect `npx next dev -p 3100`
+npm run dev                         # localhost:3000; scripts expect `npm run dev -- -p 3100` (predev bundles the Web Workers; plain `npx next dev` skips it)
 npm run build                       # typecheck + build; must pass before every push
 npx tsx scripts/balance.ts --n 60   # bot balance: keep ≥90% single winner, median about 12:40 (15-minute match)
 npx tsx scripts/shots.ts --only game --vp 1440x900   # screenshots into shots/ (gitignored)
