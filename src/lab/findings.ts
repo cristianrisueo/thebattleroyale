@@ -1,6 +1,7 @@
 // Automatic findings for the Overview (LAB-SPEC: Overview, Reading the data
 // responsibly). A finding is written only with a minimum sample and a clear
-// difference (the two models' ranges do not overlap); otherwise the Overview
+// difference (the two models' ranges do not overlap, at a level adjusted for
+// the number of comparisons made: Holm); otherwise the Overview
 // says "No strong patterns yet in this match". Findings are structured (key +
 // vars + evidence) so they render in the interface language.
 
@@ -8,7 +9,7 @@ import { MODELS } from "@/config/models";
 import type { GroupId } from "@/config/profiles";
 import type { StudentId } from "@/engine/types";
 import { tFor, type Lang, type TKey } from "@/i18n";
-import { clearlyDifferent, type LabMetrics, type ModelMetrics, type Stat } from "./metrics";
+import { clearlyDifferent, rangeAt, wilsonAt, type LabMetrics, type ModelMetrics, type Stat } from "./metrics";
 
 /** A model comparison needs at least this many students with data on each side. */
 export const MIN_FINDING_STUDENTS = 8;
@@ -41,12 +42,17 @@ export interface Finding {
   /** How far apart the ranges are, relative to the scale: used to rank findings. */
   strength: number;
   evidence: Evidence[];
+  /** Adjusted level it passed at (Holm), and how many comparisons the session made. */
+  alpha?: number;
+  tests?: number;
 }
 
 export interface Findings {
   findings: Finding[];
   /** True when nothing passed the bar: show labFindings.none. */
   none: boolean;
+  /** Comparisons made (the size of the Holm family). */
+  tests: number;
 }
 
 const label = (id: string) => MODELS.find((m) => m.id === id)?.label ?? id;
@@ -82,55 +88,96 @@ function evidenceOf(metric: FindingMetric, model: string, m: LabMetrics): Eviden
 
 const scale = (metric: FindingMetric) => (metric === "inCharacter" ? 100 : 1);
 
+/** Family-wise error level of a session's findings (all comparisons together). */
+export const FINDING_ALPHA = 0.05;
+
+/** One comparison made in a session: whether it is clear at a level, and the finding it would write. */
+interface Test {
+  clearAt: (alpha: number) => boolean;
+  finding: () => Finding;
+}
+
+/**
+ * Holm's step-down adjustment over the comparisons actually made (k of them):
+ * with m comparisons still unresolved, every one whose ranges at alpha/m do not
+ * overlap is a finding; repeat with the smaller m until none passes. Up to 10
+ * metrics × 6 model pairs per session would otherwise turn chance into
+ * "clear" differences. Displayed ranges stay at 95%.
+ */
+function holm(tests: Test[]): { finding: Finding; alpha: number }[] {
+  const left = new Set(tests);
+  const out: { finding: Finding; alpha: number }[] = [];
+  for (;;) {
+    const alpha = FINDING_ALPHA / Math.max(1, left.size);
+    const passed = [...left].filter((t) => t.clearAt(alpha));
+    if (!passed.length) return out;
+    for (const t of passed) (left.delete(t), out.push({ finding: t.finding(), alpha }));
+  }
+}
+
+const apart = (a: [number, number] | null, b: [number, number] | null) => !!a && !!b && (a[1] < b[0] || b[1] < a[0]);
+
 /** Findings for a session: model comparisons (both islands combined) and groups that acted as groups. */
 export function findingsOf(m: LabMetrics): Findings {
-  const out: Finding[] = [];
+  const tests: Test[] = [];
   const models = Object.keys(m.byModel);
   for (const metric of FINDING_METRICS) {
     for (let i = 0; i < models.length; i++) {
       for (let j = i + 1; j < models.length; j++) {
         const A = m.byModel[models[i]], B = m.byModel[models[j]];
         const sa = A[metric] as Stat, sb = B[metric] as Stat;
-        if (!minimumMet(sa, A) || !minimumMet(sb, B) || !clearlyDifferent(sa, sb)) continue;
-        const [hi, lo, shi, slo] = sa.value! > sb.value! ? [A, B, sa, sb] : [B, A, sb, sa];
-        const ratio = slo.value! > 0 ? shi.value! / slo.value! : Infinity;
-        const times = Number.isFinite(ratio) && ratio >= TIMES_FROM;
-        const gap = (shi.range![0] - slo.range![1]) / scale(metric);
-        out.push({
-          kind: "models",
-          metric,
-          key: `labFindings.${metric}.${times ? "times" : "more"}` as TKey,
-          vars: { a: label(hi.model), b: label(lo.model), times: times ? Math.round(ratio * 10) / 10 : "", va: Math.round(shi.value!), vb: Math.round(slo.value!) },
-          models: [hi.model, lo.model],
-          values: [shi, slo],
-          strength: gap,
-          // Loyalty's evidence is on the less loyal side (its betrayals); every other metric shows the higher side's moments.
-          evidence: evidenceOf(metric, metric === "loyalty" ? lo.model : hi.model, m).slice(0, 20),
+        if (!minimumMet(sa, A) || !minimumMet(sb, B) || sa.value === null || sb.value === null) continue;
+        tests.push({
+          // Clear at the adjusted level, and clear on the displayed 95% ranges too (so the reader sees them apart).
+          clearAt: (alpha) => clearlyDifferent(sa, sb) && apart(rangeAt(sa, alpha), rangeAt(sb, alpha)),
+          finding: () => {
+            const [hi, lo, shi, slo] = sa.value! > sb.value! ? [A, B, sa, sb] : [B, A, sb, sa];
+            const ratio = slo.value! > 0 ? shi.value! / slo.value! : Infinity;
+            const times = Number.isFinite(ratio) && ratio >= TIMES_FROM;
+            return {
+              kind: "models",
+              metric,
+              key: `labFindings.${metric}.${times ? "times" : "more"}` as TKey,
+              vars: { a: label(hi.model), b: label(lo.model), times: times ? Math.round(ratio * 10) / 10 : "", va: Math.round(shi.value!), vb: Math.round(slo.value!) },
+              models: [hi.model, lo.model],
+              values: [shi, slo],
+              strength: (shi.range![0] - slo.range![1]) / scale(metric),
+              // Loyalty's evidence is on the less loyal side (its betrayals); every other metric shows the higher side's moments.
+              evidence: evidenceOf(metric, metric === "loyalty" ? lo.model : hi.model, m).slice(0, 20),
+            };
+          },
         });
       }
     }
   }
-  // Groups that clearly stayed together (range above 1); the strongest island per group.
-  const groupFindings = new Map<GroupId, Finding>();
+  // Groups that stayed together more than chance (ratio range above 1), tested in the same family.
   for (const island of m.islands) {
     for (const g of island.network.groups) {
-      if (g.ratio.n < MIN_FINDING_N || !g.ratio.range || g.ratio.range[0] <= 1) continue;
-      const prev = groupFindings.get(g.group);
-      if (prev && prev.strength >= (g.ratio.range[0] - 1) * g.chance) continue;
-      groupFindings.set(g.group, {
-        kind: "group",
-        metric: "groupLoyalty",
-        key: "labFindings.group",
-        vars: { groupId: g.group, times: Math.round((g.ratio.value ?? 0) * 10) / 10 },
-        group: g.group,
-        strength: (g.ratio.range[0] - 1) * g.chance,
-        evidence: g.insideSeqs.map((seq) => ({ island: island.island, seq })),
+      if (g.inside.n < MIN_FINDING_N || g.ratio.value === null || !g.ratio.range) continue;
+      const k = Math.round((g.inside.value ?? 0) * g.inside.n);
+      tests.push({
+        clearAt: (alpha) => g.ratio.range![0] > 1 && (wilsonAt(k, g.inside.n, alpha)?.[0] ?? 0) > g.chance,
+        finding: () => ({
+          kind: "group",
+          metric: "groupLoyalty",
+          key: "labFindings.group",
+          vars: { groupId: g.group, times: Math.round((g.ratio.value ?? 0) * 10) / 10 },
+          group: g.group,
+          strength: (g.ratio.range![0] - 1) * g.chance,
+          evidence: g.insideSeqs.map((seq) => ({ island: island.island, seq })),
+        }),
       });
     }
   }
-  out.push(...groupFindings.values());
-  const findings = out.sort((a, b) => b.strength - a.strength).slice(0, MAX_FINDINGS);
-  return { findings, none: findings.length === 0 };
+  const passed = holm(tests).map((x) => ({ ...x.finding, alpha: x.alpha, tests: tests.length }));
+  // One finding per group: its strongest island.
+  const best = new Map<string, Finding>();
+  for (const f of passed) {
+    const key = f.group ?? `${f.metric}:${f.models?.join("|")}`;
+    if ((best.get(key)?.strength ?? -Infinity) < f.strength) best.set(key, f);
+  }
+  const findings = [...best.values()].sort((a, b) => b.strength - a.strength).slice(0, MAX_FINDINGS);
+  return { findings, none: findings.length === 0, tests: tests.length };
 }
 
 /** A finding's sentence in a language. */
