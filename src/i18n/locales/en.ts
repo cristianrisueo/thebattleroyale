@@ -732,7 +732,6 @@ const en = {
   sheet: {
     terminal: "Observation terminal · 02",
     logFile: "Doc 1997-B / program log",
-    logFileIsland: "Doc 1997-B / program log · island {n}",
     studentFile: "Doc 1997-B / student file {no}",
     labFile: "Doc 1997-B / observation lab",
   },
@@ -790,6 +789,7 @@ const en = {
     nLabel: "n = {n}",
     noData: "no data",
     onlyOneModel: "Only one model plays this match: there is nothing to compare across models. The values below describe it on its own.",
+    noDataYet: "No data yet for any model.",
     noClearDiff: "No clear difference",
     noClearDiffNote: "The ranges overlap for this sample size.",
     clearDiff: "Clear difference",

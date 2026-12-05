@@ -478,14 +478,14 @@ function InGame() {
             boot={phase !== "opening" && !bootSkipped}
             legendModels={legendModels}
             captionTop={
-              <div className="flex w-full items-center justify-between whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">
-                <span>{t("game.chartTitle")}</span>
-                <span className="tnum">{t("game.chartScale")}</span>
+              <div className="flex w-full items-center justify-between gap-4 whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">
+                <span className="min-w-0 truncate">{t("game.chartTitle")}</span>
+                {!lab && <span className="tnum">{t("game.chartScale")}</span>}
               </div>
             }
             captionBottom={
-              <div className="flex w-full items-center justify-between whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">
-                <span>{t("game.classified")}</span>
+              <div className="flex w-full items-center justify-between gap-4 whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">
+                <span className="min-w-0 truncate">{t("game.classified")}</span>
                 {ended ? (
                   <span className="text-chalk-dim">{t("game.recordingEnded")}</span>
                 ) : (
@@ -496,6 +496,8 @@ function InGame() {
               </div>
             }
             overlay={
+              // LAB keeps the map live but quiet: no PA band or toast slips over a third-width chart (prototype #lab).
+              lab ? null : (
               <>
                 <div className="absolute inset-x-0 top-0 z-20">
                   <PABanner a={paVisible !== null && announcement?.id === paVisible ? announcement : null} closing={ended} />
@@ -506,6 +508,7 @@ function InGame() {
                   </div>
                 )}
               </>
+              )
             }
           />
           {ended && reviewing && (

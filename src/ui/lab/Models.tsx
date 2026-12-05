@@ -86,29 +86,33 @@ function MetricBlock({ metric, models, m, ctx }: { metric: LabMetricKey; models:
             </p>
           ))}
       </div>
-      <div className="flex flex-col gap-1">
-        {models.map((id, i) => {
-          const s = stats[i];
-          const color = `var(--color-model-${ctx.slots.get(id)}-ink)`;
-          return (
-            <div key={id} className="grid grid-cols-[130px_minmax(0,1fr)_78px_52px] items-center gap-x-3">
-              <ModelGlyph slot={ctx.slots.get(id)!} label={ctx.labelOf(id)} tone="ink" size={11} className="min-w-0 overflow-hidden" />
-              <div className="relative h-3">
-                <span className="absolute inset-x-0 top-1/2 h-px bg-ink/15" />
-                {scale === "signed" && <span className="absolute top-0 h-3 w-px bg-ink/30" style={{ left: pos(0) }} />}
-                {s.range && (
-                  <span className="absolute top-1/2 h-[2px] -translate-y-1/2" style={{ left: pos(s.range[0]), width: `calc(${pos(s.range[1])} - ${pos(s.range[0])})`, background: color, opacity: 0.55 }} />
-                )}
-                {s.value !== null && <span className="absolute top-1/2 h-[9px] w-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: pos(s.value), background: color }} />}
+      {!stats.some((s) => s.value !== null) ? (
+        <p className="self-center font-mono text-[11px] text-ink-faint">{t("lab.noDataYet")}</p>
+      ) : (
+        <div className="flex flex-col gap-1">
+          {models.map((id, i) => {
+            const s = stats[i];
+            const color = `var(--color-model-${ctx.slots.get(id)}-ink)`;
+            return (
+              <div key={id} className="grid grid-cols-[150px_minmax(0,1fr)_78px_52px] items-center gap-x-3">
+                <ModelGlyph slot={ctx.slots.get(id)!} label={ctx.labelOf(id)} tone="ink" size={12} />
+                <div className="relative h-3">
+                  <span className="absolute inset-x-0 top-1/2 h-px bg-ink/15" />
+                  {scale === "signed" && <span className="absolute top-0 h-3 w-px bg-ink/30" style={{ left: pos(0) }} />}
+                  {s.range && (
+                    <span className="absolute top-1/2 h-[2px] -translate-y-1/2" style={{ left: pos(s.range[0]), width: `calc(${pos(s.range[1])} - ${pos(s.range[0])})`, background: color, opacity: 0.55 }} />
+                  )}
+                  {s.value !== null && <span className="absolute top-1/2 h-[9px] w-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: pos(s.value), background: color }} />}
+                </div>
+                <span className="tnum text-right font-mono text-[11.5px]" style={{ color }}>
+                  {s.value === null ? t("lab.noData") : formatMetric(s.value, scale, units)}
+                </span>
+                <span className="tnum text-right font-mono text-[10.5px] text-ink-faint">{t("lab.nLabel", { n: s.n })}</span>
               </div>
-              <span className="tnum text-right font-mono text-[11.5px]" style={{ color }}>
-                {s.value === null ? t("lab.noData") : formatMetric(s.value, scale, units)}
-              </span>
-              <span className="tnum text-right font-mono text-[10.5px] text-ink-faint">{t("lab.nLabel", { n: s.n })}</span>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -139,10 +143,10 @@ function Threat({ models, m, ctx }: { models: string[]; m: LabMetrics; ctx: LabC
       />
       <div className="mt-2 flex flex-col gap-1.5">
         {models.map((id) => (
-          <ThreatBar key={id} th={m.byModel[id].threat} label={<ModelGlyph slot={ctx.slots.get(id)!} label={ctx.labelOf(id)} tone="ink" size={11} />} />
+          <ThreatBar key={id} th={m.byModel[id].threat} label={<ModelGlyph slot={ctx.slots.get(id)!} label={ctx.labelOf(id)} tone="ink" size={12} />} />
         ))}
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-[142px]">
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-[162px]">
         {REACTIONS.map((r) => (
           <span key={r} className="flex items-center gap-1.5 font-mono text-[10.5px] text-ink-soft">
             <span className={cx("inline-block h-2.5 w-2.5 border border-ink/30", REACTION_FILL[r])} />
@@ -157,7 +161,7 @@ function Threat({ models, m, ctx }: { models: string[]; m: LabMetrics; ctx: LabC
 function ThreatBar({ th, label }: { th: ModelMetrics["threat"]; label: React.ReactNode }) {
   const t = useT();
   return (
-    <div className="grid grid-cols-[130px_minmax(0,1fr)_78px] items-center gap-x-3">
+    <div className="grid grid-cols-[150px_minmax(0,1fr)_78px] items-center gap-x-3">
       {label}
       <div className="flex h-4 border border-ink/25">
         {th.n === 0

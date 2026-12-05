@@ -113,9 +113,7 @@ export function RightPanel({ mode = "game" }: { mode?: RightMode }) {
     ? t("sheet.studentFile", { no: fileNo })
     : lab
       ? t("sheet.labFile")
-      : sessionView
-        ? t("sheet.logFileIsland", { n: sessionView })
-        : t("sheet.logFile");
+      : t("sheet.logFile");
 
   return (
     <RightSheet
@@ -132,6 +130,7 @@ export function RightPanel({ mode = "game" }: { mode?: RightMode }) {
           worldClockLabel={hud?.worldClock ?? "DAY 1 · 18:00"}
           ended={phase === "ended"}
           h={h}
+          island={sessionView ?? undefined}
         />
       }
       lab={

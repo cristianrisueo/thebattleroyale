@@ -720,7 +720,6 @@ const es: Dict = {
   sheet: {
     terminal: "Terminal de observación · 02",
     logFile: "Doc. 1997-B / registro del Programa",
-    logFileIsland: "Doc. 1997-B / registro del Programa · isla {n}",
     studentFile: "Doc. 1997-B / expediente {no}",
     labFile: "Doc. 1997-B / laboratorio",
   },
@@ -778,6 +777,7 @@ const es: Dict = {
     nLabel: "n = {n}",
     noData: "sin datos",
     onlyOneModel: "En esta partida juega un solo modelo: no hay nada que comparar entre modelos. Los valores de abajo lo describen por sí solo.",
+    noDataYet: "Aún no hay datos de ningún modelo.",
     noClearDiff: "Sin diferencia clara",
     noClearDiffNote: "Los rangos se solapan con este tamaño de muestra.",
     clearDiff: "Diferencia clara",
