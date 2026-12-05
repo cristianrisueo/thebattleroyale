@@ -11,11 +11,17 @@ import { create } from "zustand";
 import { ROSTER_BY_ID, resolveText } from "@/config/roster";
 import type { WeaponId } from "@/config/weapons";
 import en, { type Dict } from "./locales/en";
-import { type Gender, type PKey, type TKey, type Vars, formatInt, translate, translatePlural } from "./format";
+import { type Gender, type PKey, type TKey, type Vars, fillParts, formatInt, listParts, translate, translatePlural } from "./format";
 
 export type { Dict, Gender, PKey, TKey, Vars };
 
-const modules = import.meta.glob<Dict>("./locales/*.ts", { eager: true, import: "default" });
+let modules: Record<string, Dict>;
+try {
+  modules = import.meta.glob<Dict>("./locales/*.ts", { eager: true, import: "default" });
+} catch {
+  // Outside the Next.js bundle (tsx scripts) there is no import.meta.glob: English only.
+  modules = { "./locales/en.ts": en };
+}
 
 /** Every available locale, by code ("en", "es", …), in file-name order. */
 export const LOCALES: Record<string, Dict> = Object.fromEntries(Object.values(modules).map((d) => [d.meta.code, d]));
@@ -74,6 +80,12 @@ export interface Translator {
   pitch: (id: string, fallback: string) => string;
   /** "DAY 2 · 13:40" (the engine's world-clock label) in this language. */
   worldClock: (label: string) => string;
+  /** Template with structured parts: {name} placeholders in `refs` become those values (see fillParts). */
+  parts: <T>(key: TKey, vars: Vars | undefined, refs: Record<string, T | T[]>) => (string | T)[];
+  /** "A, B and C" in this language. */
+  list: (items: string[]) => string;
+  /** Same as list(), keeping structured items. */
+  listParts: <T>(items: T[]) => (string | T)[];
   lang: Lang;
   dict: Dict;
 }
@@ -114,6 +126,12 @@ export function translator(lang: Lang): Translator {
     const m = /^DAY (\d+) · (.+)$/.exec(label);
     return m ? t("time.dayAt", { day: m[1], time: m[2] }) : label;
   };
+  t.parts = (key, vars, refs) => {
+    const s = translate(dict, en, key);
+    return fillParts(s, vars, refs);
+  };
+  t.list = (items) => listParts(dict, items).join("");
+  t.listParts = (items) => listParts(dict, items);
   t.lang = lang;
   t.dict = dict;
   cache.set(lang, t);
@@ -130,4 +148,24 @@ export function useT(): Translator {
 /** Outside React (callbacks, canvas labels): the translator for the current language. */
 export function getT(): Translator {
   return translator(useLang.getState().lang);
+}
+
+/** The current language (outside React). */
+export function currentLang(): Lang {
+  return useLang.getState().lang;
+}
+
+/** Translate for a given language outside React (stores, the PA view, log rows). */
+export function tFor(lang: Lang, key: TKey, vars?: Vars): string {
+  return translator(lang)(key, vars);
+}
+
+/** Plural for a given language outside React. */
+export function tnFor(lang: Lang, key: PKey, count: number, vars?: Vars): string {
+  return translator(lang).n(key, count, vars);
+}
+
+/** Structured template for a given language outside React (Program log segs). */
+export function tParts<T>(lang: Lang, key: TKey, vars: Vars | undefined, refs: Record<string, T | T[]>): (string | T)[] {
+  return translator(lang).parts(key, vars, refs);
 }

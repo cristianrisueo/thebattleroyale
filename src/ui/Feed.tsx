@@ -29,7 +29,7 @@ export function coalesceToasts(toasts: ToastView[]): ToastGroup[] {
       last.kind = kinds.has("combat") ? "combat" : t.kind;
       const tr = getT();
       last.title = t.kind === "zone" ? tr.n("toast.zoneBurst", n) : kinds.size === 1 && kinds.has("collar") ? tr.n("toast.collarBurst", n) : tr.n("toast.deathBurst", n);
-      last.detail = last.items.map((x) => (x.kind === "combat" ? x.title.replace(/ — eliminated$/, "") : x.detail)).join(" · ");
+      last.detail = last.items.map((x) => (x.kind === "combat" ? x.title.split(" — ")[0] : x.detail)).join(" · ");
       last.atMs = t.atMs;
       continue;
     }

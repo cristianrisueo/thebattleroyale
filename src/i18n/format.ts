@@ -54,3 +54,36 @@ export function translatePlural(dict: Dict, fallback: Dict, key: string, n: numb
 export function formatInt(dict: Dict, n: number): string {
   return n.toLocaleString(dict.meta.locale);
 }
+
+/**
+ * Like fill(), but {name} placeholders listed in `refs` become structured
+ * parts (for example a clickable student or sector), in order. A ref may be
+ * an array of parts (a list already joined with separators).
+ */
+export function fillParts<T>(s: string, vars: Vars | undefined, refs: Record<string, T | T[]>): (string | T)[] {
+  const text = fill(s, { ...vars, ...Object.fromEntries(Object.keys(refs).map((k) => [k, undefined])) });
+  const out: (string | T)[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/\{(\w+)\}/g)) {
+    const ref = refs[m[1]];
+    if (ref === undefined) continue;
+    const i = m.index ?? 0;
+    if (i > last) out.push(text.slice(last, i));
+    if (Array.isArray(ref)) out.push(...ref);
+    else out.push(ref);
+    last = i + m[0].length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+/** Joins items with the locale's conjunction ("A, B and C" / "A, B y C"), as parts. */
+export function listParts<T>(dict: Dict, items: T[]): (string | T)[] {
+  const and = (lookup(dict, "log.and") as string | undefined) ?? " and ";
+  const out: (string | T)[] = [];
+  items.forEach((x, i) => {
+    if (i > 0) out.push(i === items.length - 1 ? and : ", ");
+    out.push(x);
+  });
+  return out;
+}

@@ -194,6 +194,14 @@ function LanguageAndModels() {
           <div className="font-mono text-[12px] text-chalk-dim">
             {t("common.deceased", { gender: "boy" })} · {t("common.deceased", { gender: "girl" })} · {t.tag("Quiet", "boy")} · {t.tag("Quiet", "girl")}
           </div>
+          <div className="font-mono text-[12px] text-chalk-dim">
+            {t("paTemplate.sectorsForbidden", { sectors: t.list(["B2", "C3", "D4"]), time: "5:30" })}
+          </div>
+          <div className="font-mono text-[12px] text-chalk-dim">
+            {t
+              .parts("logRows.deathKilled", { weapon: t.weapon("sickle").toLowerCase(), gender: "girl" }, { a: "G11", b: "B06", sector: "E5" })
+              .map((p, i) => (typeof p === "string" ? <span key={i}>{p}</span> : <span key={i} className="text-chalk underline">{p}</span>))}
+          </div>
           <div className="paper flex items-center gap-2 px-3 py-2 font-mono text-[12px] text-ink">
             <Label>{t("dossier.lastSaid")}</Label>
             <AgentLangTag />
