@@ -22,6 +22,17 @@ Code: `src/agents/providers/` has one adapter per provider. `callAgent` in `src/
 
 Gemini 4 Carbon replaces Gemini 4 Argon, which Google deprecated: from 2026-12-15 Argon requests route to Carbon. A model that silently reroutes would mislabel archived matches. Each catalog entry carries its check date and the provider pages it was checked on (`checked`).
 
+**Browser calls (CORS, checked 2026-12-05):** all four providers accept direct calls from the browser. CORS preflights from origin https://thebattleroyale.net, sent without a key, returned:
+
+| Endpoint | Allowed origin | Allowed headers |
+|---|---|---|
+| `api.openai.com/v1/responses` | `*` | include `authorization` and `content-type` |
+| `api.x.ai/v1/responses` | `*` | include `authorization` and `content-type` |
+| Anthropic (`api.anthropic.com`) | `*` | |
+| Google `generativelanguage.googleapis.com` | the requesting origin | `content-type` and `x-goog-api-key`, which are exactly the headers the adapter sends (the key goes in the header, never in the URL) |
+
+Re-check them if a provider changes its API host or the adapter adds a header.
+
 What each adapter translates:
 
 | | Anthropic | OpenAI / xAI (Responses) | Google |
