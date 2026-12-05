@@ -1,9 +1,9 @@
 # The Battle Royale
 
-Spectator browser game: the 42 students of Class B (Koushun Takami's *Battle Royale*) are each played by an LLM agent (the player's own Anthropic key, called from the browser) or a heuristic bot, on a shrinking island. Players only watch. Live at https://thebattleroyale.net. Phase 1 (game) is done; Phase 2 builds the observation lab in the right half of the screen.
+Spectator browser game: the 42 students of Class B (Koushun Takami's *Battle Royale*) are each played by an LLM agent (1 to 4 models from Anthropic, OpenAI, Google or xAI, with the player's own keys, called from the browser) or a heuristic bot, on a shrinking island. Players only watch. Live at https://thebattleroyale.net. Phase 1 (game) and Phase 2 (the observation lab and the public archive) are done.
 
 ## Stack
-Next.js 16.5 on Vercel: pages prerendered static, one server route (`POST /api/archive`, Supabase via server-only env vars; no model-provider key ever reaches the server) · TypeScript strict · Tailwind 4 · PixiJS 8 + pixi-filters · motion · zustand · `@anthropic-ai/sdk` (browser mode) · procedural SVG portraits (src/portrait) · procedural Web Audio (src/audio) · Playwright (scripts only). Hosted on Vercel; every push to `main` deploys to production.
+Next.js 16.5 on Vercel: pages prerendered, plus the archive API as server routes (`POST /api/archive` upload, `GET /api/archive` list, `GET /api/archive/[id]` one session for replay, `GET /api/archive/aggregates`; Supabase via server-only env vars; no model-provider key ever reaches the server) · TypeScript strict · Tailwind 4 · PixiJS 8 + pixi-filters · motion · zustand · model calls from the browser through one adapter per provider (`@anthropic-ai/sdk` in browser mode for Anthropic, `fetch` for OpenAI, Google and xAI; src/agents/providers) · procedural SVG portraits (src/portrait) · procedural Web Audio (src/audio) · Playwright (scripts only). Hosted on Vercel; every push to `main` deploys to production.
 
 ## Folder map
 ```
