@@ -37,6 +37,35 @@ const seeds = si >= 0 ? args[si + 1].split(",") : ["DET-1", "DET-2"];
     console.log("Bot matches are not deterministic per seed. All randomness must go through the seeded Rng (no Math.random, Date.now or iteration over unordered state).");
     process.exit(1);
   }
+
+  // Replay guard (BRLAB-13): archived sessions replay exactly only on the engine
+  // version that recorded them. If the target's bot logs differ from the lead
+  // checkout's (main), the target must also bump ENGINE_VERSION.
+  const lead = resolve(new URL("../../..", import.meta.url).pathname);
+  if (lead !== root) {
+    const version = async (dir: string) => {
+      try {
+        return (await import(pathToFileURL(`${dir}/src/engine/version.ts`).href)).ENGINE_VERSION as number;
+      } catch {
+        return undefined;
+      }
+    };
+    const { Match: LeadMatch } = await import(pathToFileURL(`${lead}/src/engine/match.ts`).href);
+    const { HeuristicController: LeadBots } = await import(pathToFileURL(`${lead}/src/engine/heuristics.ts`).href);
+    const runLead = (seed: string) => {
+      const m = new LeadMatch({ seed });
+      m.controller = new LeadBots();
+      m.runToEnd();
+      return createHash("sha256").update(JSON.stringify(m.events)).digest("hex");
+    };
+    const changed = seeds.filter((seed) => run(seed).hash !== runLead(seed));
+    const [vt, vl] = [await version(root), await version(lead)];
+    if (changed.length && vt !== undefined && vt === vl) {
+      console.log(`FAIL bot logs differ from main on ${changed.join(", ")} but ENGINE_VERSION is still ${vt}. Archived sessions would no longer replay exactly: bump ENGINE_VERSION in src/engine/version.ts (see its rule) and say why in the report.`);
+      process.exit(1);
+    }
+    console.log(changed.length ? `ok   bot logs changed vs main; ENGINE_VERSION ${vl} -> ${vt}` : `ok   bot logs match main (ENGINE_VERSION ${vt})`);
+  }
 })().catch((e) => {
   console.log(`Determinism check crashed: ${e instanceof Error ? e.message : String(e)}`);
   console.log("If the engine API changed (Match options, controllers), message the lead: scripts/harness/checks/determinism.ts belongs to the lead.");
