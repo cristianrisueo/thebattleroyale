@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { COLS, GAME } from "@/config/game";
 import { useUi } from "@/store/ui";
+import { useT, type TKey } from "@/i18n";
 import type { Camera, IslandScene, SceneState } from "./scene";
 
 export interface PickLabel {
@@ -55,6 +56,7 @@ export function IslandView({
   /** Play the boot sequence once this turns true (after the opening memo). */
   boot?: boolean;
 }) {
+  const t = useT();
   const outerRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<IslandScene | null>(null);
@@ -359,10 +361,10 @@ export function IslandView({
                 <div className="absolute bottom-3 left-3 flex items-center gap-2 border border-chalk/15 bg-room-950/85 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.12em]">
                   <span className="text-chalk">{readout.sector}</span>
                   <span className="text-chalk-mute">·</span>
-                  <span className="text-chalk-dim">{readout.terrain}</span>
+                  <span className="text-chalk-dim">{t(`map.terrain.${readout.terrain}` as TKey)}</span>
                   <span className="text-chalk-mute">·</span>
                   <span className={readout.status === "forbidden" ? "text-program" : readout.status === "announced" ? "text-amber" : "text-chalk-dim"}>
-                    {readout.status === "forbidden" ? "■ forbidden" : readout.status === "announced" ? "▲ announced" : "open"}
+                    {readout.status === "forbidden" ? `■ ${t("map.forbidden")}` : readout.status === "announced" ? `▲ ${t("map.announced")}` : t("map.open")}
                   </span>
                 </div>
               )}
@@ -390,11 +392,11 @@ export function IslandView({
                 className="pointer-events-auto absolute left-1/2 top-3 -translate-x-1/2 border border-chalk/25 bg-room-950/90 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-chalk-dim hover:text-chalk"
                 onClick={() => sceneRef.current?.resetCamera()}
               >
-                {cam.tracking ? "Tracking · F to release" : "Manual camera · 0 for auto"}
+                {cam.tracking ? t("map.tracking") : t("map.manualCamera")}
               </button>
             )}
             {keys && cam.auto && cam.z > 1.02 && (
-              <div className="absolute left-1/2 top-3 -translate-x-1/2 border border-chalk/15 bg-room-950/80 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-chalk-mute">Auto camera</div>
+              <div className="absolute left-1/2 top-3 -translate-x-1/2 border border-chalk/15 bg-room-950/80 px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-chalk-mute">{t("map.autoCamera")}</div>
             )}
             {keysOpen && keys && <KeysOverlay />}
             {fpsOpen && fps && (
@@ -411,6 +413,7 @@ export function IslandView({
 
 /** ~2.4 s boot when the chart first comes up: link, scan wipe, status lines. Skipped for reduced motion. */
 function BootSequence({ left, size, onPing }: { left: number; size: number; onPing?: () => void }) {
+  const t = useT();
   const [done, setDone] = useState(false);
   useEffect(() => {
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -422,7 +425,7 @@ function BootSequence({ left, size, onPing }: { left: number; size: number; onPi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (done) return null;
-  const lines = ["Establishing link · observation terminal 02", "Survey chart loaded · grid 10 × 10", "42 collars online · telemetry nominal"];
+  const lines = [t("map.boot1"), t("map.boot2"), t("map.boot3")];
   return (
     <div className="pointer-events-none absolute z-30 overflow-hidden" style={{ left, top: left, width: size, height: size }}>
       <div className="boot-cover absolute inset-0 bg-room-950" />
@@ -461,10 +464,11 @@ function PostLayer({ left, size, grain }: { left: number; size: number; grain: b
 }
 
 export function Legend({ open }: { open: boolean }) {
+  const t = useT();
   return (
     <div className="border border-chalk/15 bg-room-950/85 font-mono text-[10px] uppercase tracking-[0.12em] text-chalk-dim">
       <div className="flex items-center justify-between gap-3 px-2 py-1 text-chalk-mute">
-        <span>Legend</span>
+        <span>{t("map.legend")}</span>
         <span>{open ? "−" : "+"}</span>
       </div>
       {open && (
@@ -473,46 +477,46 @@ export function Legend({ open }: { open: boolean }) {
             <circle cx="8" cy="8" r="4.2" fill="var(--color-ink)" />
             <circle cx="8" cy="8" r="3" fill="var(--color-signal)" />
           </LegendSwatch>
-          <span>Student</span>
+          <span>{t("map.legendStudent")}</span>
           <LegendSwatch>
             <circle cx="8" cy="8" r="4.2" fill="var(--color-ink)" />
             <circle cx="8" cy="8" r="3" fill="var(--color-signal)" />
             <circle cx="8" cy="8" r="1.5" fill="var(--color-red)" />
           </LegendSwatch>
-          <span>Wounded</span>
+          <span>{t("map.legendWounded")}</span>
           <LegendSwatch>
             <circle cx="8" cy="8" r="3" fill="var(--color-chalk-dim)" />
             <circle cx="8" cy="8" r="6.5" fill="none" stroke="var(--color-signal)" strokeOpacity="0.5" strokeWidth="0.9" />
           </LegendSwatch>
-          <span>Hiding</span>
+          <span>{t("map.legendHiding")}</span>
           <LegendSwatch>
             <circle cx="8" cy="8" r="3" fill="var(--color-signal)" />
             <circle cx="8" cy="8" r="6.4" fill="none" stroke="var(--color-amber)" strokeWidth="1.4" strokeDasharray="2 1.5" />
           </LegendSwatch>
-          <span>Collar beeping</span>
+          <span>{t("map.legendBeeping")}</span>
           <LegendSwatch>
             <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="var(--color-red)" strokeWidth="1.8" />
           </LegendSwatch>
-          <span>Killed</span>
+          <span>{t("map.legendKilled")}</span>
           <LegendSwatch>
             <path d="M5 5l6 6M11 5l-6 6" stroke="var(--color-red)" strokeWidth="1.6" />
             <circle cx="8" cy="8" r="6" fill="none" stroke="var(--color-red)" strokeWidth="1" />
           </LegendSwatch>
-          <span>Collar detonated</span>
+          <span>{t("map.legendDetonated")}</span>
           <LegendSwatch>
             <path d="M8 4.5l3.5 3.5L8 11.5 4.5 8z" fill="none" stroke="var(--color-signal)" strokeWidth="1.1" />
           </LegendSwatch>
-          <span>Weapon on body</span>
+          <span>{t("map.legendWeapon")}</span>
           <LegendSwatch>
             <rect x="2" y="2" width="12" height="12" fill="none" stroke="var(--color-amber)" strokeWidth="1.2" strokeDasharray="3 2" />
             <path d="M2 8l6-6M2 14L14 2M8 14l6-6" stroke="var(--color-amber)" strokeOpacity="0.6" strokeWidth="0.8" />
           </LegendSwatch>
-          <span>Zone announced</span>
+          <span>{t("map.legendAnnounced")}</span>
           <LegendSwatch>
             <rect x="2" y="2" width="12" height="12" fill="var(--color-bg-room)" fillOpacity="0.6" stroke="var(--color-red)" strokeWidth="1.2" />
             <path d="M2 8l6 6M2 2l12 12M8 2l6 6" stroke="var(--color-red)" strokeOpacity="0.6" strokeWidth="0.8" />
           </LegendSwatch>
-          <span>Forbidden</span>
+          <span>{t("map.legendForbidden")}</span>
         </div>
       )}
     </div>
@@ -528,20 +532,21 @@ function LegendSwatch({ children }: { children: ReactNode }) {
 }
 
 function KeysOverlay() {
+  const t = useT();
   const rows: [string, string][] = [
-    ["Click", "Open a student's file"],
-    ["Scroll", "Zoom (pauses auto camera 12 s)"],
-    ["Drag", "Pan"],
-    ["0", "Fit the island · auto camera"],
-    ["F", "Track the selected student"],
-    ["H", "Photo mode (hide panels)"],
-    ["Esc", "Close · leave photo mode"],
-    ["?", "This list"],
+    [t("map.keyClick"), t("map.keyClickDo")],
+    [t("map.keyScroll"), t("map.keyScrollDo")],
+    [t("map.keyDrag"), t("map.keyDragDo")],
+    ["0", t("map.keyFitDo")],
+    ["F", t("map.keyTrackDo")],
+    ["H", t("map.keyPhotoDo")],
+    ["Esc", t("map.keyEscDo")],
+    ["?", t("map.keyHelpDo")],
   ];
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-room-950/60">
       <div className="pointer-events-auto border border-chalk/20 bg-room-950/95 px-5 py-4">
-        <div className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">Keys</div>
+        <div className="mb-3 font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">{t("map.keys")}</div>
         <div className="grid grid-cols-[64px_1fr] gap-x-4 gap-y-1.5 font-mono text-[11px]">
           {rows.map(([k, v]) => (
             <span key={k} className="contents">

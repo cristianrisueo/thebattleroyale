@@ -293,9 +293,18 @@ const es: Dict = {
     keyFitDo: "Encuadrar la isla · cámara automática",
     keyTrackDo: "Seguir al alumno seleccionado",
     keyPhotoDo: "Modo foto (oculta los paneles)",
-    keyFpsDo: "Medidor de FPS",
     keyEscDo: "Cerrar · salir del modo foto",
     keyHelpDo: "Esta lista",
+    open: "abierta",
+    announced: "anunciada",
+    forbidden: "prohibida",
+    terrain: {
+      sea: "mar",
+      forest: "bosque",
+      village: "pueblo",
+      hills: "colinas",
+      beach: "playa",
+    },
   },
 
   models: {

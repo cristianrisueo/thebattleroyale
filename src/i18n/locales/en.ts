@@ -300,9 +300,18 @@ const en = {
     keyFitDo: "Fit the island · auto camera",
     keyTrackDo: "Track the selected student",
     keyPhotoDo: "Photo mode (hide panels)",
-    keyFpsDo: "FPS meter",
     keyEscDo: "Close · leave photo mode",
     keyHelpDo: "This list",
+    open: "open",
+    announced: "announced",
+    forbidden: "forbidden",
+    terrain: {
+      sea: "sea",
+      forest: "forest",
+      village: "village",
+      hills: "hills",
+      beach: "beach",
+    },
   },
 
   models: {
