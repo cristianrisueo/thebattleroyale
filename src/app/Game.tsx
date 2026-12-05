@@ -1,21 +1,19 @@
 "use client";
 
-// The game screen: pre-game (class photo wall + authorization form), opening
+// The game screen: pre-game (the start form over the darkened class), opening
 // memo, in-game layout (top bar · island left · lab right), end screen.
 
-import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { AnimatePresence, MotionConfig } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { attachDirector } from "@/audio/director";
 import { audio } from "@/audio/engine";
 import { formatClock } from "@/config/game";
-import { EFFORTS, MODEL_BY_ID, MODELS } from "@/config/models";
-import { ROSTER, displayName } from "@/config/roster";
-import { getT, useT } from "@/i18n";
-import { randomSeed } from "@/engine/rng";
-import { estimateMatch } from "@/agents/cost";
-import { loadKey, saveKey, verifyKey } from "@/agents/keys";
-import type { Effort, StudentId } from "@/engine/types";
+import { MODEL_BY_ID } from "@/config/models";
+import { displayName } from "@/config/roster";
+import { useT } from "@/i18n";
+import type { ProviderKeys } from "@/agents/keys";
+import type { StudentId } from "@/engine/types";
 import { buildSession } from "@/archive/format";
 import { historyAvailable, saveSession } from "@/archive/local";
 import { IslandView, type LegendModel, type PickLabel } from "@/render/IslandView";
@@ -25,12 +23,10 @@ import { matchModels, runtime, useGame } from "@/store/game";
 import { currentSession, liveSessionInput, startSession, useSession, type Session } from "@/store/session";
 import { useUi } from "@/store/ui";
 import type { MatchSettings } from "@/store/view";
-import { ConfigPanel, type KeyStatus } from "@/ui/ConfigPanel";
 import { EndScreen } from "@/ui/EndScreen";
 import { PABanner, Toasts } from "@/ui/Feed";
-import { IdCard } from "@/ui/IdCard";
-import { LangSwitch } from "@/ui/LangSwitch";
-import { LoadingScreen, OpeningSequence } from "@/ui/Opening";
+import { LoadingScreen, OpeningSequence, openingSessionOf } from "@/ui/Opening";
+import { SetupScreen } from "@/ui/setup/SetupScreen";
 import { BothView, type BothSelection } from "@/ui/BothView";
 import { StopDialog, type StopOutcome, type StopState } from "@/ui/StopDialog";
 import { TopBar, type ScreenMode, type TopBarIslands } from "@/ui/TopBar";
@@ -63,12 +59,20 @@ export default function Game() {
   return (
     <MotionConfig reducedMotion="user">
     <main className="relative h-full w-full overflow-hidden bg-room-900">
-      {phase === "pregame" && <PreGame />}
+      {phase === "pregame" && (
+        <SetupScreen
+          onBegin={(s, keys) => {
+            audio.unlock();
+            begin(s, keys);
+          }}
+        />
+      )}
       {phase !== "pregame" && settings && <InGame />}
       <AnimatePresence>
         {phase === "opening" && settings && (
           <OpeningSequence
             key="opening"
+            session={openingSessionOf(matchModels(settings))}
             onDone={(skipped) => {
               useUi.setState({ bootSkipped: skipped });
               useGame.setState({ phase: "playing" });
@@ -86,18 +90,19 @@ export default function Game() {
 
 /**
  * Start a session (src/store/session.ts): a single battle with 0–2 models, two
- * islands in parallel with 3 or 4. AI sessions get the player's key, in memory only.
+ * islands in parallel with 3 or 4. AI sessions get the player's keys (one per
+ * provider), in memory only.
  */
-function begin(settings: MatchSettings, apiKey?: string) {
-  startSession(settings, { apiKey: settings.aiEnabled ? apiKey : undefined });
-  sessionKey.current = settings.aiEnabled && apiKey ? apiKey : "";
+function begin(settings: MatchSettings, keys?: ProviderKeys) {
+  startSession(settings, { keys: settings.aiEnabled ? keys : undefined });
+  sessionKeys.current = settings.aiEnabled && keys ? keys : {};
 }
 
-/** The key of the current AI match, kept in memory for RERUN SAME SEED. */
-const sessionKey: { current: string } = { current: "" };
+/** The keys of the current AI session, kept in memory (module scope, never stored) for RERUN SAME SEED. */
+const sessionKeys: { current: ProviderKeys } = { current: {} };
 
 function rerun(settings: MatchSettings) {
-  if (settings.aiEnabled && sessionKey.current) begin(settings, sessionKey.current);
+  if (settings.aiEnabled && Object.keys(sessionKeys.current).length) begin(settings, sessionKeys.current);
   else begin({ ...settings, aiEnabled: false, model: null, effort: null });
 }
 
@@ -107,137 +112,6 @@ function leaveMatch() {
   currentSession()?.stop();
   runtime.runner = null;
   useGame.setState({ phase: "pregame", settings: null, hud: null, students: [], zones: [], stats: null, winnerId: null, reviewing: false, selectedId: null });
-}
-
-// ───────── Pre-game ─────────
-
-function PreGame() {
-  const [apiKey, setApiKey] = useState("");
-  const [showKey, setShowKey] = useState(false);
-  const [remember, setRemember] = useState(false);
-  const [model, setModel] = useState("claude-haiku-5-5");
-  const [effort, setEffort] = useState<Effort>("low");
-  const [seed, setSeed] = useState("KAGAWA-1997");
-  const [spendCap, setSpendCap] = useState("1.00");
-  const [keyStatus, setKeyStatus] = useState<KeyStatus>("empty");
-  const [liveModels, setLiveModels] = useState<string[] | null>(null);
-  const [modelsNote, setModelsNote] = useState<string | null>(null);
-
-  // Restore a saved key and pick a fresh seed (client only).
-  useEffect(() => {
-    const k = loadKey();
-    if (k.key) {
-      setApiKey(k.key);
-      setRemember(k.remember);
-    }
-    setSeed(randomSeed());
-  }, []);
-
-  // Verify the key (debounced) and fetch the live model list.
-  useEffect(() => {
-    const key = apiKey.trim();
-    saveKey(key, remember);
-    if (key.length < 20) {
-      setKeyStatus("empty");
-      setLiveModels(null);
-      setModelsNote(null);
-      return;
-    }
-    setKeyStatus("checking");
-    let cancelled = false;
-    const t = setTimeout(async () => {
-      const r = await verifyKey(key);
-      if (cancelled) return;
-      if (r.status === "denied") {
-        setKeyStatus("denied");
-        setLiveModels(null);
-        setModelsNote(null);
-      } else if (r.status === "valid") {
-        setKeyStatus("valid");
-        const ids = MODELS.map((m) => m.id).filter((id) => r.models.includes(id));
-        setLiveModels(ids.length ? ids : MODELS.map((m) => m.id));
-        setModelsNote(ids.length ? null : getT()("config.modelsFallback"));
-      } else {
-        setKeyStatus("valid");
-        setLiveModels(MODELS.map((m) => m.id));
-        setModelsNote(r.note);
-      }
-    }, 450);
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
-  }, [apiKey, remember]);
-
-  useEffect(() => {
-    if (liveModels && !liveModels.includes(model)) setModel(liveModels[0]);
-  }, [liveModels, model]);
-
-  const modelOptions = (liveModels ?? MODELS.map((m) => m.id)).map((id) => MODELS.find((m) => m.id === id)!).map((m) => ({ id: m.id, label: m.label }));
-  const estimate = keyStatus === "valid" ? estimateMatch(model, effort) : null;
-
-  const settingsFor = (aiEnabled: boolean): MatchSettings => ({
-    seed: seed.trim() || randomSeed(),
-    aiEnabled,
-    model: aiEnabled ? model : null,
-    effort: aiEnabled ? effort : null,
-    spendCapUsd: Math.max(0.05, Number(spendCap) || 1),
-    estimate: aiEnabled ? estimate : null,
-  });
-
-  const onBegin = () => {
-    audio.unlock();
-    begin(settingsFor(true), apiKey.trim());
-  };
-
-  return (
-    <div className="absolute inset-0">
-      {/* Class photo wall */}
-      <div className="absolute inset-0 overflow-hidden">
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(236px,1fr))] gap-3 p-6 opacity-[0.38] blur-[1.2px] saturate-50">
-          {ROSTER.map((r, i) => (
-            <IdCard key={r.id} index={i} s={{ id: r.id, name: displayName(r.id), gender: r.gender, tags: r.tags, number: r.number, alive: true }} />
-          ))}
-        </div>
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(70%_70%_at_50%_50%,rgba(8,9,10,0.55)_0%,rgba(8,9,10,0.92)_100%)]" />
-      </div>
-      <div className="absolute right-6 top-5 z-10">
-        <LangSwitch size="md" />
-      </div>
-      <div className="relative flex h-full items-center justify-center overflow-y-auto py-8">
-        <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: [0.25, 1, 0.5, 1] }}>
-          <ConfigPanel
-            apiKey={apiKey}
-            onApiKey={setApiKey}
-            showKey={showKey}
-            onToggleShow={() => setShowKey((v) => !v)}
-            remember={remember}
-            onRemember={setRemember}
-            keyStatus={keyStatus}
-            models={modelOptions}
-            modelsLive={!!liveModels}
-            modelsNote={modelsNote}
-            model={model}
-            onModel={setModel}
-            efforts={EFFORTS}
-            effort={effort}
-            onEffort={setEffort}
-            seed={seed}
-            onSeed={setSeed}
-            onShuffle={() => setSeed(randomSeed())}
-            estimate={estimate}
-            spendCap={spendCap}
-            onSpendCap={setSpendCap}
-            onBegin={onBegin}
-            onWatch={() => {
-              audio.unlock();
-              begin(settingsFor(false));
-            }}
-          />
-        </motion.div>
-      </div>
-    </div>
-  );
 }
 
 // ───────── In-game ─────────
