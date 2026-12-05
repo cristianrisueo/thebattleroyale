@@ -19,6 +19,7 @@ These come from `scripts/harness/ownership.json`, the single source of truth. Th
 - `src/app/archive/**`
 - `src/ui/RightSheet.tsx`
 - `src/app/RightPanel.tsx`
+- `src/lab/findings.ts` (moved from lab-data on 2026-12-05, after lab-data finished)
 
 Only once the named task is merged to main: `src/app/Game.tsx` (after BRLAB-12).
 
