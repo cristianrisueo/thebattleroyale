@@ -19,6 +19,8 @@ export function runReplay(source: ReplaySource, fromStart = false): void {
   runtime.runner?.start();
   if (fromStart) return;
   const end = Math.max(...source.session.islands.map((i) => i.events.at(-1)?.t ?? 0));
+  const session = currentSession();
+  if (session) session.seenUntil = end;
   runtime.runner?.seek(Math.min(end + GAME.TICK_MS * 2, GAME.MATCH_MS + 60_000));
 }
 

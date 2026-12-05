@@ -335,6 +335,8 @@ export class Session {
   private readonly unseen: [number, number] = [0, 0];
   private view: IslandView = 1;
   private primaryIsland: 1 | 2 = 1;
+  /** Deaths up to this match time count as seen: a replay that opens on the full record has nothing unseen. */
+  seenUntil = -1;
   private stopped = false;
   private offs: (() => void)[] = [];
 
@@ -379,7 +381,7 @@ export class Session {
     r2.primary = false;
     this.offs = this.mirrors.map((m, i) =>
       m.onEvent((e) => {
-        if (e.type === "death" && !this.onView((i + 1) as 1 | 2)) {
+        if (e.type === "death" && e.t > this.seenUntil && !this.onView((i + 1) as 1 | 2)) {
           this.unseen[i]++;
           this.publish();
         }
