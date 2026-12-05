@@ -46,7 +46,8 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 | What did not | | | |
 
 ### Accepted risks
-- Archive uploads are self-reported (BRLAB-15). Replay rejects edited or inconsistent logs, but it cannot prove a model made the recorded decisions, because no provider key reaches the server by design. Anyone can upload hand-written "model" decisions that replay exactly. The only guards are the rate limit and the size limit. Needs Cristian's sign-off.
+- Provider adapters were never exercised live in the session: no test keys, by Cristian's choice. They are covered by fixtures, a fake network layer and CORS preflights; Cristian runs one capped live call at the end.
+- Archive uploads are self-reported (BRLAB-15). Replay rejects edited or inconsistent logs, but it cannot prove a model made the recorded decisions, because no provider key reaches the server by design. Anyone can upload hand-written "model" decisions that replay exactly. The only guards are the rate limit and the size limit. Accepted by Cristian (2026-12-05) on conditions: unverified uploads are shown as "model as stated by the uploader", and headline comparisons use replay-verified sessions only.
 - **Character profiles (BRLAB-22): fidelity to the novel is not checked.** There are no human gates in the epic (see `docs/DECISIONS.md`, 2026-12-05). The lead checks the profiles for consistency with `docs/ROSTER.md`, completeness (five behaviours, aggression tier, out-of-character rules, bonds) and mutual bonds, but nobody checks them against the novel. A profile can be internally consistent and still misread its character. Every fidelity metric is measured against these profiles, so such errors would show up as agents "breaking character" when they are in fact following the book.
 
 ### Harness changes to make next time
@@ -98,6 +99,7 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 ### Cristian stepped in
 | Time | What for | Minutes | Avoidable? |
 |---|---|---|---|
+| 2026-12-05 | Answered the open questions: no test keys (mocks plus CORS only), Carbon confirmed, archive risk accepted on conditions, production migration approved on conditions (down script, same signature, export first, prod check after), roster wall stays the background reference. | Yes: they had been open for several hours. BRLAB-15 waited on the migration answer, and BRLAB-18 and 19 wait on BRLAB-15. |
 | 2026-12-05 11:30 | Kickoff note: approved BRLAB-4 provisioning by the platform teammate (Supabase + Vercel via `npx vercel@latest`); restated only the lead pushes to main. | 1 | Partly: the hub already says "no human gates"; the CLI choice could live in the platform agent definition. |
 | 2026-12-05 11:47 | Restarted the lead session after the teammates never launched (launch command cut off); told the new lead to treat BRLAB-2/3/4/22 as not started. | 5 | Yes: the lead should verify each teammate actually started (worktree or first message) before logging a start time. |
 | 2026-12-05 11:51 | BRLAB-4: no Supabase credential on the machine (no SUPABASE_ACCESS_TOKEN, no `supabase login`); asked Cristian to log in the Supabase CLI. Login done at 2026-12-05 12:11. | ~3 (wait ~20 min) | Yes: the hub says "no human steps, provisioned with the tokens it already has", but no Supabase token existed. A pre-flight check of required credentials before kickoff would have caught it. |
