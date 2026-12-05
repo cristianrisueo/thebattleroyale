@@ -15,7 +15,10 @@ import type { SessionSummary } from "@/archive/local";
 import type { StudentId } from "@/engine/types";
 import { useLang, useT, type TKey } from "@/i18n";
 import { findingText } from "@/lab/findings";
-import type { Stat, StudentMetrics } from "@/lab/metrics";
+import { aggregateArchive } from "@/archive/aggregate";
+import { PROFILE_VERSION } from "@/config/profiles";
+import { METRICS_VERSION, type Stat, type StudentMetrics } from "@/lab/metrics";
+import { AllMatches } from "../archive/AllMatches";
 import { verdictOf, verdictText } from "@/lab/verdict";
 import { assignModelSlots, type ModelSlot } from "@/render/modelShapes";
 import { exportAll, exportOne, importSessions, refreshDevice, useDevice, type Analysis, type DeviceState } from "../archive/device";
@@ -24,6 +27,7 @@ import { ModelGlyph } from "../ModelGlyph";
 import { Label, cx } from "../primitives";
 import { modelLabel } from "./LabPanel";
 import { METRIC_SCALE, MetricName, formatMetric, type LabMetricKey } from "./MetricTip";
+import { ArchiveGlobal, type GlobalDemo } from "./ArchiveGlobal";
 import { Chip } from "./Relationships";
 import { NameButton, Quiet } from "./file/shared";
 
@@ -34,16 +38,14 @@ const COMPARE_METRICS: LabMetricKey[] = ["inCharacter", "betrayalRate", "loyalty
 
 export function Archive({
   onStudent,
-  global,
   demo,
 }: {
   onStudent: (id: StudentId) => void;
-  global?: ReactNode;
-  /** Playground: show this history instead of the browser's (and never read IndexedDB). */
-  demo?: { state: DeviceState; picked?: string[] };
+  /** Playground: show this history (and this archive) instead of the browser's, and never read IndexedDB or the API. */
+  demo?: { state: DeviceState; picked?: string[]; scope?: Scope; global?: GlobalDemo };
 }) {
   const t = useT();
-  const [scope, setScope] = useState<Scope>("device");
+  const [scope, setScope] = useState<Scope>(demo?.scope ?? "device");
   return (
     <div className="flex flex-col">
       <div role="group" aria-label={t("labArchive.scope")} className="flex gap-1">
@@ -54,7 +56,7 @@ export function Archive({
           {t("labArchive.global")}
         </Chip>
       </div>
-      {scope === "device" ? <Device onStudent={onStudent} demo={demo} /> : (global ?? <Quiet>{t("labArchive.globalSoon")}</Quiet>)}
+      {scope === "device" ? <Device onStudent={onStudent} demo={demo} /> : <ArchiveGlobal demo={demo?.global} />}
     </div>
   );
 }
@@ -85,6 +87,14 @@ function Device({ onStudent, demo }: { onStudent: (id: StudentId) => void; demo?
     setNote({ text: parts.join(" "), warn: out.errors.length > 0 });
   };
   const pending = progress.total - progress.done;
+  // This device's sessions aggregated the archive's way (finished sessions; one unit per session).
+  const agg = useMemo(() => {
+    const inputs = rows.flatMap((r) => {
+      const a = analyses[r.id];
+      return r.complete && a && a !== "error" ? [{ metricsVersion: a.metrics.metricsVersion, profileVersion: a.metrics.profileVersion, byModel: a.metrics.byModel }] : [];
+    });
+    return inputs.length ? aggregateArchive(inputs, METRICS_VERSION, PROFILE_VERSION) : null;
+  }, [rows, analyses]);
   const pair = picked.length === 2 ? picked.map((id) => rows.find((r) => r.id === id)).filter((r): r is SessionSummary => !!r) : [];
 
   return (
@@ -129,6 +139,16 @@ function Device({ onStudent, demo }: { onStudent: (id: StudentId) => void; demo?
       )}
 
       {pair.length === 2 && <Compare a={pair[0]} b={pair[1]} analyses={analyses} slots={slots} onClose={() => setPicked([])} />}
+
+      {agg && agg.sessions > 0 && (
+        <section className="mt-6 border-t-2 border-ink pt-3">
+          <Label>{t("labArchive.aggTitle")}</Label>
+          <p className="mt-1 font-mono text-[11px] text-ink-soft">{t("labArchive.aggLead")}</p>
+          <div className="mt-2">
+            <AllMatches agg={agg} slots={slots} tone="ink" title={false} />
+          </div>
+        </section>
+      )}
 
       {rows.length > 0 && (
         <section className="mt-6">
