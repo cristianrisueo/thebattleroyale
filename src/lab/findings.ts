@@ -48,7 +48,14 @@ export interface Finding {
 }
 
 export interface Findings {
+  /** What the Overview writes: the strongest, one per group, at most MAX_FINDINGS. */
   findings: Finding[];
+  /**
+   * Every comparison that passed the Holm test, before the one-per-group merge
+   * and the MAX_FINDINGS cap. The Models tab claims "Clear difference" only for
+   * these, so both tabs answer from the same test family.
+   */
+  passed: Finding[];
   /** True when nothing passed the bar: show labFindings.none. */
   none: boolean;
   /** Comparisons made (the size of the Holm family). */
@@ -177,7 +184,7 @@ export function findingsOf(m: LabMetrics): Findings {
     if ((best.get(key)?.strength ?? -Infinity) < f.strength) best.set(key, f);
   }
   const findings = [...best.values()].sort((a, b) => b.strength - a.strength).slice(0, MAX_FINDINGS);
-  return { findings, none: findings.length === 0, tests: tests.length };
+  return { findings, passed, none: findings.length === 0, tests: tests.length };
 }
 
 /** A finding's sentence in a language. */
@@ -188,6 +195,14 @@ export function findingText(f: Finding, lang: Lang): string {
 }
 
 /** All findings as sentences, or the "no strong patterns" line. */
-export function findingsText(fs: Findings, lang: Lang): string[] {
+export function findingsText(fs: Omit<Findings, "passed">, lang: Lang): string[] {
   return fs.none ? [tFor(lang, "labFindings.none")] : fs.findings.map((f) => findingText(f, lang));
+}
+
+/**
+ * Model pairs whose difference on `metric` passed the Holm test, higher model
+ * first. Metrics outside FINDING_METRICS are never tested, so they have none.
+ */
+export function confirmedPairs(fs: Findings, metric: string): [string, string][] {
+  return fs.passed.filter((f) => f.kind === "models" && f.metric === metric && f.models).map((f) => f.models!);
 }
