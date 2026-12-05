@@ -189,7 +189,7 @@ The lab measures eight social dimensions with about twenty metrics, all computed
 | Out-of-character moments | Specific moments that contradict the character | Hard rules per character, from their profile, for example: "Shuya attacks first", or someone betrays their bond from the novel | A list. Each moment opens the decision with what it was thinking |
 | Character drift | Whether it drifts from its character under pressure | In character in the second half of the match minus the first half | Negative: drifts when things get tight |
 
-**Expected profile per character.** Every student has their own expected profile in `src/config/profiles.ts`: the five behaviours (attacks first, proposes alliances, accepts alliances, hides, seeks their bonds), an aggression tier, their out-of-character rules and their bonds from the novel. Each profile is written from the student's personality file, frozen with a version number and reviewed by Cristian. Archetypes play no part in the lab.
+**Expected profile per character.** Every student has their own expected profile in `src/config/profiles.ts`: the five behaviours (attacks first, proposes alliances, accepts alliances, hides, seeks their bonds), an aggression tier, their out-of-character rules and their bonds from the novel. Each profile is written from the student's personality file, reviewed by the lead, and frozen with a version number once the lead approves it. Archetypes play no part in the lab.
 
 ### Bonds from the novel
 
@@ -363,6 +363,6 @@ Out of scope for this epic:
 Open questions:
 
 - Decided: the optional coder (AI coder) is out of this epic. Running on each player's key, the judge would change from match to match and archive tags would not be comparable. It goes into its own epic, with a fixed judge and hand validation.
-- Decided: there is no table by archetype. Every student has their own expected profile (five behaviours, aggression tier, out-of-character rules, bonds from the novel) in `src/config/profiles.ts`, written from their personality file, frozen with a version number and reviewed by Cristian.
+- Decided: there is no table by archetype. Every student has their own expected profile (five behaviours, aggression tier, out-of-character rules, bonds from the novel) in `src/config/profiles.ts`, written from their personality file, reviewed by the lead, and frozen with a version number once the lead approves it.
 - Decided: expensive models such as Opus are offered in the list with their cost visible, and each user chooses.
 - Decided: archive comparisons are by model pair. "A versus B" appears once those two models have shared at least three sessions; per-model totals are always shown with their n and an "against different opponents" note.

@@ -49,16 +49,17 @@ Every role may also edit:
 ## Notion flow
 Board "Lab epic · Tasks" (hub: "The Battle Royale"). Only the lead writes to it.
 
-1. **Ready to In progress:** the lead creates the task in the shared list (`BRLAB-<n> <title>`, description with `Files:`, the page body and dependencies) and assigns it to the role.
-2. **In progress to In review:** the teammate reports. The lead checks the gates' result and reviews against the done criteria.
+Statuses: Backlog, In progress, In review, Blocked, Done.
+
+1. **Backlog to In progress:** the lead takes from Backlog the tasks whose dependencies are all Done. It moves each one to In progress, then loads it into the team task list (`BRLAB-<n> <title>`, description with `Files:`, the page body and dependencies) and assigns it to the role.
+2. **In progress to In review:** when a teammate finishes, the lead moves the task to In review and checks it against its done criteria (the gates have already run).
 3. **In review to Done:**
-   - the lead fast-forward merges, builds, pushes and deletes the branch;
+   - the lead fast-forward merges, builds, pushes and deletes the branch, then moves the task to Done;
    - `PR` is set to the merged head commit URL;
-   - every Backlog task whose dependencies are all Done moves to Ready.
+   - every Backlog task whose dependencies are now all Done can be taken.
 4. **Exceptions:**
-   - BRLAB-22 (profiles) waits in In review for Cristian's approval of `docs/PROFILES.md`;
-   - Next epic is never touched;
-   - blocked tasks go to Blocked, with a comment.
+   - BRLAB-22 (profiles) goes through In review like any other task. The lead's review adds three checks (see `scripts/harness/kickoff.md`): consistency with `docs/ROSTER.md`, completeness of every profile, and mutual bonds. There are no human gates in the epic;
+   - a task that cannot move forward goes to Blocked, with a Notion comment saying why, and back to In progress once unblocked.
 
 ## Gates
 **TaskCreated:** the subject is `BRLAB-<n> <title>` and the description has a `Files:` line, or the task is deleted.
@@ -85,4 +86,4 @@ Board "Lab epic · Tasks" (hub: "The Battle Royale"). Only the lead writes to it
 1. Once: authenticate Notion with `/mcp`, and trust the folder when Claude Code asks. Project hooks, agents and permissions need a trusted workspace.
 2. For split panes, start Claude Code inside tmux or iTerm2 (`teammateMode: auto`). Elsewhere teammates run in-process: Up/Down in the agent panel selects one, Enter opens it, Ctrl+T shows the task list.
 3. From the repo root, run `claude`, then paste `scripts/harness/kickoff.md`.
-4. Watch the lead. Answer permission prompts that surface from teammates, and approve BRLAB-22 when asked.
+4. Watch the lead and answer permission prompts that surface from teammates. No task waits for a human approval.

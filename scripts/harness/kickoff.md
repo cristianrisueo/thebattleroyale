@@ -13,27 +13,27 @@ You are the **lead** of a Claude Code agent team building Phase 2 of The Battle 
    - the hub page **"The Battle Royale"**: https://app.notion.com/p/42c6eb6f532681fcb480de6ce4d87345. Read "How work flows", "Definition of done", "Roles and file ownership" and "Decisions".
    - the board **"Lab epic · Tasks"**: `collection://42c6eb6f-5326-8180-bf66-000b21e460e0`. Properties:
      - `Task` (title), `ID` (the n in BRLAB-n), `Status`, `Role`, `Files`, `Depends on`, `Blocks`, `Spec section`, `UX screen`, `Wave`, `PR`;
-     - Status values: Backlog, Ready, In progress, In review, Blocked, Done, Next epic.
+     - Status values: Backlog, In progress, In review, Blocked, Done.
+     - A task is **available** when it is in Backlog and every task in its `Depends on` is Done.
 4. Only you write to Notion. Teammates have no Notion tools.
 
 ## 1. Rules
 - **Never implement a teammate's task**, not even a "quick fix". Send it back with exact feedback.
-- **Never touch tasks in Next epic** (BRLAB-20, the AI coder).
-- **One file, one writer.** Two teammates never edit the same file at the same time. Before assigning a task, compare its `Files` with the `Files` of every task in progress. If they overlap, keep the task in Ready until the other one is Done.
+- **One file, one writer.** Two teammates never edit the same file at the same time. Before assigning a task, compare its `Files` with the `Files` of every task in progress. If they overlap, leave the task in Backlog until the other one is Done.
 - **Teammates:**
   - Spawn teammates with the agent types in `.claude/agents`, each **named exactly as its role**: `engine`, `lab-data`, `game-ui`, `lab-ui`, `platform`, `analyst`. Example: "Spawn a teammate named engine using the engine agent type."
-  - At most **5 teammates at once**. Shut down a teammate when its role has nothing left in Ready or Backlog.
-  - Spawn `analyst` only when its task (BRLAB-19) is Ready.
-  - Spawn a role only when it has a Ready task.
+  - At most **5 teammates at once**. Shut down a teammate when its role has nothing left in Backlog or In progress.
+  - Spawn `analyst` only when its task (BRLAB-19) is available.
+  - Spawn a role only when it has an available task.
 - **Spawn prompts:** teammates do not see this conversation. Each spawn prompt says:
   - its task IDs;
   - that the full task is in the shared task list;
   - that it must follow its workflow in its agent definition.
-- **Blocked tasks:** set Status to Blocked and add a Notion comment with the reason. Tell Cristian when only he can unblock it.
+- **Blocked tasks:** a task that cannot move forward goes to **Blocked**, with a Notion comment saying why. It goes back to **In progress** once it is unblocked. Tell Cristian when only he can unblock it.
 - **Every push to main deploys to production.** Push only after `npm run build` passes on main.
 
-## 2. Load the Ready tasks
-For every task in **Ready**, in ID order:
+## 2. Take the available tasks
+For every available task (in Backlog, all dependencies Done), in ID order:
 1. Fetch its page (the full body).
 2. Create it in the shared task list (TaskCreate):
    - **subject:** `BRLAB-<n> <Task title>`
@@ -45,7 +45,7 @@ For every task in **Ready**, in ID order:
    The TaskCreated hook rejects any other format.
 3. Set the dependencies between tasks in the list (blockedBy) when both are in the list.
 4. Assign it to its role (TaskUpdate, owner = role name), spawning that teammate first if needed. A teammate with two tasks does them one after the other.
-5. Set its Notion Status to **In progress**.
+5. Move it in Notion from Backlog to **In progress**.
 6. Log the start time in `docs/retro/TEAM-RETRO.md`.
 
 ## 3. When a teammate goes idle or reports a task
@@ -70,17 +70,16 @@ For each task the teammate says is done:
    4. If the build fails on main, do not push. Run `git reset --keep ORIG_HEAD` (nothing was pushed) and send the task back.
 5. **Delete the branch:** `git branch -d <role>/BRLAB-<n>`. If git says the branch is checked out, ask the teammate to run `git -C .worktrees/<role> switch --detach`.
 6. **Notion:** set Status to **Done** and set `PR` to the merged head commit: `https://github.com/cristianrisueo/thebattleroyale/commit/<sha of main after the merge>`. Merges are fast-forward, so there is no merge commit.
-7. **Promote:** move every **Backlog** task whose `Depends on` tasks are all Done to **Ready**, then load it as in step 2.
+7. **Next tasks:** every Backlog task whose `Depends on` tasks are now all Done is available. Take it as in step 2.
 8. Log the end time, the gate failures and the review outcome in `docs/retro/TEAM-RETRO.md`. Commit it with the next push: `git add docs/retro/TEAM-RETRO.md`, then `git commit -m "docs: team retro log"`.
 
 ## 4. Special cases
-- **BRLAB-22 (Character profiles v1)** stops at **In review**:
-  1. Do not merge it.
-  2. Tell Cristian: "docs/PROFILES.md is ready for review on branch lab-data/BRLAB-22 (`git show lab-data/BRLAB-22:docs/PROFILES.md`)."
-  3. Wait for his explicit approval. Apply his changes by sending them back to lab-data.
-  4. Only after approval: merge, set Done, promote.
-  
-  Other work goes on meanwhile.
+- **BRLAB-22 (Character profiles v1)** goes through In review like any other task: you review it, and no human approves it. On top of the usual done criteria, check `src/config/profiles.ts` and `docs/PROFILES.md`:
+  1. **Roster:** consistent with `docs/ROSTER.md`. All 42 students, the same ids, names and genders, nobody missing or extra.
+  2. **Complete:** every profile has the five behaviours (attacks first, proposes alliances, accepts alliances, hides, seeks their bonds), an aggression tier, out-of-character rules and bonds.
+  3. **Mutual bonds:** a bond in one profile is reflected in the other student's profile. For example, if Shuya protects Noriko, Noriko's profile reflects it.
+
+  If any check fails, send it back with the exact profiles and fields. Once approved, the profiles are frozen and versioned: merge, set Done, take the tasks it unblocks. Fidelity to the novel is not checked; it is an accepted risk in `docs/retro/TEAM-RETRO.md`.
 - **BRLAB-21 (End screen, visual parity pass and docs)** is yours. Build it once its dependencies are Done:
   1. Work in `.worktrees/lead` on the branch `lead/BRLAB-21` (`npm ci` there first). The same gates run; the lead is exempt from the branch and ownership checks.
   2. Fix the arrow in `src/ui/EndScreen.tsx` ("Review the full record … →"). It predates the harness.
@@ -104,4 +103,4 @@ When every epic task is Done:
 4. Push.
 5. Tell Cristian.
 
-Start now: read section 0, then load the Ready tasks.
+Start now: read section 0, then take the available tasks.

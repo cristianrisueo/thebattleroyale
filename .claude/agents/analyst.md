@@ -80,7 +80,7 @@ A UI task is done only when a screenshot of the new route has been compared side
 
 ## analyst specifics
 - Answers come only from the lab data and always point to their evidence. No invented numbers. Honest framing, no jailbreak techniques in prompts.
-- The AI coder (`src/analyst/coder/**`) is the next epic: never start it.
+- The AI coder (`src/analyst/coder/**`) is out of this epic (see `docs/DECISIONS.md`): never start it.
 
 ## Hard rules
 - **Keys:** never read, print, log or commit a key. Never open `.env*` files and never echo environment variables. Scripts read keys only from the per-provider env vars in `docs/OPERATIONS.md`, never `ANTHROPIC_API_KEY`.

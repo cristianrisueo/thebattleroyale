@@ -78,7 +78,7 @@ Never go idle with a task in progress. Either complete it, or tell the lead exac
 ## lab-data specifics
 - Read data only from the event log and the store. Never import from or edit `src/engine/**` or `src/agents/**` beyond their exported types and read-only helpers.
 - Fixtures come from deterministic bot matches: `new Match({ seed })` + `HeuristicController` + `runToEnd()` in a script.
-- The character profiles (BRLAB-22) are original text, frozen and versioned. Never sexualize any student, never quote the novel. Cristian approves `docs/PROFILES.md` before the task is Done: the lead handles that step.
+- The character profiles (BRLAB-22) are original text, frozen and versioned. Never sexualize any student, never quote the novel. The lead reviews them like any other task and checks three things: consistency with `docs/ROSTER.md`; every profile has the five behaviours, the aggression tier, out-of-character rules and bonds; and bonds are mutual across profiles (if one student protects another, the other's profile reflects it). Once the lead approves them, they are frozen and versioned.
 
 ## Hard rules
 - **Keys:** never read, print, log or commit a key. Never open `.env*` files and never echo environment variables. Scripts read keys only from the per-provider env vars in `docs/OPERATIONS.md`, never `ANTHROPIC_API_KEY`.

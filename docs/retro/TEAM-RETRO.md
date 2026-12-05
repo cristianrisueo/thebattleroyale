@@ -45,6 +45,9 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 | What worked | | | |
 | What did not | | | |
 
+### Accepted risks
+- **Character profiles (BRLAB-22): fidelity to the novel is not checked.** There are no human gates in the epic (see `docs/DECISIONS.md`, 2026-12-05). The lead checks the profiles for consistency with `docs/ROSTER.md`, completeness (five behaviours, aggression tier, out-of-character rules, bonds) and mutual bonds, but nobody checks them against the novel. A profile can be internally consistent and still misread its character. Every fidelity metric is measured against these profiles, so such errors would show up as agents "breaking character" when they are in fact following the book.
+
 ### Harness changes to make next time
 
 ---
