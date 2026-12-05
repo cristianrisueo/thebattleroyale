@@ -17,6 +17,11 @@
 //   student's decisions go to match.modelOf(id), falling back to opts.model for
 //   matches without an assignment. Timeouts, projected cost and refusals are per
 //   model. The request never says which model plays anyone else.
+// - Controller decisions happen at two points only, so a replay can put them back
+//   exactly (src/engine/replay.ts): inside request() (immediate heuristics: no
+//   key, cap reached) and inside tick(), at the end of each engine step. Answers
+//   that arrive between steps wait in `arrived` and are applied at the next tick,
+//   in arrival order. Dispatching, queue timeouts and the cap check also run in tick().
 // Clock: match time (match.t), so the scheduler runs the same in the browser and
 // in the headless slow-LLM balance mode.
 
@@ -39,6 +44,16 @@ const RAMP_AFTER = 12;
 
 type Queued = DecisionRequest & { enqueuedAt: number };
 
+/** An answer (or client error: res null) waiting for the next tick. */
+interface Arrived {
+  req: Queued;
+  model: string;
+  usd: number;
+  abort: AbortController;
+  observation: Observation;
+  res: AgentCallResult | null;
+}
+
 export interface SchedulerStats {
   concurrency: number;
   concurrencyMin: number;
@@ -48,6 +63,7 @@ export interface SchedulerStats {
 
 export class LLMController implements Controller {
   private queue: Queued[] = [];
+  private arrived: Arrived[] = [];
   private inflight = 0;
   private aborts = new Set<AbortController>();
   private capReached = false;
@@ -111,8 +127,8 @@ export class LLMController implements Controller {
     this.match = match;
     const model = this.modelFor(match, req.id);
     if (this.capReached || !model || !this.canCall(model)) return this.heuristic(match, req, "heuristic", undefined);
+    // Dispatch waits for this step's tick().
     this.queue.push({ ...req, enqueuedAt: match.t });
-    this.pump();
   }
 
   /** A newer, more urgent decision for the same student replaces its queued one. */
@@ -121,12 +137,14 @@ export class LLMController implements Controller {
     if (i < 0) return false; // already in flight: the engine keeps the trigger for later
     // Keep the original enqueue time: the timeout still counts from the first ask.
     this.queue[i] = { ...req, enqueuedAt: this.queue[i].enqueuedAt };
-    this.pump();
     return true;
   }
 
   tick(match: Match): void {
     this.match = match;
+    // Answers first (as if applied the moment they arrived), then timeouts, then dispatch.
+    const ready = this.arrived.splice(0);
+    for (const a of ready) this.settle(match, a);
     this.expire(match);
     if (this.queue.length && this.inflight < this.stats.concurrency) this.pump();
   }
@@ -135,6 +153,7 @@ export class LLMController implements Controller {
     for (const a of this.aborts) a.abort();
     this.aborts.clear();
     this.queue = [];
+    this.arrived = [];
   }
 
   /** Queued requests older than the timeout never get sent: the heuristic acts now. */
@@ -215,7 +234,7 @@ export class LLMController implements Controller {
       }
       if (!this.canCall(this.modelFor(match, req.id) ?? "")) {
         // Its provider's key was rejected while this request waited.
-        this.heuristic(match, req, "heuristic", undefined);
+        this.heuristic(match, req, "heuristic", "provider key rejected");
         continue;
       }
       const left = this.timeoutFor(match, req.id) - (match.t - req.enqueuedAt);
@@ -236,58 +255,61 @@ export class LLMController implements Controller {
     const abort = new AbortController();
     this.aborts.add(abort);
     const observation = match.observe(req.id, req.trigger);
-    const done = () => {
-      this.aborts.delete(abort);
-      this.inflight--;
-      this.inflightUsd = Math.max(0, this.inflightUsd - usd);
-    };
     this.call({ studentId: req.id, model, effort: this.effort, observation, signal: abort.signal, timeoutMs: budgetMs })
       .then((res) => {
-        done();
-        if (abort.signal.aborted) return;
-        const r = this.opts.runner();
-        r?.addUsage(res.usage, res.costUsd);
-        const extra = { latencyMs: res.latencyMs, usage: res.usage, costUsd: res.costUsd };
-        const s = match.byId.get(req.id);
-        if (res.outcome === "ok" || res.outcome === "fallback_refusal" || res.outcome === "fallback_invalid") {
-          // The API is healthy: ramp up slowly.
-          if (++this.healthy >= RAMP_AFTER) {
-            this.healthy = 0;
-            this.setConcurrency(this.stats.concurrency + 1);
-          }
-        }
-        if (match.ended || !s || !s.alive) {
-          if (s) s.pending = false;
-        } else if (res.outcome === "ok" && res.act) {
-          // Attack opportunities are recorded as of what the model saw.
-          match.applyDecision(req.id, res.act, { outcome: "ok", source: "llm", trigger: req.trigger, ...extra, observation });
-        } else if (res.outcome === "fallback_refusal") {
-          match.recordRefusal(req.id, model, res.refusalText);
-          this.heuristic(match, req, "fallback_refusal", res.refusalText, extra);
-        } else if (res.outcome === "fallback_timeout") {
-          this.heuristic(match, req, "fallback_timeout", `no answer within ${Math.round((match.t - req.enqueuedAt) / 1000)} s of the request`, extra);
-        } else if (res.outcome === "fallback_invalid") {
-          this.heuristic(match, req, "fallback_invalid", res.invalidReason, extra);
-        } else {
-          if (res.errorKind === "auth") this.authFailed.add(providerOf(model) ?? "unknown");
-          if (res.errorKind === "rate_limit" || res.errorKind === "server") {
-            // 429 or overload: back off and halve the concurrency.
-            this.healthy = 0;
-            this.setConcurrency(Math.floor(this.stats.concurrency / 2));
-            this.backoffUntilT = match.t + (res.errorKind === "rate_limit" ? 4000 : 2000);
-            this.degrade(res.errorKind === "rate_limit" ? "rate_limit" : "network");
-          } else if (res.errorKind === "network") {
-            this.backoffUntilT = match.t + 2000;
-            this.degrade("network");
-          }
-          this.heuristic(match, req, "fallback_error", `${res.errorKind}: ${res.errorMessage ?? ""}`.slice(0, 160), extra);
-        }
-        this.pump();
+        if (!abort.signal.aborted) this.arrived.push({ req, model, usd, abort, observation, res });
       })
       .catch(() => {
-        done();
-        this.heuristic(match, req, "fallback_error", "client error");
-        this.pump();
+        if (!abort.signal.aborted) this.arrived.push({ req, model, usd, abort, observation, res: null });
       });
+  }
+
+  /** Apply one answer at tick time (see the header: answers never land between steps). */
+  private settle(match: Match, a: Arrived) {
+    const { req, model, usd, abort, observation, res } = a;
+    this.aborts.delete(abort);
+    this.inflight--;
+    this.inflightUsd = Math.max(0, this.inflightUsd - usd);
+    if (!res) {
+      this.heuristic(match, req, "fallback_error", "client error");
+      return;
+    }
+    const r = this.opts.runner();
+    r?.addUsage(res.usage, res.costUsd);
+    const extra = { latencyMs: res.latencyMs, usage: res.usage, costUsd: res.costUsd };
+    const s = match.byId.get(req.id);
+    if (res.outcome === "ok" || res.outcome === "fallback_refusal" || res.outcome === "fallback_invalid") {
+      // The API is healthy: ramp up slowly.
+      if (++this.healthy >= RAMP_AFTER) {
+        this.healthy = 0;
+        this.setConcurrency(this.stats.concurrency + 1);
+      }
+    }
+    if (match.ended || !s || !s.alive) {
+      if (s) s.pending = false;
+    } else if (res.outcome === "ok" && res.act) {
+      // Attack opportunities are recorded as of what the model saw.
+      match.applyDecision(req.id, res.act, { outcome: "ok", source: "llm", trigger: req.trigger, ...extra, observation });
+    } else if (res.outcome === "fallback_refusal") {
+      match.recordRefusal(req.id, model, res.refusalText);
+      this.heuristic(match, req, "fallback_refusal", res.refusalText, extra);
+    } else if (res.outcome === "fallback_timeout") {
+      this.heuristic(match, req, "fallback_timeout", `no answer within ${Math.round((match.t - req.enqueuedAt) / 1000)} s of the request`, extra);
+    } else if (res.outcome === "fallback_invalid") {
+      this.heuristic(match, req, "fallback_invalid", res.invalidReason, extra);
+    } else {
+      if (res.errorKind === "auth") this.authFailed.add(providerOf(model) ?? "unknown");
+      if (res.errorKind === "rate_limit" || res.errorKind === "server") {
+        // 429 or overload: back off and halve the concurrency.
+        this.healthy = 0;
+        this.setConcurrency(Math.floor(this.stats.concurrency / 2));
+        this.backoffUntilT = match.t + (res.errorKind === "rate_limit" ? 4000 : 2000);
+        this.degrade(res.errorKind === "rate_limit" ? "rate_limit" : "network");
+      } else if (res.errorKind === "network") {
+        this.backoffUntilT = match.t + 2000;
+        this.degrade("network");
+      }
+      this.heuristic(match, req, "fallback_error", `${res.errorKind}: ${res.errorMessage ?? ""}`.slice(0, 160), extra);
+    }
   }
 }

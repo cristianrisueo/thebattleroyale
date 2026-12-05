@@ -155,7 +155,8 @@ No student idles without an intent: if a student with no intent of its own (arri
 - Timeouts count from **enqueue**: a queued request whose age reaches its timeout (less 1.5 s) is dropped and the heuristic acts (`fallback_timeout`, detail "queued N s without a free slot"); a request sent late gets only the time it has left.
 - Before each dispatch: spend-cap check, backoff check, skip students who died while queued.
 - The agent call is injectable (`call`), so `balance.ts --slow` drives the real controller with a mock 6–10 s agent and 30% timeouts.
-- `stop()` aborts in-flight calls and clears the queue (on NEW MATCH / RERUN).
+- Answers never land between engine steps. An answer waits in the controller until its next `tick()` (end of the step), where it is applied in arrival order, before queue timeouts and dispatch. Requests are dispatched from `tick()` too. So the controller emits decisions only inside `request()` (immediate heuristics: no key, cap reached) and inside `tick()`, which lets a replay put them back exactly (BRLAB-13, docs/EVENTS.md "Replay").
+- `stop()` aborts in-flight calls and clears the queue and any answers not applied yet (on NEW MATCH / RERUN).
 - Simulation speed (dev console) does not change API latency, so at 2×+ agents act less often relative to match time.
 
 ## Timeouts
