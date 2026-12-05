@@ -33,7 +33,7 @@ import { LangSwitch } from "@/ui/LangSwitch";
 import { LoadingScreen, OpeningSequence } from "@/ui/Opening";
 import { BothView, type BothSelection } from "@/ui/BothView";
 import { StopDialog, type StopOutcome, type StopState } from "@/ui/StopDialog";
-import { TopBar, type TopBarIslands } from "@/ui/TopBar";
+import { TopBar, type ScreenMode, type TopBarIslands } from "@/ui/TopBar";
 import { DevConsole } from "./DevConsole";
 import { RightPanel, selectStudent } from "./RightPanel";
 
@@ -439,6 +439,11 @@ function InGame() {
     else sc?.record(phase === "ended" && !stopped);
   }, [phase, reviewing, sceneReady, stopped]);
 
+  // GAME / LAB: every match leaves the school in GAME; LAB keeps the map live on the left third.
+  const [mode, setMode] = useState<ScreenMode>("game");
+  useEffect(() => setMode("game"), [settings]);
+  const lab = mode === "lab";
+
   const photo = useUi((s) => s.photoMode);
   const bootSkipped = useUi((s) => s.bootSkipped);
   const ended = phase === "ended";
@@ -446,7 +451,7 @@ function InGame() {
   return (
     <div className="flex h-full flex-col">
       {hud && (!photo || both) && (
-        <TopBar hud={hud} aiEnabled={settings.aiEnabled} departingName={departingName} islands={islands} onStop={() => setStop("confirm")} stopped={stopped} />
+        <TopBar hud={hud} aiEnabled={settings.aiEnabled} departingName={departingName} islands={islands} mode={mode} onMode={setMode} onStop={() => setStop("confirm")} stopped={stopped} />
       )}
       {both ? (
         <div className="min-h-0 flex-1">
@@ -459,7 +464,7 @@ function InGame() {
           />
         </div>
       ) : (
-      <div className={photo ? "grid min-h-0 flex-1 grid-cols-1" : "grid min-h-0 flex-1 grid-cols-2"}>
+      <div className={photo ? "grid min-h-0 flex-1 grid-cols-1" : lab ? "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" : "grid min-h-0 flex-1 grid-cols-2"}>
         {/* Island */}
         <section className="relative min-h-0 border-r border-chalk/10 bg-room-950">
           {/* A pick selects a student (dot or death mark); empty map closes the file. */}
@@ -519,10 +524,10 @@ function InGame() {
           )}
           {!sceneReady && <LoadingScreen label={t("loading.plotting")} progress={0.6} />}
         </section>
-        {/* Right half: Program Log, or the selected student's dossier */}
+        {/* Right: Program Log (GAME) or the lab panel (LAB), with the selected student's file over either */}
         {!photo && (
           <section className="relative min-h-0">
-            <RightPanel />
+            <RightPanel mode={mode} />
           </section>
         )}
       </div>

@@ -1,22 +1,82 @@
 "use client";
 
-// Store-bound right panel: Program Log, or the selected student's live dossier.
+// Store-bound right panel: the Program Log (GAME) or the lab panel (LAB), and
+// the selected student's live dossier over either.
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { create } from "zustand";
 import { uiSound } from "@/audio/director";
 import { displayName } from "@/config/roster";
+import type { GameEvent } from "@/engine/events";
+import type { StudentId } from "@/engine/types";
+import { useT } from "@/i18n";
+import { computeLabMetrics } from "@/lab/metrics";
 import { runtime, useGame } from "@/store/game";
+import { currentSession, useSession } from "@/store/session";
 import { Dossier } from "@/ui/Dossier";
+import { LabPanel, type IslandFilter, type LabData, type LabTab } from "@/ui/lab/LabPanel";
 import { ProgramLog } from "@/ui/ProgramLog";
 import { RightSheet } from "@/ui/RightSheet";
 import type { SegHandlers } from "@/ui/Segs";
+
+export type RightMode = "game" | "lab";
 
 export function selectStudent(id: string | null) {
   if (id && id !== useGame.getState().selectedId) uiSound.paper();
   useGame.setState(id ? { selectedId: id, reviewing: useGame.getState().phase === "ended" ? true : useGame.getState().reviewing } : { selectedId: null });
 }
 
-export function RightPanel() {
+/** The lab's tab and island filter, kept across GAME / LAB switches and file openings. */
+const useLabView = create<{ tab: LabTab; island: IslandFilter }>(() => ({ tab: "overview", island: "all" }));
+
+/**
+ * Metrics are a full pass over every island's log (about 0.1 s for a finished
+ * two-island session), so while the match runs they are recomputed at most this
+ * often, and only when new events arrived; at the end, at once.
+ */
+const RECOMPUTE_MS = 2000;
+
+/** Every island's event log: both islands of a session, or the single battle. */
+function liveIslands(): (readonly GameEvent[])[] | null {
+  const s = currentSession();
+  if (s) return ([1, 2] as const).map((n) => s.source(n).events);
+  const r = runtime.runner;
+  return r ? [r.match.events] : null;
+}
+
+const NO_DATA: LabData = { metrics: null, events: [], ai: false, ended: false };
+
+/** The lab data of the live session, recomputed (throttled) while the panel is open. */
+function useLiveLab(active: boolean): LabData {
+  const settings = useGame((s) => s.settings);
+  const phase = useGame((s) => s.phase);
+  const sessionEnded = useSession((s) => s.session?.ended ?? null);
+  const ended = sessionEnded ?? phase === "ended";
+  const ai = !!settings?.aiEnabled;
+  const [data, setData] = useState<LabData>(NO_DATA);
+
+  useEffect(() => {
+    if (!active || !settings) return;
+    let seen = -1;
+    const run = () => {
+      const islands = liveIslands();
+      if (!islands) return;
+      const count = islands.reduce((a, e) => a + e.length, 0);
+      if (count === seen) return;
+      seen = count;
+      setData({ metrics: computeLabMetrics({ islands: islands.map((events) => ({ events })) }), events: islands, ai, ended });
+    };
+    run();
+    if (ended) return;
+    const id = setInterval(run, RECOMPUTE_MS);
+    return () => clearInterval(id);
+  }, [active, settings, ai, ended]);
+
+  return active ? data : NO_DATA;
+}
+
+export function RightPanel({ mode = "game" }: { mode?: RightMode }) {
+  const t = useT();
   const settings = useGame((s) => s.settings)!;
   const students = useGame((s) => s.students);
   const selectedId = useGame((s) => s.selectedId);
@@ -24,7 +84,15 @@ export function RightPanel() {
   const zones = useGame((s) => s.zones);
   const phase = useGame((s) => s.phase);
   const version = useGame((s) => s.logVersion);
+  const sessionView = useSession((s) => (s.session ? s.session.primary : null));
   const runner = runtime.runner;
+  const lab = mode === "lab";
+  const labData = useLiveLab(lab);
+  const labTab = useLabView((s) => s.tab);
+  const labIsland = useLabView((s) => s.island);
+
+  // A new match starts on the Overview, both islands.
+  useEffect(() => useLabView.setState({ tab: "overview", island: "all" }), [settings]);
 
   const nameOf = useCallback((id: string) => displayName(id), []);
   const h = useMemo<SegHandlers>(
@@ -35,15 +103,23 @@ export function RightPanel() {
     }),
     [nameOf],
   );
+  const onStudent = useCallback((id: StudentId) => selectStudent(id), []);
   const selected = useMemo(() => students.find((s) => s.id === selectedId) ?? null, [students, selectedId]);
   if (!runner) return null;
   const log = runner.log;
   const ai = settings.aiEnabled && settings.model && settings.effort ? { model: settings.model, effort: settings.effort } : null;
   const fileNo = selected ? `${selected.gender === "boy" ? "B" : "G"}-${String(selected.number).padStart(2, "0")}` : "";
+  const fileLabel = selected
+    ? t("sheet.studentFile", { no: fileNo })
+    : lab
+      ? t("sheet.labFile")
+      : sessionView
+        ? t("sheet.logFileIsland", { n: sessionView })
+        : t("sheet.logFile");
 
   return (
     <RightSheet
-      fileLabel={selected ? `Doc 1997-B / student file ${fileNo}` : "Doc 1997-B / program log"}
+      fileLabel={fileLabel}
       dossierKey={selected?.id ?? null}
       log={
         <ProgramLog
@@ -57,6 +133,18 @@ export function RightPanel() {
           ended={phase === "ended"}
           h={h}
         />
+      }
+      lab={
+        lab ? (
+          <LabPanel
+            data={labData}
+            onStudent={onStudent}
+            tab={labTab}
+            onTab={(tab) => useLabView.setState({ tab })}
+            island={labIsland}
+            onIsland={(island) => useLabView.setState({ island })}
+          />
+        ) : null
       }
       dossier={
         selected ? (
