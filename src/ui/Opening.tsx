@@ -2,15 +2,12 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
+import { useT, type TKey } from "@/i18n";
 import { Kanji, Label, Stamp } from "./primitives";
 import { useTypewriter } from "./useTypewriter";
 
 /** Only details from the novel we are certain of. No island name, no Program number. */
-export const OPENING_LINES = [
-  "REPUBLIC OF GREATER EAST ASIA — THE PROGRAM — 1997",
-  "Selected: Class B, Shiroiwa Junior High School, Shiroiwa Town, Kagawa Prefecture",
-  "42 students · 1 survivor",
-];
+export const OPENING_LINES: TKey[] = ["opening.line1", "opening.line2", "opening.line3"];
 
 function Line({ text, onDone, big }: { text: string; onDone: () => void; big?: boolean }) {
   const shown = useTypewriter(text, 24);
@@ -30,7 +27,8 @@ function Line({ text, onDone, big }: { text: string; onDone: () => void; big?: b
 
 /** ~8 s typewritten memo, then a stamp thumps in. Click or Esc skips. */
 export function OpeningSequence({ onDone, frozenStep }: { onDone: (skipped: boolean) => void; frozenStep?: number }) {
-  const lines = OPENING_LINES;
+  const t = useT();
+  const lines = OPENING_LINES.map((k) => t(k));
   const [step, setStep] = useState(frozenStep ?? 0);
   const done = step >= lines.length;
 
@@ -59,7 +57,7 @@ export function OpeningSequence({ onDone, frozenStep }: { onDone: (skipped: bool
     >
       <div className="w-[min(920px,86vw)]">
         <div className="mb-8 flex items-center justify-between border-b border-chalk/15 pb-3">
-          <Label tone="faint">Memorandum · eyes only</Label>
+          <Label tone="faint">{t("opening.memo")}</Label>
           <Kanji className="text-[13px] text-program">プログラム</Kanji>
         </div>
         <div className="flex min-h-[200px] flex-col gap-5">
@@ -77,24 +75,25 @@ export function OpeningSequence({ onDone, frozenStep }: { onDone: (skipped: bool
           <AnimatePresence>
             {done && (
               <Stamp animate size="xl" rotate={-7} sub={<Kanji>開始</Kanji>} className="!mix-blend-normal">
-                Commenced
+                {t("opening.commenced")}
               </Stamp>
             )}
           </AnimatePresence>
         </div>
-        <p className="mt-6 font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">Click or press Esc to skip</p>
+        <p className="mt-6 font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">{t("opening.skip")}</p>
       </div>
     </motion.div>
   );
 }
 
-export function LoadingScreen({ progress = 0.5, label = "Retrieving Program file…" }: { progress?: number; label?: string }) {
+export function LoadingScreen({ progress = 0.5, label }: { progress?: number; label?: string }) {
+  const t = useT();
   const segs = 28;
   return (
     <div className="scanlines absolute inset-0 z-50 flex items-center justify-center bg-room-900">
       <div className="flex w-[360px] flex-col items-center gap-5">
         <div className="flex items-baseline gap-3">
-          <span className="font-display text-[22px] font-semibold uppercase tracking-[0.06em] text-chalk">The Battle Royale</span>
+          <span className="font-display text-[22px] font-semibold uppercase tracking-[0.06em] text-chalk">{t("common.brand")}</span>
           <Kanji className="text-[12px] text-program">バトル・ロワイアル</Kanji>
         </div>
         <div className="flex w-full gap-[3px]">
@@ -102,7 +101,7 @@ export function LoadingScreen({ progress = 0.5, label = "Retrieving Program file
             <span key={i} className={i / segs < progress ? "h-1.5 flex-1 bg-chalk" : "h-1.5 flex-1 bg-chalk/10"} />
           ))}
         </div>
-        <span className="font-mono text-[10px] uppercase tracking-[0.24em] text-chalk-dim">{label}</span>
+        <span className="font-mono text-[10px] uppercase tracking-[0.24em] text-chalk-dim">{label ?? t("loading.retrieving")}</span>
       </div>
     </div>
   );

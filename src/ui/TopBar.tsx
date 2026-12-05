@@ -3,18 +3,20 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { GAME, formatClock } from "@/config/game";
+import { useT } from "@/i18n";
 import { MODEL_BY_ID } from "@/config/models";
-import { classLabel } from "@/config/roster";
 import type { Effort } from "@/engine/types";
 import type { HudView } from "@/store/view";
 import { Kanji, cx } from "./primitives";
+import { LangSwitch } from "./LangSwitch";
 import { SoundControls } from "./SoundControls";
 
 export function Wordmark({ size = "md" }: { size?: "md" | "lg" }) {
+  const t = useT();
   return (
     <div className="flex items-baseline gap-3 whitespace-nowrap">
       <span className={cx("font-display font-semibold uppercase leading-none tracking-[0.06em] text-chalk", size === "lg" ? "text-4xl" : "text-[20px]")}>
-        The Battle Royale
+        {t("common.brand")}
       </span>
       <Kanji className={cx("leading-none text-program", size === "lg" ? "text-base" : "text-[12px]")}>バトル・ロワイアル</Kanji>
     </div>
@@ -43,6 +45,7 @@ function Wheel({ d, tone }: { d: string; tone: string }) {
 
 /** Remaining counter: odometer digits; red underline at 10 or fewer, red numeral at 3 or fewer. */
 function Remaining({ remaining, total }: { remaining: number; total: number }) {
+  const t = useT();
   const prev = useRef(remaining);
   const [flash, setFlash] = useState(0);
   useEffect(() => {
@@ -52,7 +55,7 @@ function Remaining({ remaining, total }: { remaining: number; total: number }) {
   const digits = String(remaining).padStart(2, "0").split("");
   const tone = remaining <= 3 ? "text-program" : "text-chalk";
   return (
-    <div className="flex items-baseline gap-2" aria-label={`${remaining} of ${total} remaining`}>
+    <div className="flex items-baseline gap-2" aria-label={t("topbar.remainingAria", { n: remaining, total })}>
       <span className="relative inline-flex">
         {digits.map((d, i) => (
           <Wheel key={i} d={d} tone={cx(tone, i === 0 && remaining < 10 && "opacity-30")} />
@@ -67,17 +70,18 @@ function Remaining({ remaining, total }: { remaining: number; total: number }) {
         {remaining <= 10 && <span className="absolute -bottom-1 left-0 right-0 h-[2px] bg-program" />}
       </span>
       <span className="tnum font-display text-[20px] font-medium leading-none text-chalk-mute">/ {total}</span>
-      <span className="ml-1 font-mono text-[10px] font-medium uppercase tracking-[0.22em] text-chalk-dim">Remaining</span>
+      <span className="ml-1 font-mono text-[10px] font-medium uppercase tracking-[0.22em] text-chalk-dim">{t("topbar.remaining")}</span>
     </div>
   );
 }
 
 /** Sun by day, moon by night: the world clock at a glance (also spelled out next to it). */
 function SkyGlyph({ dayFrac }: { dayFrac: number }) {
+  const t = useT();
   const h = dayFrac * 24;
   const day = h >= 6 && h < 19;
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" className={day ? "text-chalk-dim" : "text-chalk-mute"} aria-label={day ? "day" : "night"}>
+    <svg width="14" height="14" viewBox="0 0 14 14" className={day ? "text-chalk-dim" : "text-chalk-mute"} aria-label={day ? t("time.dayNight.day") : t("time.dayNight.night")}>
       {day ? (
         <g fill="none" stroke="currentColor" strokeWidth="1.2">
           <circle cx="7" cy="7" r="2.6" />
@@ -112,6 +116,7 @@ export function TopBar({
   spendCap: number;
   departingName?: string;
 }) {
+  const t = useT();
   const left = hud.totalMs - hud.matchMs;
   const urgent = left <= GAME.FINAL_MINUTE_MS && hud.phase !== "ended";
   const spec = model ? MODEL_BY_ID[model] : null;
@@ -125,15 +130,15 @@ export function TopBar({
         <span className={cx("tnum font-mono text-[22px] font-medium leading-none", urgent ? "clock-urgent text-program" : "text-chalk")}>{formatClock(left)}</span>
         <span className="flex items-center gap-1.5">
           <SkyGlyph dayFrac={hud.dayFrac} />
-          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-chalk-mute">{hud.worldClock}</span>
+          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-chalk-mute">{t.worldClock(hud.worldClock)}</span>
         </span>
       </div>
       {hud.school && hud.phase !== "ended" && (
         <>
           <Divider />
-          <div className="flex items-center gap-2" title="The school becomes forbidden 60 s after the last departure">
+          <div className="flex items-center gap-2" title={t("topbar.schoolHint")}>
             <span className="h-2 w-2 border border-amber" />
-            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-chalk-mute">School</span>
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-chalk-mute">{t("topbar.school")}</span>
             <span className="tnum font-mono text-[13px] font-medium text-amber">
               {hud.school.sector} · {formatClock(hud.school.inMs)}
             </span>
@@ -145,7 +150,7 @@ export function TopBar({
           <Divider />
           <div className="flex items-center gap-2">
             <span className="h-2 w-2 border border-amber" />
-            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-chalk-mute">Next zone</span>
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-chalk-mute">{t("topbar.nextZone")}</span>
             <span className="tnum font-mono text-[13px] font-medium text-amber">
               {hud.nextZone.sector} · {formatClock(hud.nextZone.inMs)}
             </span>
@@ -163,9 +168,9 @@ export function TopBar({
             className="flex items-center gap-2 overflow-hidden whitespace-nowrap"
           >
             <span className="h-1.5 w-1.5 bg-chalk blink-amber" />
-            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-chalk-mute">Departing</span>
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-chalk-mute">{t("topbar.departing")}</span>
             <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-chalk">
-              {classLabel(hud.departing)} {departingName}
+              {t.classLabel(hud.departing)} {departingName}
             </span>
           </motion.div>
         )}
@@ -173,13 +178,13 @@ export function TopBar({
 
       <div className="ml-auto flex items-center gap-3 !shrink">
         {hud.spendCapReached && (
-          <Badge tone="red" sub="heuristic in control">
-            Spend cap reached
+          <Badge tone="red" sub={t("topbar.heuristicInControl")}>
+            {t("topbar.spendCapReached")}
           </Badge>
         )}
         {hud.degraded && (
-          <Badge tone="amber" sub="heuristic covering">
-            {hud.degraded === "rate_limit" ? "Rate limited" : "Network trouble"}
+          <Badge tone="amber" sub={t("topbar.heuristicCovering")}>
+            {hud.degraded === "rate_limit" ? t("topbar.rateLimited") : t("topbar.networkTrouble")}
           </Badge>
         )}
         {aiEnabled && spec ? (
@@ -187,20 +192,21 @@ export function TopBar({
             <span className="inline-flex h-6 items-center gap-1.5 border border-chalk/20 px-2 font-mono text-[10px] uppercase tracking-[0.12em] text-chalk-dim">
               <span className="text-chalk">{spec.badge}</span>
               <span className="text-chalk-mute">·</span>
-              <span>{effort}</span>
+              <span>{effort ? t(`effort.${effort}`) : null}</span>
             </span>
-            <span className="flex items-baseline gap-1" title="Actual cost so far / spend cap">
+            <span className="flex items-baseline gap-1" title={t("topbar.costHint")}>
               <span className="tnum font-mono text-[13px] font-medium text-chalk">${hud.costUsd.toFixed(hud.costUsd < 1 ? 3 : 2)}</span>
               <span className="tnum font-mono text-[10px] text-chalk-mute">/ ${spendCap.toFixed(2)}</span>
             </span>
           </>
         ) : (
           <span className="inline-flex h-6 items-center border border-chalk/20 px-2 font-mono text-[10px] uppercase tracking-[0.16em] text-chalk-dim">
-            Heuristic bots · no AI
+            {t("topbar.heuristicBots")}
           </span>
         )}
         <Divider />
         <SoundControls />
+        <LangSwitch />
       </div>
       {/* Match progress */}
       <div className="absolute inset-x-0 bottom-0 h-px bg-chalk/5">

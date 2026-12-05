@@ -9,8 +9,8 @@ import { attachDirector } from "@/audio/director";
 import { audio } from "@/audio/engine";
 import { formatClock } from "@/config/game";
 import { EFFORTS, MODELS } from "@/config/models";
-import { ROSTER, classLabel, displayName } from "@/config/roster";
-import { WEAPONS } from "@/config/weapons";
+import { ROSTER, displayName } from "@/config/roster";
+import { getT, useT } from "@/i18n";
 import { randomSeed } from "@/engine/rng";
 import { rewriteAnnouncement } from "@/agents/announcer";
 import { makeClient } from "@/agents/client";
@@ -27,6 +27,7 @@ import { ConfigPanel, type KeyStatus } from "@/ui/ConfigPanel";
 import { EndScreen } from "@/ui/EndScreen";
 import { PABanner, Toasts } from "@/ui/Feed";
 import { IdCard } from "@/ui/IdCard";
+import { LangSwitch } from "@/ui/LangSwitch";
 import { LoadingScreen, OpeningSequence } from "@/ui/Opening";
 import { TopBar } from "@/ui/TopBar";
 import { DevConsole } from "./DevConsole";
@@ -164,7 +165,7 @@ function PreGame() {
         setKeyStatus("valid");
         const ids = MODELS.map((m) => m.id).filter((id) => r.models.includes(id));
         setLiveModels(ids.length ? ids : MODELS.map((m) => m.id));
-        setModelsNote(ids.length ? null : "None of the supported models are listed for this key — showing the default list.");
+        setModelsNote(ids.length ? null : getT()("config.modelsFallback"));
       } else {
         setKeyStatus("valid");
         setLiveModels(MODELS.map((m) => m.id));
@@ -209,6 +210,9 @@ function PreGame() {
           ))}
         </div>
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(70%_70%_at_50%_50%,rgba(8,9,10,0.55)_0%,rgba(8,9,10,0.92)_100%)]" />
+      </div>
+      <div className="absolute right-6 top-5 z-10">
+        <LangSwitch size="md" />
       </div>
       <div className="relative flex h-full items-center justify-center overflow-y-auto py-8">
         <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: [0.25, 1, 0.5, 1] }}>
@@ -260,6 +264,7 @@ function InGame() {
   const devOpen = useGame((s) => s.devOpen);
   const reviewing = useGame((s) => s.reviewing);
 
+  const t = useT();
   const nameOf = useCallback((id: string) => displayName(id), []);
 
   // PA banner shows for a while, then folds away.
@@ -292,12 +297,18 @@ function InGame() {
       const s = runtime.runner?.match.byId.get(p.id);
       if (!s) return null;
       if (p.kind === "death" || !s.alive) {
-        const cause = s.cause === "combat" && s.killedBy ? `killed by ${nameOf(s.killedBy)} · ${formatClock(s.deathMs ?? 0)}` : s.cause === "zone" ? `collar · forbidden zone · ${formatClock(s.deathMs ?? 0)}` : `collar · ${formatClock(s.deathMs ?? 0)}`;
-        return { title: `${classLabel(s.id)} ${nameOf(s.id)}`, sub: cause, tone: "red" };
+        const time = formatClock(s.deathMs ?? 0);
+        const cause =
+          s.cause === "combat" && s.killedBy
+            ? t("game.killedBy", { name: nameOf(s.killedBy), time, gender: s.gender })
+            : s.cause === "zone"
+              ? t("game.collarZone", { time })
+              : t("game.collarTime", { time });
+        return { title: `${t.classLabel(s.id)} ${nameOf(s.id)}`, sub: cause, tone: "red" };
       }
-      return { title: `${classLabel(s.id)} ${nameOf(s.id)}`, sub: `${WEAPONS[s.weapon].name} · ${s.intent.label}`, tone: "chalk" };
+      return { title: `${t.classLabel(s.id)} ${nameOf(s.id)}`, sub: `${t.weapon(s.weapon)} · ${s.intent.label}`, tone: "chalk" };
     },
-    [nameOf],
+    [nameOf, t],
   );
 
   const winner = winnerId ? students.find((s) => s.id === winnerId) ?? null : null;
@@ -333,7 +344,7 @@ function InGame() {
     const t = setTimeout(done, 12_000);
     return () => clearTimeout(t);
   }, [onboard, selectedId]);
-  const allToasts = onboard ? [...toasts, { id: -1, kind: "info" as const, title: "Click any student to open their file", detail: "scroll to zoom · ? for keys", atMs: 0 }] : toasts;
+  const allToasts = onboard ? [...toasts, { id: -1, kind: "info" as const, title: t("toast.onboardTitle"), detail: t("toast.onboardDetail"), atMs: 0 }] : toasts;
 
   // End screen background: "the record" replays on the map behind the scrim.
   useEffect(() => {
@@ -363,18 +374,18 @@ function InGame() {
             boot={phase !== "opening" && !bootSkipped}
             captionTop={
               <div className="flex w-full items-center justify-between whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">
-                <span>Survey chart · the island · sheet 01</span>
-                <span className="tnum">1 : 10 000 · grid 100 m</span>
+                <span>{t("game.chartTitle")}</span>
+                <span className="tnum">{t("game.chartScale")}</span>
               </div>
             }
             captionBottom={
               <div className="flex w-full items-center justify-between whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">
-                <span>Classified · program observation · class B</span>
+                <span>{t("game.classified")}</span>
                 {ended ? (
-                  <span className="text-chalk-dim">Recording ended</span>
+                  <span className="text-chalk-dim">{t("game.recordingEnded")}</span>
                 ) : (
                   <span className="flex items-center gap-1.5 text-chalk-dim">
-                    Live <span className="on-air-dot inline-block h-[6px] w-[6px] rounded-full bg-program" aria-hidden /> Rec
+                    {t("game.live")} <span className="on-air-dot inline-block h-[6px] w-[6px] rounded-full bg-program" aria-hidden /> {t("game.rec")}
                   </span>
                 )}
               </div>
@@ -399,14 +410,14 @@ function InGame() {
                 onClick={() => useGame.setState({ reviewing: false, selectedId: null })}
                 className="flex h-9 items-center gap-2 bg-chalk px-4 font-display text-[12px] font-semibold uppercase tracking-[0.18em] text-room-900 shadow-[0_10px_24px_-10px_rgba(0,0,0,0.9)] hover:bg-paper"
               >
-                Match over · show results
+                {t("game.showResults")}
               </button>
             </div>
           )}
           {photo && (
-            <div className="pointer-events-none absolute bottom-3 right-4 font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">Photo mode · H to exit</div>
+            <div className="pointer-events-none absolute bottom-3 right-4 font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">{t("game.photoMode")}</div>
           )}
-          {!sceneReady && <LoadingScreen label="Plotting the island…" progress={0.6} />}
+          {!sceneReady && <LoadingScreen label={t("loading.plotting")} progress={0.6} />}
         </section>
         {/* Right half: Program Log, or the selected student's dossier */}
         {!photo && (

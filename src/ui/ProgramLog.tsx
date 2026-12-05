@@ -9,13 +9,14 @@ import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { glue } from "./glue";
 import { audio, fx } from "@/audio/engine";
 import { formatClock, worldClock } from "@/config/game";
+import { getT, useT, type Translator } from "@/i18n";
 import { LOG_FILTERS, matchesFilter, type LogEntry, type LogFilter, type MatchLog } from "@/store/log";
 import { Kanji, Label, cx } from "./primitives";
 import { Segs, type SegHandlers } from "./Segs";
 
-function hourLabel(t: number): string {
+function hourLabel(t: number, tr: Translator): string {
   const w = worldClock(t);
-  return `DAY ${w.day} · ${String(w.hour).padStart(2, "0")}:00`;
+  return tr("time.dayAt", { day: w.day, time: `${String(w.hour).padStart(2, "0")}:00` });
 }
 
 function inWorld(t: number): string {
@@ -51,19 +52,21 @@ function Marker({ kind }: { kind: LogEntry["kind"] }) {
 }
 
 function departSegs(ids: string[]): LogEntry["segs"] {
+  const t = getT();
   const n = ids.length;
-  if (n === 1) return ["1 student left the school: ", { id: ids[0] }];
-  const head = n === 42 ? "All 42 students have left the school: " : `${n} students left the school: `;
-  return [head, { id: ids[0] }, n > 2 ? " … " : " and ", { id: ids[n - 1] }];
+  if (n === 1) return [t("log.departOne"), { id: ids[0] }];
+  const head = n === 42 ? t("log.departAll") : t("log.departMany", { n });
+  return [head, { id: ids[0] }, n > 2 ? " … " : t("log.and"), { id: ids[n - 1] }];
 }
 
 /** Coalesced deaths: one line, expandable to the clickable list of names. */
 function GroupDeath({ e, h, fresh }: { e: LogEntry; h: SegHandlers; fresh: boolean }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const ids = e.ids ?? [];
   return (
     <div className={cx("font-mono text-[11.5px] leading-[1.45] text-ink", fresh && "type-in")}>
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="text-left hover:underline" title={open ? "Hide names" : "Show names"}>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="text-left hover:underline" title={open ? t("log.hideNames") : t("log.showNames")}>
         <span aria-hidden className="mr-1 inline-block w-2 text-ink-faint">{open ? "−" : "+"}</span>
       </button>
       <Segs segs={e.segs} h={h} />
@@ -77,6 +80,7 @@ function GroupDeath({ e, h, fresh }: { e: LogEntry; h: SegHandlers; fresh: boole
 }
 
 const Row = memo(function Row({ e, h, fresh }: { e: LogEntry; rev: number; h: SegHandlers; fresh: boolean }) {
+  const t = useT();
   const times = (
     <>
       <span className="tnum pt-px font-mono text-[10px] text-ink-faint">{formatClock(e.t)}</span>
@@ -89,8 +93,8 @@ const Row = memo(function Row({ e, h, fresh }: { e: LogEntry; rev: number; h: Se
       <div className={cx("my-1.5 border border-ink/35 bg-ink/[0.035] px-3 py-2", fresh && "log-in")}>
         <div className="flex items-center justify-between gap-3">
           <span className="flex items-baseline gap-2">
-            <span className="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-amber-deep">PA</span>
-            <span className="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-ink-soft">{e.speaker}</span>
+            <span className="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-amber-deep">{t("pa.label")}</span>
+            <span className="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-ink-soft">{e.speaker === "Instructor Sakamochi" ? t("pa.instructor") : e.speaker}</span>
             <Kanji className="text-[10px] text-ink-faint">校内放送</Kanji>
           </span>
           <span className="tnum font-mono text-[10px] text-ink-faint">
@@ -167,7 +171,8 @@ export function ProgramLog({
   // Entries above this key arrived after mount and get the slide/type-in animation.
   const [baseline] = useState(() => (animateNew ? log.lastKey : Infinity));
   const [unseen, setUnseen] = useState(0);
-  const title = "Program log";
+  const t = useT();
+  const title = t("log.title");
 
   const shown = useMemo(() => {
     const out: LogEntry[] = [];
@@ -217,7 +222,7 @@ export function ProgramLog({
   const rows: React.ReactNode[] = [];
   let lastHour = "";
   for (const e of shown) {
-    const hl = hourLabel(e.t);
+    const hl = hourLabel(e.t, t);
     if (hl !== lastHour) {
       lastHour = hl;
       rows.push(
@@ -235,19 +240,19 @@ export function ProgramLog({
       <header className="border-b-2 border-ink pb-3">
         <div className="flex items-start justify-between gap-6">
           <div>
-            <Label>{title} · file 1997-B</Label>
+            <Label>{t("log.fileNo", { title })}</Label>
             <h2 className="mt-1.5 font-display text-[30px] font-semibold uppercase leading-[0.95] tracking-[0.02em] text-ink">{title}</h2>
           </div>
           <div className="text-right">
-            <Label>In-world time</Label>
-            <div className="tnum mt-1.5 font-display text-[20px] font-medium uppercase leading-none tracking-[0.04em] text-ink">{worldClockLabel}</div>
+            <Label>{t("log.inWorldTime")}</Label>
+            <div className="tnum mt-1.5 font-display text-[20px] font-medium uppercase leading-none tracking-[0.04em] text-ink">{t.worldClock(worldClockLabel)}</div>
           </div>
         </div>
         <div className="mt-3 grid grid-cols-4 gap-x-4">
-          <Stat label="Remaining" value={<>{remaining}<span className="text-[12px] text-ink-faint"> / {total}</span></>} />
-          <Stat label="Deaths" value={log.deaths} red={log.deaths > 0} />
-          <Stat label="Alliances" value={<>{log.alliancesFormed}<span className="text-[11px] text-ink-faint"> formed · </span><span className={log.alliancesBroken ? "text-program" : undefined}>{log.alliancesBroken}</span><span className="text-[11px] text-ink-faint"> broken</span></>} />
-          <Stat label="Forbidden zones" value={<>{activeZones}<span className="text-[11px] text-ink-faint"> active</span></>} />
+          <Stat label={t("log.remaining")} value={<>{remaining}<span className="text-[12px] text-ink-faint"> / {total}</span></>} />
+          <Stat label={t("log.deaths")} value={log.deaths} red={log.deaths > 0} />
+          <Stat label={t("log.alliances")} value={<>{log.alliancesFormed}<span className="text-[11px] text-ink-faint"> {t("log.formed")} · </span><span className={log.alliancesBroken ? "text-program" : undefined}>{log.alliancesBroken}</span><span className="text-[11px] text-ink-faint"> {t("log.broken")}</span></>} />
+          <Stat label={t("log.forbiddenZones")} value={<>{activeZones}<span className="text-[11px] text-ink-faint"> {t("log.active")}</span></>} />
         </div>
       </header>
 
@@ -264,7 +269,7 @@ export function ProgramLog({
             style={{ outline: filter === f.id ? "1px solid var(--color-ink)" : undefined, outlineOffset: 1 }}
             aria-pressed={filter === f.id}
           >
-            {f.label}
+            {t(`log.filters.${f.id}`)}
             <span className={cx("tnum font-mono text-[10px] font-normal tracking-normal", filter === f.id ? "text-paper/70" : "text-ink-faint")}>{counts[f.id]}</span>
           </button>
         ))}
@@ -277,7 +282,7 @@ export function ProgramLog({
             onClick={() => listRef.current?.scrollTo({ top: 0, behavior: "smooth" })}
             className="absolute left-1/2 top-2 z-10 h-6 -translate-x-1/2 bg-ink px-3 font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-paper shadow-[0_6px_14px_-6px_rgba(0,0,0,0.5)] hover:bg-program"
           >
-            ↑ {unseen} new {unseen === 1 ? "entry" : "entries"}
+            {t.n("log.newEntries", unseen)}
           </button>
         )}
         <div
@@ -292,20 +297,20 @@ export function ProgramLog({
             }
           }}
         >
-          {rows.length ? rows : <p className="py-6 font-mono text-[11.5px] text-ink-faint">Nothing on record yet.</p>}
+          {rows.length ? rows : <p className="py-6 font-mono text-[11.5px] text-ink-faint">{t("log.empty")}</p>}
         </div>
       </div>
 
       <footer className="flex items-center justify-between border-t rule-ink pt-2.5">
         <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-faint">
-          {ended ? "Record closed" : "Event stream recording"} · {counts.all} entries
+          {ended ? t("log.recordClosed") : t("log.recording")} · {t.n("log.entries", counts.all)}
         </span>
         {ended ? (
-          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-soft">Full record</span>
+          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-soft">{t("log.fullRecord")}</span>
         ) : (
           <span className="flex items-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-program blink-amber" />
-            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-program">Rec</span>
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-program">{t("log.rec")}</span>
           </span>
         )}
       </footer>

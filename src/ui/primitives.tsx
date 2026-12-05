@@ -7,6 +7,7 @@ import { Glue } from "./glue";
 import { audio, fx } from "@/audio/engine";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { WEAPONS, type WeaponId } from "@/config/weapons";
+import { useT } from "@/i18n";
 import { WeaponIcon } from "./icons";
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
@@ -115,20 +116,21 @@ export function TraitTag({ children, tone = "ink" }: { children: ReactNode; tone
 
 /** Stamped class mark + tick marks for weapon rarity. Never loot colors. */
 export function ClassMark({ weaponId, tone = "ink" }: { weaponId: WeaponId; tone?: "ink" | "chalk" }) {
+  const t = useT();
   const w = WEAPONS[weaponId];
   const ink = tone === "ink";
   return (
     <span className="inline-flex items-center gap-2">
       <span
         className={cx(
-          "inline-flex h-[18px] items-center border px-1.5 font-display text-[10px] font-semibold tracking-[0.16em]",
+          "inline-flex h-[18px] items-center border px-1.5 font-display text-[10px] font-semibold uppercase tracking-[0.16em]",
           ink ? "border-ink text-ink" : "border-chalk/60 text-chalk",
           w.mark === "CLASS A" && (ink ? "bg-ink text-paper" : "bg-chalk text-room-900"),
         )}
       >
-        {w.mark}
+        {t.mark(w.mark)}
       </span>
-      <span className="inline-flex items-end gap-[3px]" aria-label={`${w.ticks} of 5`}>
+      <span className="inline-flex items-end gap-[3px]" aria-label={t("weaponMarks.ticks", { n: w.ticks })}>
         {[1, 2, 3, 4, 5].map((i) => (
           <span
             key={i}
@@ -142,6 +144,7 @@ export function ClassMark({ weaponId, tone = "ink" }: { weaponId: WeaponId; tone
 }
 
 export function WeaponLine({ weaponId, tone = "ink", compact = false }: { weaponId: WeaponId; tone?: "ink" | "chalk"; compact?: boolean }) {
+  const t = useT();
   const w = WEAPONS[weaponId];
   return (
     <div className="flex items-center gap-3">
@@ -149,7 +152,7 @@ export function WeaponLine({ weaponId, tone = "ink", compact = false }: { weapon
         <WeaponIcon icon={w.icon} size={26} />
       </span>
       <div className="min-w-0">
-        <div className={cx("truncate font-display text-[15px] font-medium uppercase leading-tight tracking-wide", tone === "ink" ? "text-ink" : "text-chalk")}>{w.name}</div>
+        <div className={cx("truncate font-display text-[15px] font-medium uppercase leading-tight tracking-wide", tone === "ink" ? "text-ink" : "text-chalk")}>{t.weapon(weaponId)}</div>
         {!compact && (
           <div className="mt-1">
             <ClassMark weaponId={weaponId} tone={tone} />

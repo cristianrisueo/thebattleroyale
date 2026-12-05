@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { glue } from "./glue";
+import { getT, useT } from "@/i18n";
 import { formatClock } from "@/config/game";
 import type { AnnouncementView, ToastView } from "@/store/view";
 import { DossierPhoto, Kanji, cx } from "./primitives";
@@ -26,7 +27,8 @@ export function coalesceToasts(toasts: ToastView[]): ToastGroup[] {
       const n = last.items.length;
       const kinds = new Set(last.items.map((x) => x.kind));
       last.kind = kinds.has("combat") ? "combat" : t.kind;
-      last.title = t.kind === "zone" ? `${n} zone announcements` : kinds.size === 1 && kinds.has("collar") ? `${n} collars detonated` : `${n} students eliminated`;
+      const tr = getT();
+      last.title = t.kind === "zone" ? tr.n("toast.zoneBurst", n) : kinds.size === 1 && kinds.has("collar") ? tr.n("toast.collarBurst", n) : tr.n("toast.deathBurst", n);
       last.detail = last.items.map((x) => (x.kind === "combat" ? x.title.replace(/ — eliminated$/, "") : x.detail)).join(" · ");
       last.atMs = t.atMs;
       continue;
@@ -38,6 +40,7 @@ export function coalesceToasts(toasts: ToastView[]): ToastGroup[] {
 
 /** Event slips: 360 px, stacked on the bottom edge of the map, max three. */
 export function Toasts({ toasts, align = "center" }: { toasts: ToastView[]; align?: "left" | "right" | "center" }) {
+  useT(); // re-render on a language switch (coalesced titles are translated)
   const visible = coalesceToasts(toasts);
   return (
     <div className={cx("pointer-events-none flex w-full flex-col gap-1", align === "left" ? "items-start" : align === "right" ? "items-end" : "items-center")}>
@@ -101,6 +104,7 @@ export function PABanner({ a, closing = false }: { a: AnnouncementView | null; c
 }
 
 function PAContent({ a, closing }: { a: AnnouncementView; closing: boolean }) {
+  const t = useT();
   const text = useTypewriter(a.text, 22);
   const onAir = text.length < a.text.length;
   return (
@@ -112,10 +116,10 @@ function PAContent({ a, closing }: { a: AnnouncementView; closing: boolean }) {
         <div className="flex w-[104px] flex-col gap-1">
           <div className="flex items-center gap-1.5">
             <span className={cx("h-[7px] w-[7px] rounded-full", onAir ? "bg-program on-air-dot" : "bg-chalk-mute/40")} aria-hidden />
-            <span className={cx("font-mono text-[10px] font-medium uppercase tracking-[0.18em]", onAir ? "text-program" : "text-chalk-mute")}>{onAir ? "On air" : closing ? "Final" : "PA"}</span>
+            <span className={cx("font-mono text-[10px] font-medium uppercase tracking-[0.18em]", onAir ? "text-program" : "text-chalk-mute")}>{onAir ? t("pa.onAir") : closing ? t("pa.final") : t("pa.label")}</span>
             <span className="tnum ml-auto font-mono text-[10px] text-chalk-mute">{formatClock(a.atMs)}</span>
           </div>
-          <span className="font-display text-[11px] font-semibold uppercase leading-[1.1] tracking-[0.14em] text-amber">Instructor Sakamochi</span>
+          <span className="font-display text-[11px] font-semibold uppercase leading-[1.1] tracking-[0.14em] text-amber">{t("pa.instructor")}</span>
           <Kanji className="text-[10px] text-chalk-mute">校内放送</Kanji>
         </div>
       </div>

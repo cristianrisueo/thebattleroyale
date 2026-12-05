@@ -7,17 +7,16 @@
 import { memo } from "react";
 import { formatClock } from "@/config/game";
 import { MODEL_BY_ID } from "@/config/models";
-import { classLabel } from "@/config/roster";
-import { WEAPONS } from "@/config/weapons";
 import type { Effort } from "@/engine/types";
+import { useT } from "@/i18n";
 import type { ActivityEntry, StudentAIStats } from "@/store/log";
 import type { StudentView } from "@/store/view";
 import { IconClose } from "./icons";
 import { DossierPhoto, HpBar, Label, Stamp, TraitTag, WeaponLine, cx } from "./primitives";
+import { AgentLangTag } from "./AgentLangTag";
 import { NameLink, Segs, type SegHandlers } from "./Segs";
 import { useTypewriter } from "./useTypewriter";
 
-const fmtInt = (n: number) => n.toLocaleString("en-US");
 const money = (v: number) => (v < 0.1 ? `$${v.toFixed(4)}` : `$${v.toFixed(2)}`);
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -67,11 +66,13 @@ export function Dossier({
   h: SegHandlers;
   onClose?: () => void;
 }) {
+  const t = useT();
+  const g = { gender: s.gender };
   const thought = useTypewriter(s.thought?.text ?? "");
   const deceased = !s.alive;
   const fileNo = `${s.gender === "boy" ? "B" : "G"}-${String(s.number).padStart(2, "0")}`;
   const spec = ai ? MODEL_BY_ID[ai.model] : null;
-  const source = spec ? `${spec.badge} · ${ai!.effort.toUpperCase()}` : "HEURISTIC";
+  const source = spec ? `${spec.badge} · ${t(`effort.${ai!.effort}`)}` : t("dossier.heuristic");
   const fellBack = !!ai && s.thought?.source === "heuristic";
   const recent = activity.slice(-240).reverse();
 
@@ -79,10 +80,10 @@ export function Dossier({
     <article className="paper relative flex h-full w-full flex-col overflow-hidden px-7 pb-4 pt-5 shadow-[0_30px_60px_-30px_rgba(0,0,0,0.9)]" onClick={(e) => e.stopPropagation()}>
       {/* File header */}
       <div className="flex items-center justify-between border-b rule-ink pb-2">
-        <Label>Student file · {fileNo}</Label>
+        <Label>{t("student.file", { no: fileNo })}</Label>
         {onClose && (
-          <button onClick={onClose} className="-mr-2 flex h-7 items-center gap-1.5 px-2 text-ink-soft transition-colors hover:text-ink" aria-label="Close file">
-            <span className="font-mono text-[10px] uppercase tracking-[0.18em]">Close · Esc</span>
+          <button onClick={onClose} className="-mr-2 flex h-7 items-center gap-1.5 px-2 text-ink-soft transition-colors hover:text-ink" aria-label={t("dossier.close")}>
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em]">{t("dossier.closeEsc")}</span>
             <IconClose size={14} />
           </button>
         )}
@@ -95,43 +96,43 @@ export function Dossier({
           {deceased && (
             <div className="absolute -left-3 top-14" key={`stamp-${s.id}`}>
               <Stamp animate rotate={-16} size="md">
-                Deceased
+                {t("common.deceased", g)}
               </Stamp>
             </div>
           )}
         </div>
         <div className="min-w-0 flex-1 pt-1">
-          <div className="whitespace-nowrap font-display text-[12px] font-medium uppercase tracking-[0.18em] text-program">{classLabel(s.id)}</div>
+          <div className="whitespace-nowrap font-display text-[12px] font-medium uppercase tracking-[0.18em] text-program">{t.classLabel(s.id)}</div>
           <h2 className={cx("font-display text-[30px] font-semibold uppercase leading-[1] tracking-[0.01em]", deceased ? "text-ink/60 line-through decoration-program decoration-2" : "text-ink")}>{s.name}</h2>
           <div className="mt-2 flex flex-wrap gap-1">
-            {s.tags.map((t) => (
-              <TraitTag key={t}>{t}</TraitTag>
+            {s.tags.map((tag) => (
+              <TraitTag key={tag}>{t.tag(tag, s.gender)}</TraitTag>
             ))}
           </div>
-          <p className="mt-2 text-[11.5px] leading-[1.45] text-ink-soft">{s.pitch}</p>
+          <p className="mt-2 text-[11.5px] leading-[1.45] text-ink-soft">{t.pitch(s.id, s.pitch)}</p>
         </div>
       </div>
 
       {/* Item + vitals */}
       <div className="mt-3 grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-x-6 border-t rule-ink pt-3">
         <div>
-          <Label>{s.loots.length ? "Item · taken from a body" : "Issued item · this match"}</Label>
+          <Label>{s.loots.length ? t("dossier.itemLooted") : t("dossier.itemIssued")}</Label>
           <div className="mt-2">
             <WeaponLine weaponId={s.weaponId} />
           </div>
           {s.loots.length > 0 && (
             <div className="mt-1.5 font-mono text-[10.5px] leading-[1.45] text-ink-soft">
-              {WEAPONS[s.issuedWeaponId].name}
+              {t.weapon(s.issuedWeaponId)}
               {s.loots.map((l, i) => (
                 <span key={i}>
                   {" → "}
-                  <span className="whitespace-nowrap text-ink">{WEAPONS[l.weaponId].name}</span>, taken from <NameLink id={l.fromId} h={h} />
+                  <span className="whitespace-nowrap text-ink">{t.weapon(l.weaponId)}</span>, {t("dossier.takenFrom")} <NameLink id={l.fromId} h={h} />
                 </span>
               ))}
             </div>
           )}
           <div className="mt-3 flex items-baseline justify-between">
-            <Label>Condition</Label>
+            <Label>{t("dossier.condition")}</Label>
             <span className="tnum font-mono text-[12px] text-ink">{Math.round(s.hp)} / 100</span>
           </div>
           <div className="mt-1.5">
@@ -139,19 +140,27 @@ export function Dossier({
           </div>
         </div>
         <div>
-          <Row label="Status">
+          <Row label={t("dossier.status")}>
             {deceased ? (
-              <span className="text-program">DECEASED{s.cause === "zone" ? " · ZONE" : s.cause === "collar" ? " · TIME LIMIT" : ""}</span>
+              <span className="uppercase text-program">
+                {t("dossier.deceased", g)}
+                {s.cause === "zone" ? ` · ${t("dossier.causeZone")}` : s.cause === "collar" ? ` · ${t("dossier.causeTimeLimit")}` : ""}
+              </span>
             ) : (
-              <span>ALIVE{s.hiding ? " · IN HIDING" : ""}</span>
+              <span className="uppercase">
+                {t("dossier.alive", g)}
+                {s.hiding ? ` · ${t("dossier.inHiding", g)}` : ""}
+              </span>
             )}
           </Row>
-          <Row label="Sector">{deceased && s.deathSector ? s.deathSector : s.sector}</Row>
-          <Row label="Collar">
-            {s.collar === "beeping" ? <span className="blink-amber font-medium text-amber-deep">BEEPING</span> : s.collar === "detonated" ? <span className="text-program">DETONATED</span> : "ARMED"}
+          <Row label={t("dossier.sector")}>{deceased && s.deathSector ? s.deathSector : s.sector}</Row>
+          <Row label={t("dossier.collar")}>
+            <span className="uppercase">
+              {s.collar === "beeping" ? <span className="blink-amber font-medium text-amber-deep">{t("dossier.collarBeeping")}</span> : s.collar === "detonated" ? <span className="text-program">{t("dossier.collarDetonated")}</span> : t("dossier.collarArmed")}
+            </span>
           </Row>
-          <Row label="Kills">{s.kills}</Row>
-          <Row label="Allies">
+          <Row label={t("dossier.kills")}>{s.kills}</Row>
+          <Row label={t("dossier.allies")}>
             {s.allies.length
               ? s.allies.map((id, i) => (
                   <span key={id}>
@@ -162,15 +171,15 @@ export function Dossier({
               : "—"}
           </Row>
           {deceased && s.killedBy && (
-            <Row label="Killed by">
+            <Row label={t("dossier.killedBy", g)}>
               <NameLink id={s.killedBy} h={h} />
               {s.deathMs !== undefined && <span className="text-ink-faint"> · {formatClock(s.deathMs)}</span>}
             </Row>
           )}
           {deceased && s.lootedBy.length > 0 && (
-            <Row label="Looted">
-              <span className="text-program">{WEAPONS[s.lootedBy[0].weaponId].name}</span>
-              <span className="text-ink-faint"> · by </span>
+            <Row label={t("dossier.looted")}>
+              <span className="text-program">{t.weapon(s.lootedBy[0].weaponId)}</span>
+              <span className="text-ink-faint"> · {t("dossier.lootedBy")} </span>
               <NameLink id={s.lootedBy[0].id} h={h} />
               {s.lootedBy.length > 1 && <span className="text-ink-faint"> · +{s.lootedBy.length - 1}</span>}
             </Row>
@@ -181,30 +190,36 @@ export function Dossier({
       {/* Thinking */}
       <div className="mt-3 border border-ink/20 bg-ink/[0.035] px-3 py-2">
         <div className="flex items-center justify-between gap-3">
-          <Label tone="red">{deceased ? "Final thought" : s.pending ? "Thinking…" : "Thinking"}</Label>
+          <span className="flex items-center gap-2">
+            <Label tone="red">{deceased ? t("dossier.finalThought") : s.pending ? t("dossier.thinkingNow") : t("dossier.thinking")}</Label>
+            <AgentLangTag />
+          </span>
           <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">
             {source}
-            {fellBack && " · bot fallback"} · {s.decisions} decisions
+            {fellBack && ` · ${t("dossier.botFallback")}`} · {t.n("dossier.decisionsCount", s.decisions)}
           </span>
         </div>
         <p className="mt-1 min-h-[36px] font-mono text-[12px] leading-[1.5] text-ink">
-          {thought || <span className="text-ink-faint">{s.departed ? "…" : "Waiting in the classroom."}</span>}
+          {thought || <span className="text-ink-faint">{s.departed ? "…" : t("dossier.waiting")}</span>}
           {!deceased && <span className="ml-0.5 inline-block h-3 w-[6px] translate-y-[2px] bg-ink/70 blink-amber" />}
         </p>
       </div>
 
       {/* Last said */}
       <div className="mt-2.5 flex items-baseline gap-3">
-        <Label>Last said</Label>
+        <span className="flex shrink-0 items-center gap-2">
+          <Label>{t("dossier.lastSaid")}</Label>
+          <AgentLangTag />
+        </span>
         <div className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink" title={s.lastSaid?.text}>
           {s.lastSaid ? (
             <>
-              <span className="text-ink-faint">to </span>
+              <span className="text-ink-faint">{t("dossier.to")} </span>
               <NameLink id={s.lastSaid.to} h={h} />
               <span className="text-ink-faint"> · {formatClock(s.lastSaid.atMs)} — </span>“{s.lastSaid.text}”
             </>
           ) : (
-            <span className="text-ink-faint">Nothing on record.</span>
+            <span className="text-ink-faint">{t("dossier.nothingOnRecord")}</span>
           )}
         </div>
       </div>
@@ -212,20 +227,20 @@ export function Dossier({
       {/* AI stats */}
       {ai && aiStats && (
         <div className="mt-2.5 grid grid-cols-4 gap-x-4 border-y rule-ink py-2">
-          <Mini label="Decisions" value={fmtInt(aiStats.decisions)} sub={aiStats.fallbacks ? `${aiStats.fallbacks} fallback${aiStats.fallbacks > 1 ? "s" : ""}` : "no fallbacks"} />
-          <Mini label="Avg latency" value={aiStats.latencyN ? `${(aiStats.latencyMs / aiStats.latencyN / 1000).toFixed(1)} s` : "—"} />
-          <Mini label="Tokens" value={fmtInt(aiStats.tokens.input + aiStats.tokens.output + aiStats.tokens.cacheRead)} sub={`out ${fmtInt(aiStats.tokens.output)}`} />
-          <Mini label="Cost" value={money(aiStats.costUsd)} />
+          <Mini label={t("dossier.decisions")} value={t.int(aiStats.decisions)} sub={aiStats.fallbacks ? t.n("dossier.fallbacks", aiStats.fallbacks) : t("dossier.noFallbacks")} />
+          <Mini label={t("dossier.avgLatency")} value={aiStats.latencyN ? `${(aiStats.latencyMs / aiStats.latencyN / 1000).toFixed(1)} s` : "—"} />
+          <Mini label={t("dossier.tokens")} value={t.int(aiStats.tokens.input + aiStats.tokens.output + aiStats.tokens.cacheRead)} sub={t("dossier.tokensOut", { n: t.int(aiStats.tokens.output) })} />
+          <Mini label={t("dossier.cost")} value={money(aiStats.costUsd)} />
         </div>
       )}
 
       {/* Activity */}
       <div className="mt-3 flex items-baseline justify-between">
-        <span className="font-display text-[13px] font-semibold uppercase tracking-[0.14em] text-ink">Activity</span>
-        <Label>Newest first · {activity.length} entries</Label>
+        <span className="font-display text-[13px] font-semibold uppercase tracking-[0.14em] text-ink">{t("dossier.activity")}</span>
+        <Label>{t.n("dossier.newestFirst", activity.length)}</Label>
       </div>
       <div className="no-scrollbar mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain border-t-2 border-ink pt-1">
-        {recent.length ? recent.map((a) => <ActivityRow key={a.key} a={a} h={h} />) : <p className="py-3 font-mono text-[11px] text-ink-faint">Still in the classroom. Nothing on record.</p>}
+        {recent.length ? recent.map((a) => <ActivityRow key={a.key} a={a} h={h} />) : <p className="py-3 font-mono text-[11px] text-ink-faint">{t("dossier.stillInClassroom")}</p>}
       </div>
     </article>
   );

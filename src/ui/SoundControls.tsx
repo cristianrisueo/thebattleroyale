@@ -2,12 +2,14 @@
 
 import { useSyncExternalStore } from "react";
 import { audio } from "@/audio/engine";
+import { useT } from "@/i18n";
 import { cx } from "./primitives";
 
 const DEFAULT = { enabled: true, volume: 0.6 };
 
 /** Top-bar speaker toggle and volume slider (stored in localStorage). */
 export function SoundControls({ className }: { className?: string }) {
+  const t = useT();
   const s = useSyncExternalStore(audio.subscribe, () => audio.get(), () => DEFAULT);
   const on = s.enabled && s.volume > 0;
   return (
@@ -18,8 +20,8 @@ export function SoundControls({ className }: { className?: string }) {
           audio.unlock();
           audio.set({ enabled: !s.enabled });
         }}
-        title={on ? "Mute sound" : "Unmute sound"}
-        aria-label={on ? "Mute sound" : "Unmute sound"}
+        title={on ? t("sound.mute") : t("sound.unmute")}
+        aria-label={on ? t("sound.mute") : t("sound.unmute")}
         aria-pressed={on}
         className={cx("flex h-6 w-6 items-center justify-center border transition-colors", on ? "border-chalk/25 text-chalk-dim hover:text-chalk" : "border-chalk/15 text-chalk-mute hover:text-chalk-dim")}
       >
@@ -45,7 +47,7 @@ export function SoundControls({ className }: { className?: string }) {
           audio.unlock();
           audio.set({ volume: Number(e.target.value) / 100, enabled: true });
         }}
-        aria-label="Volume"
+        aria-label={t("sound.volume")}
         className="sound-slider w-[72px]"
         style={{ ["--v" as string]: `${on ? s.volume * 100 : 0}%` }}
       />

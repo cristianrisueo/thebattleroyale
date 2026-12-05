@@ -8,8 +8,8 @@ import { Fragment, type ReactNode } from "react";
 
 const TOKEN = new RegExp(
   [
-    String.raw`\b(?:boy|girl|instructor)\s+no\.?\s?\d+\b`, // BOY No.16 · Girl No. 3
-    String.raw`\b(?:form|doc|file|sheet|seed|day|grid|sector|sectors|terminal|class)\s+(?:no\.?\s?)?[A-Z0-9][\w-]*(?:\s+×\s+\d+)?`, // FORM 1997-B · SHEET 01 · DAY 2 · GRID 10 × 10
+    String.raw`\b(?:boy|girl|instructor|chico|chica)\s+n(?:o\.?|\.º)\s?\d+\b`, // BOY No.16 · Girl No. 3 · CHICO N.º 16
+    String.raw`\b(?:form|doc|file|sheet|seed|day|grid|sector|sectors|terminal|class|formulario|expediente|hoja|semilla|día|cuadrícula|clase)\s+(?:no\.?\s?)?[A-Z0-9][\w-]*(?:\s+×\s+\d+)?`, // FORM 1997-B · SHEET 01 · DAY 2 · GRID 10 × 10
     String.raw`\b[\p{L}\d]+(?:[-–][\p{L}\d]+)+\b`, // 1997-B · DUSK-7140 · B-08 · sawed-off
     String.raw`\$\s?\d[\d.,]*`, // $0.50
     String.raw`\b\d{1,2}:\d{2}(?::\d{2})?\b`, // 0:58 · 13:40
