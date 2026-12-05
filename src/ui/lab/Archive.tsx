@@ -74,6 +74,14 @@ function Device({ onStudent, demo }: { onStudent: (id: StudentId) => void; demo?
     if (!demo) void refreshDevice();
   }, [demo]);
   const slots = useMemo(() => assignModelSlots([...new Set(rows.flatMap((r) => r.models))]), [rows]);
+  // This device's sessions aggregated the archive's way (finished sessions; one unit per session).
+  const agg = useMemo(() => {
+    const inputs = rows.flatMap((r) => {
+      const a = analyses[r.id];
+      return r.complete && a && a !== "error" ? [{ metricsVersion: a.metrics.metricsVersion, profileVersion: a.metrics.profileVersion, byModel: a.metrics.byModel }] : [];
+    });
+    return inputs.length ? aggregateArchive(inputs, METRICS_VERSION, PROFILE_VERSION) : null;
+  }, [rows, analyses]);
 
   if (status === "unavailable") return <Quiet>{t("labArchive.noHistory")}</Quiet>;
   if (status === "idle" || status === "loading") return <Quiet>{t("labArchive.loading")}</Quiet>;
@@ -87,14 +95,6 @@ function Device({ onStudent, demo }: { onStudent: (id: StudentId) => void; demo?
     setNote({ text: parts.join(" "), warn: out.errors.length > 0 });
   };
   const pending = progress.total - progress.done;
-  // This device's sessions aggregated the archive's way (finished sessions; one unit per session).
-  const agg = useMemo(() => {
-    const inputs = rows.flatMap((r) => {
-      const a = analyses[r.id];
-      return r.complete && a && a !== "error" ? [{ metricsVersion: a.metrics.metricsVersion, profileVersion: a.metrics.profileVersion, byModel: a.metrics.byModel }] : [];
-    });
-    return inputs.length ? aggregateArchive(inputs, METRICS_VERSION, PROFILE_VERSION) : null;
-  }, [rows, analyses]);
   const pair = picked.length === 2 ? picked.map((id) => rows.find((r) => r.id === id)).filter((r): r is SessionSummary => !!r) : [];
 
   return (

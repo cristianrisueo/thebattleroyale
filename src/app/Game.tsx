@@ -16,6 +16,7 @@ import type { ProviderKeys } from "@/agents/keys";
 import type { StudentId } from "@/engine/types";
 import { buildSession } from "@/archive/format";
 import { historyAvailable, saveSession } from "@/archive/local";
+import { installArchiveUploader } from "@/archive/upload";
 import { IslandView, type LegendModel, type PickLabel } from "@/render/IslandView";
 import { assignModelSlots, type ModelSlot } from "@/render/modelShapes";
 import type { IslandScene, SceneState } from "@/render/scene";
@@ -24,7 +25,7 @@ import { currentSession, liveSessionInput, startSession, useSession, type Sessio
 import { useUi } from "@/store/ui";
 import type { MatchSettings } from "@/store/view";
 import { EndScreen } from "@/ui/EndScreen";
-import { loadDeviceSource, parseReplayParam, useReplay } from "@/ui/archive/replay";
+import { loadArchiveSource, loadDeviceSource, parseReplayParam, useReplay } from "@/ui/archive/replay";
 import { ReplayGate } from "@/ui/archive/ReplayGate";
 import { runReplay } from "@/ui/archive/replayRun";
 import { PABanner, Toasts } from "@/ui/Feed";
@@ -50,6 +51,9 @@ export default function Game() {
   // Sound: observe the game for the life of the page.
   useEffect(() => attachDirector(), []);
 
+  // Archive: save finished sessions on this device and upload them (src/archive/upload.ts; never a replay).
+  useEffect(() => installArchiveUploader(), []);
+
   // Shots/dev hook: fast-forward and select from Playwright or the console.
   useEffect(() => {
     const w = window as unknown as { __br?: unknown };
@@ -70,7 +74,7 @@ export default function Game() {
       {phase === "pregame" && replayReq && (
         <ReplayGate
           key={replayParam}
-          load={() => (replayReq.origin === "device" ? loadDeviceSource(replayReq.id) : Promise.resolve(null))}
+          load={() => (replayReq.origin === "device" ? loadDeviceSource(replayReq.id) : loadArchiveSource(replayReq.id))}
           onStart={(source) => runReplay(source)}
           onBack={() => router.push(replayReq.origin === "archive" ? "/archive" : "/?play")}
           backLabel={replayReq.origin === "archive" ? t("replay.backArchive") : t("replay.newSession")}

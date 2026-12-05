@@ -11,7 +11,7 @@
 // wall, as on the landing page.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fetchArchiveAggregates, fetchArchiveList, type ArchiveAggregates, type ArchiveListItem } from "@/archive/api";
+import { fetchArchiveAggregates, fetchArchiveList, type ArchiveAggregates, type ArchiveList, type ArchiveListItem } from "@/archive/api";
 import { formatClock } from "@/config/game";
 import { ENGINE_VERSION } from "@/engine/version";
 import { useLang, useT } from "@/i18n";
@@ -30,18 +30,27 @@ import { replayHref } from "./replay";
 
 const PAGE = 20;
 
-type Load<T> = { state: "loading" } | { state: "error" } | { state: "ok"; data: T };
+export type Load<T> = { state: "loading" } | { state: "error" } | { state: "ok"; data: T };
 
-export function ArchivePage() {
+/** Playground: fixed responses instead of the API (the model filter still works on them). */
+export interface ArchivePageDemo {
+  list: Load<ArchiveList>;
+  agg: Load<ArchiveAggregates>;
+}
+
+export function ArchivePage({ demo, className }: { demo?: ArchivePageDemo; className?: string }) {
   const t = useT();
   const [model, setModel] = useState<string | null>(null);
   const [older, setOlder] = useState(false);
-  const [agg, setAgg] = useState<Load<ArchiveAggregates>>({ state: "loading" });
-  const [list, setList] = useState<Load<{ items: ArchiveListItem[]; next: string | null }>>({ state: "loading" });
+  const [agg, setAgg] = useState<Load<ArchiveAggregates>>(demo?.agg ?? { state: "loading" });
+  const [fetched, setList] = useState<Load<ArchiveList>>(demo?.list ?? { state: "loading" });
   const [more, setMore] = useState(false);
-  const newest = useRef<string | null>(null);
+  const newest = useRef<string | null>(demo?.list.state === "ok" ? (demo.list.data.items[0]?.createdAt ?? null) : null);
+  const list: Load<ArchiveList> =
+    demo && fetched.state === "ok" && model ? { state: "ok", data: { ...fetched.data, items: fetched.data.items.filter((i) => i.models.includes(model)) } } : fetched;
 
   useEffect(() => {
+    if (demo) return;
     let live = true;
     fetchArchiveAggregates()
       .then((data) => live && setAgg({ state: "ok", data }))
@@ -49,9 +58,10 @@ export function ArchivePage() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [demo]);
 
   useEffect(() => {
+    if (demo) return;
     let live = true;
     setList({ state: "loading" });
     fetchArchiveList({ model: model ?? undefined, all: older, limit: PAGE })
@@ -64,10 +74,10 @@ export function ArchivePage() {
     return () => {
       live = false;
     };
-  }, [model, older]);
+  }, [model, older, demo]);
 
   const loadMore = async () => {
-    if (list.state !== "ok" || !list.data.next) return;
+    if (demo || list.state !== "ok" || !list.data.next) return;
     setMore(true);
     try {
       const page = await fetchArchiveList({ model: model ?? undefined, all: older, limit: PAGE, before: list.data.next });
@@ -88,7 +98,7 @@ export function ArchivePage() {
   const slots = useMemo(() => assignModelSlots(seen), [seen]);
 
   return (
-    <main className="relative h-full w-full overflow-hidden bg-room-900">
+    <main className={cx("relative h-full w-full overflow-hidden bg-room-900", className)}>
       <ClassWall className="absolute inset-0" />
       <div className="relative h-full overflow-y-auto">
         <header className="flex items-center justify-between gap-3 px-[max(16px,4vw)] py-4">
@@ -189,7 +199,8 @@ function Stats({ agg, newest }: { agg: Load<ArchiveAggregates>; newest: string |
 
 /** "4 min ago", in the interface language. */
 function ago(iso: string, lang: string): string {
-  const s = Math.round((Date.parse(iso) - Date.now()) / 1000);
+  // Never in the future (a clock ahead of ours reads as "now").
+  const s = Math.min(0, Math.round((Date.parse(iso) - Date.now()) / 1000));
   const rtf = new Intl.RelativeTimeFormat(lang === "es" ? "es" : "en", { numeric: "auto" });
   const a = Math.abs(s);
   if (a < 60) return rtf.format(s, "second");
@@ -198,7 +209,7 @@ function ago(iso: string, lang: string): string {
   return rtf.format(Math.round(s / 86400), "day");
 }
 
-function SessionList({ list, slots, filtered }: { list: Load<{ items: ArchiveListItem[]; next: string | null }>; slots: Map<string, ModelSlot>; filtered: boolean }) {
+function SessionList({ list, slots, filtered }: { list: Load<ArchiveList>; slots: Map<string, ModelSlot>; filtered: boolean }) {
   const t = useT();
   if (list.state === "loading") return <p className="mt-3 font-mono text-[12px] text-chalk-mute">{t("archive.loading")}</p>;
   if (list.state === "error") return <p className="mt-3 font-mono text-[12px] text-amber">{t("archive.unreachable")}</p>;

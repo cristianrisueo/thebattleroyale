@@ -13,6 +13,7 @@ import { GAME } from "@/config/game";
 import type { ArchiveSession } from "@/archive/schema";
 import type { GameEvent } from "@/engine/events";
 import { createReplay } from "@/engine/replay";
+import { fetchArchivedSession } from "@/archive/api";
 import { loadSession } from "@/archive/local";
 
 export type ReplayOrigin = "device" | "archive";
@@ -100,10 +101,20 @@ export function parseReplayParam(v: string | null): { origin: ReplayOrigin; id: 
 }
 
 /** The engine version a session file carries (sessions saved before it was recorded have none). */
-export const engineVersionOf = (s: ArchiveSession): number | null => (s as ArchiveSession & { engineVersion?: number }).engineVersion ?? null;
+export const engineVersionOf = (s: ArchiveSession): number | null => s.engineVersion ?? null;
 
 /** A session from this device's history. */
 export async function loadDeviceSource(id: string): Promise<ReplaySource | null> {
   const session = await loadSession(id);
   return session ? { origin: "device", id, session, engineVersion: engineVersionOf(session) } : null;
+}
+
+/** A session from the public archive, with its verification and the engine the archive recorded. */
+export async function loadArchiveSource(id: string): Promise<ReplaySource | null> {
+  try {
+    const e = await fetchArchivedSession(id);
+    return { origin: "archive", id, session: e.session, engineVersion: e.engineVersion ?? engineVersionOf(e.session), replayVerified: e.replayVerified };
+  } catch {
+    return null;
+  }
 }

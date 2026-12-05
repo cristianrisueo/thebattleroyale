@@ -7,10 +7,12 @@
 // a single-model match, the Characters tab and the character file (two islands
 // side by side, one island, live), Relationships, Conversations and the
 // Archive tab (a demo history: two fixture sessions and a stopped one; the
-// comparison open; same character, different model), plus the replay gate and
-// banner. Built after mount: the fixture runs full matches.
+// comparison open; same character, different model; the Global archive), the
+// replay gate and banner, and the public archive page (/archive) with demo
+// responses built by the archive's own summary and aggregation. Built after
+// mount: the fixture runs full matches.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import type { GameEvent } from "@/engine/events";
 import type { StudentId } from "@/engine/types";
 import { ROSTER_BY_ID, displayName } from "@/config/roster";
@@ -26,6 +28,8 @@ import { analyse, type DeviceState } from "../archive/device";
 import type { ReplaySource } from "../archive/replay";
 import { ReplayBanner } from "../archive/ReplayBanner";
 import { GateCard, type GateState } from "../archive/ReplayGate";
+import { ArchivePage, type ArchivePageDemo } from "../archive/ArchivePage";
+import { demoArchive, type DemoArchive } from "../archive/demo";
 import { RightSheet } from "../RightSheet";
 import { Label } from "../primitives";
 import { LabPanel, type IslandFilter, type LabData, type LabTab } from "./LabPanel";
@@ -42,7 +46,7 @@ interface Frame {
   island?: IslandFilter;
   /** A character file open over the tabs. */
   file?: StudentId;
-  archive?: { state: DeviceState; picked?: string[] };
+  archive?: ComponentProps<typeof LabPanel>["archiveDemo"];
 }
 
 /** Every 3rd model turn becomes a backup fallback: data quality falls below 85%. */
@@ -51,7 +55,7 @@ const degrade = (events: readonly GameEvent[]): GameEvent[] => {
   return events.map((e) => (e.type === "decision" && e.outcome === "ok" && ++k % 3 === 0 ? { ...e, outcome: "fallback_timeout", detail: "playground fallback" } : e));
 };
 
-function buildFrames(): Frame[] {
+function buildFrames(): { frames: Frame[]; archive: DemoArchive } {
   const s = fixtureSession(SEED, MODELS, 2);
   const full = s.islands.map((i) => i.events);
   const live = full.map((ev) => ev.filter((e) => e.t < LIVE_MS && e.type !== "match_end"));
@@ -71,8 +75,18 @@ function buildFrames(): Frame[] {
   const weight = (x: (typeof ended.metrics & object)["students"][number]) => x.betrayals.length * 3 + x.fidelity.moments.length * 2 + x.bonds.filter((b) => b.outcome !== "never met").length;
   const star = [...ended.metrics!.students].sort((a, b) => weight(b) - weight(a))[0].id;
   const single = lab([full[0]], true);
-  const device = demoDevice(asSession(s.seed, s.models, s.islands));
-  return [
+  const two = asSession(s.seed, s.models, s.islands);
+  const { device, one } = demoDevice(two);
+  const third = fixtureSession("LAB-FIXTURE-3", [MODELS[0], MODELS[1]], 1);
+  // Three sessions share Haiku and Sonnet (a pair comparison shows); Opus has one (pending pairs). The last one is self-reported.
+  const archive = demoArchive([
+    { id: "demo-a", session: two, createdAt: "2026-12-05T18:20:00.000Z", replayVerified: true },
+    { id: "demo-b", session: one, createdAt: "2026-12-05T17:05:00.000Z", replayVerified: true },
+    { id: "demo-c", session: asSession(third.seed, third.models, third.islands), createdAt: "2026-12-05T15:48:00.000Z", replayVerified: true },
+    { id: "demo-d", session: { ...one, seed: "LAB-FIXTURE-7B" }, createdAt: "2026-12-04T23:10:00.000Z", replayVerified: false },
+  ]);
+  const global = { items: archive.list.items, agg: archive.agg };
+  const frames: Frame[] = [
     { label: "Empty · AI match, no model-decided turn yet", data: lab(first, false) },
     { label: "Empty · bots only", data: lab([bots], false, false) },
     { label: "Live · 6:00, two islands combined", data: lab(live, false) },
@@ -94,7 +108,9 @@ function buildFrames(): Frame[] {
     { label: "Archive · two sessions compared; same character, different model", data: ended, tab: "archive", archive: { state: device, picked: device.rows.slice(0, 2).map((r) => r.id) } },
     { label: "Archive · This device, empty", data: ended, tab: "archive", archive: { state: { ...device, rows: [], analyses: {} } } },
     { label: "Archive · no history in this browser", data: ended, tab: "archive", archive: { state: { ...device, status: "unavailable" } } },
+    { label: "Archive · Global archive (latest sessions, one self-reported; All matches with one pair)", data: ended, tab: "archive", archive: { state: device, scope: "global", global } },
   ];
+  return { frames, archive };
 }
 
 /** A fixture session as a br-session file. */
@@ -123,7 +139,7 @@ function summaryOf(id: string, s: ArchiveSession, archive: SessionSummary["archi
 }
 
 /** The demo history of the Archive tab. */
-function demoDevice(two: ArchiveSession): DeviceState {
+function demoDevice(two: ArchiveSession): { device: DeviceState; one: ArchiveSession } {
   const other = fixtureSession("LAB-FIXTURE-7", [MODELS[1], MODELS[0]], 1);
   const one = asSession(other.seed, other.models, other.islands);
   const stopped = asSession("LAB-FIXTURE-9", other.models, [{ ...other.islands[0], events: other.islands[0].events.filter((e) => e.t < 5 * 60_000 && e.type !== "match_end") }], false);
@@ -133,30 +149,57 @@ function demoDevice(two: ArchiveSession): DeviceState {
     summaryOf("demo-stopped", stopped, { status: "local_only" }),
   ];
   return {
-    status: "ready",
-    rows,
-    analyses: { "demo-two": analyse(two), "demo-one": analyse(one), "demo-stopped": "error" },
-    progress: { done: 3, total: 3 },
+    device: {
+      status: "ready",
+      rows,
+      analyses: { "demo-two": analyse(two), "demo-one": analyse(one), "demo-stopped": "error" },
+      progress: { done: 3, total: 3 },
+    },
+    one,
   };
 }
 
 export function LabPlayground() {
-  const [frames, setFrames] = useState<Frame[] | null>(null);
+  const [built, setBuilt] = useState<ReturnType<typeof buildFrames> | null>(null);
   useEffect(() => {
-    // Let the page paint first: the fixture runs two full bot matches.
-    const id = setTimeout(() => setFrames(buildFrames()), 50);
+    // Let the page paint first: the fixture runs full bot matches.
+    const id = setTimeout(() => setBuilt(buildFrames()), 50);
     return () => clearTimeout(id);
   }, []);
-  if (!frames) return <p className="font-mono text-[11px] text-chalk-mute">Running the lab fixture ({SEED})…</p>;
+  if (!built) return <p className="font-mono text-[11px] text-chalk-mute">Running the lab fixture ({SEED})…</p>;
   return (
     <div className="flex flex-col gap-10">
-      {frames.map((f) => (
+      {built.frames.map((f) => (
         <LabFrame key={f.label} label={f.label}>
           <Demo f={f} />
         </LabFrame>
       ))}
       <ReplayStates />
+      <ArchivePages archive={built.archive} />
     </div>
+  );
+}
+
+/** The public archive page (/archive) with demo responses: sessions and All matches, the archive unreachable, an empty archive. */
+function ArchivePages({ archive }: { archive: DemoArchive }) {
+  const pages: { label: string; demo: ArchivePageDemo }[] = [
+    { label: "Public archive · sessions (one self-reported), filter by model, All matches with one pair and pending pairs", demo: { list: { state: "ok", data: archive.list }, agg: { state: "ok", data: archive.agg } } },
+    { label: "Public archive · the archive cannot be reached", demo: { list: { state: "error" }, agg: { state: "error" } } },
+    {
+      label: "Public archive · empty (no session yet)",
+      demo: { list: { state: "ok", data: { items: [], next: null } }, agg: { state: "ok", data: { ...archive.agg, sessions: 0, models: [], pairs: [], pendingPairs: [] } } },
+    },
+  ];
+  return (
+    <>
+      {pages.map((p) => (
+        <LabFrame key={p.label} label={p.label}>
+          <div className="h-[900px] w-[1280px]">
+            <ArchivePage demo={p.demo} />
+          </div>
+        </LabFrame>
+      ))}
+    </>
   );
 }
 

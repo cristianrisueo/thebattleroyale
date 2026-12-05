@@ -125,7 +125,7 @@ function Whisker({ model, slot, s, metric, scale, tone, sub, compact = false }: 
   const [lo, hi] = scale;
   const pos = (v: number) => `${Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * 100}%`;
   return (
-    <div className={cx("grid items-center gap-x-3", compact ? "grid-cols-[130px_minmax(0,1fr)_64px]" : "grid-cols-[150px_minmax(0,1fr)_64px]")}>
+    <div className={cx("grid items-center gap-x-3", compact ? "grid-cols-[160px_minmax(0,1fr)_56px]" : "grid-cols-[170px_minmax(0,1fr)_56px]")}>
       <span className="min-w-0 truncate">{slot ? <ModelGlyph slot={slot} label={modelLabel(model)} tone={tone} size={11} /> : <span className="font-mono text-[11px]">{modelLabel(model)}</span>}</span>
       <div className="relative h-3">
         <span className={cx("absolute inset-x-0 top-1/2 h-px", ink ? "bg-ink/15" : "bg-chalk/15")} />
