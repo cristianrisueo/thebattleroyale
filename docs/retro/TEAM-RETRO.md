@@ -2,48 +2,47 @@
 
 The lead keeps this log during the run (see `scripts/harness/kickoff.md`, section 5) and writes the summary at the end. Times are local (Europe/Madrid), as `YYYY-MM-DD HH:MM`.
 
-## Summary (fill in at the end)
+## Summary
 
 | | Value |
 |---|---|
-| Run window | start, end, wall-clock hours |
-| Tasks Done / total in the epic | |
-| Teammates used (peak at once) | |
-| Gate failures (all / per gate) | |
-| Send-backs after review | |
-| Cristian's interventions | count, total minutes |
-| Tokens (lead + teammates) | |
-| Cost (USD) | |
-| Production deploys (pushes to main) | |
+| Run window | 2026-12-05 11:30 to 16:24 (Europe/Madrid), about 5 h wall clock; teammates working from 11:48 |
+| Tasks Done / total in the epic | 25 / 25 (BRLAB-1 to 26; there is no BRLAB-20), plus 3 lead-created follow-ups under existing IDs (10 swap, 10 ConfigPanel, 13 version marker) |
+| Teammates used (peak at once) | 6 roles (lab-data, engine, game-ui, platform, lab-ui, analyst; game-ui respawned once for BRLAB-26); peak 5 at once (the cap) |
+| Gate failures (all / per gate) | 2, both TaskCompleted on BRLAB-15 (branch resolution after a cross-role unblocker was filed under platform's ID). Several more turn-end and idle blocks while work was legitimately in progress or waiting on Cristian: noise, not failures |
+| Send-backs after review | 6: BRLAB-11 and BRLAB-14 (findings without multiple-comparison adjustment), BRLAB-16 (playground frames instead of route shots; backup-bot betrayals counted), BRLAB-6 (Argon to Carbon decision crossed the work), BRLAB-4 (marked done while blocked), BRLAB-15 (review round 1) |
+| Cristian's interventions | 6: kickoff note (1 min), restart after teammates never launched (5), Supabase CLI login (~3, ~20 min wait), the answers block (keys, Carbon, archive risk, migration, wall reference), the class-wall report on big screens, and his capped live model call still to come. About 10 recorded minutes; the two message-based ones were not timed |
+| Tokens (lead + teammates) | Not recorded: `/cost` was never captured during the run, and teammates did not report usage. A gap in the harness (see below) |
+| Cost (USD) | Not recorded (as above). No model-provider spend: no live model calls were made, by Cristian's decision |
+| Production deploys (pushes to main) | 70 pushes to main during the run (each deploys); every one after `npm run build` passed on main, and since BRLAB-13 the determinism check too |
 
 ### Speed
-- Wall-clock per wave, and the critical path.
-- Median task time from In progress to Done, by role.
-- Parallelism: how often 3 or more teammates were working at once, and idle time waiting on dependencies or review.
+- Waves: 0 (data layer, profiles, translations, provisioning) done by 12:24; 1 to 2 (assignment, engine data, two islands, adapters, history, landing) by 13:20; 3 (replay, metrics, top bar, start form) by 13:51; 4 to 5 (lab panel, tabs, archive API, archive page, Ask the lab) by 16:03; 6 (end screen, parity, docs) by 16:24.
+- Critical path: engine (BRLAB-6 then 13) gated platform's BRLAB-15, which gated lab-ui's BRLAB-18 and analyst's BRLAB-19. BRLAB-15 ran 11:30 to 15:23 (merged) because it waited on replay, then on the archive rate limit, then on Cristian's migration OK.
+- Median task time from In progress to Done: game-ui 15.5 min, lab-data 19.5, engine 20, lab-ui 24, platform 34 (BRLAB-15: 4 h 53 m wall clock including waits), analyst 40.
+- Parallelism: 4 to 5 teammates worked at once from 11:48 to about 14:10; after that the epic narrowed to the archive chain (platform, lab-ui, analyst) and the lead. Idle time was mostly waiting for lead messages to arrive at turn end (see harness changes) and the BRLAB-15 waits.
 
 ### Quality
-- Gate failures by type (branch, ownership, secrets, build, engine, UI) and what they caught.
-- Review send-backs: why, and whether the gates should have caught them.
-- Bugs found after merge, and in which task.
-- Visual parity: prototype vs route at the end (BRLAB-21).
+- Gates caught branch resolution mistakes only; ownership, secrets, determinism and build never failed at completion. The real catches were in review: statistical over-claiming twice (findings without a Holm adjustment, BRLAB-11 and 14), the wrong screenshot type (BRLAB-16), and jsonb reordering keys and breaking replay of archived sessions (platform found it on production, BRLAB-15).
+- Bugs found after merge: Spanish Program Log PA rows (BRLAB-24, fixed by the lead), the class wall on large screens (Cristian, BRLAB-26), unseen-death counts after a replay seek and a key-shaped string reaching the Ask bar's error text (both fixed in BRLAB-21; the second reported by analyst on its own merged work), a React hook-order crash in lab-ui's device totals (caught by lab-ui before review).
+- Visual parity (BRLAB-21): every prototype screen compared with the route at 1440x900. Landing, paper, archive and start form from routes; opening, game and end from a bot match; Both from a keyless two-island bot session; lab, character file, Characters and Both with model data from a synthetic four-model session imported through the lab Archive tab and replayed. Structure matches on every screen; differences are deliberate and logged (spec over prototype, the live roster wall as background reference, the PA feed in Both). Known gap: Stop on a bot match (`?shots` only) says the session could not be saved.
 
 ### Tokens and cost
-- Per role and model (opus vs sonnet), from `/cost` and teammate reports.
-- Cost per task and per merged line, compared with Phase 1.
+- Not measured. Next time the lead runs `/cost` at kickoff, at each wave and at the end, and teammates include usage in their completion reports.
 
 ### Cristian's interventions
-Every time Cristian had to step in: when, why, how long it took, and whether the harness could have avoided it.
+See the table in the running log. Avoidable: the restart (verify each teammate actually started) and both credential gaps (check credentials before kickoff). Not avoidable, by design: the answers block (risk acceptance and production migration are his calls), the class-wall report (a bug found by using the product), and the live model call.
 
 ### Comparison
 | | Phase 1 (one autonomous session, Dec 3) | Lab epic (agent team) | Cristian's own harness |
 |---|---|---|---|
-| Scope | | | |
-| Wall-clock | | | |
-| Human interventions | | | |
-| Tokens / cost | | | |
-| Gate failures / rework | | | |
-| What worked | | | |
-| What did not | | | |
+| Scope | The game: engine, LLM agents (Anthropic only), Pixi island, design system, end screen | The lab: 4 providers, 1 to 4 models, two islands in Web Workers, metrics with Holm-adjusted findings, character profiles and file, replay, local history, public archive with server-side replay and scoring, Ask the lab, EN/ES, landing and paper | n/a (not run in this session) |
+| Wall-clock | about 1 h 25 m (11:08 to 12:31 UTC) | about 5 h | |
+| Human interventions | none recorded | 6 | |
+| Tokens / cost | spike $2.11, test match $0.05 (model spend); session tokens not recorded | not recorded; $0 model spend | |
+| Gate failures / rework | no gates; 3 polish passes | 2 gate failures, 6 send-backs | |
+| What worked | one mind, small scope, fast | file ownership kept merges conflict-free; ff-only merges with build and determinism on main; reviews caught statistical over-claiming; teammates reported honestly what was not verified | |
+| What did not | n/a | messages crossing at turn end; gates that cannot tell waiting from stalling; cost not tracked; credentials not checked before kickoff | |
 
 ### Accepted risks
 - Provider adapters were never exercised live in the session: no test keys, by Cristian's choice. They are covered by fixtures, a fake network layer and CORS preflights; Cristian runs one capped live call at the end.
@@ -51,6 +50,7 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 - **Character profiles (BRLAB-22): fidelity to the novel is not checked.** There are no human gates in the epic (see `docs/DECISIONS.md`, 2026-12-05). The lead checks the profiles for consistency with `docs/ROSTER.md`, completeness (five behaviours, aggression tier, out-of-character rules, bonds) and mutual bonds, but nobody checks them against the novel. A profile can be internally consistent and still misread its character. Every fidelity metric is measured against these profiles, so such errors would show up as agents "breaking character" when they are in fact following the book.
 
 ### Harness changes to make next time
+- Track cost: `/cost` at kickoff, per wave and at the end, and usage in every teammate report. This run has no token or cost figures.
 - The TeammateIdle gate fails repeatedly when a teammate is correctly waiting on a human decision (BRLAB-15 waiting on Cristian's OK for a production migration). A "waiting on approval" task state, or an allow-list for idle while the lead holds an open question to Cristian, would stop the noise.
 - The TaskCompleted gate resolves a task by its ID in the branch name. When the lead routed a cross-role unblocker (game-ui's i18n core split) under platform's task ID (game-ui/BRLAB-15), platform's completion attempt resolved to game-ui's branch and failed. Give cross-role unblockers their own follow-up task with the owning role's task ID, never another role's.
 - Messages to a busy teammate arrive only at the end of its turn, so lead answers and teammate reports crossed several times (BRLAB-16, BRLAB-23, #23). The gates then asked teammates to repeat themselves. A per-teammate "last lead message id" in reports would make crossed messages visible.
@@ -84,9 +84,10 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 | BRLAB-16 | lab-ui | 2026-12-05 13:40 | 2026-12-05 13:51 | 2026-12-05 14:04 | 0 | 1 (route screenshots were playground frames; backup-bot betrayals in the network disagreed with Bonds) | Wave 5. Honesty guards right first time (faint under 20 turns, change solid only when ranges don't overlap, drift only when range excludes zero). The live-route run caught a scroll bug the playground frames hid. Hollow lines for backup-bot betrayals now match the Bonds attribution. Messages crossed twice (review vs report). |
 | BRLAB-17 | lab-ui | 2026-12-05 14:06 | 2026-12-05 14:30 | 2026-12-05 14:18 | 0 | 0 | Wave 5. Passed first time: route shots against the prototype, smoothness measured on a production build (240-move scrub: 3 long tasks, longest 105 ms, frames at the headless 30 fps), edge timeline precomputed per match. Possible deceit shown only where lab-data's Honesty rule flags it, worded 'possible', amber. Note for later: the rule counts a bare proposal as friendly, so a flag can rest on thought plus attack gap alone. |
 | BRLAB-26 | game-ui | 2026-12-05 14:52 | 2026-12-05 15:05 | 2026-12-05 15:05 | 0 | 0 | Cristian's intervention (class wall on big screens). game-ui respawned for it. Passed first time: ClassWall measures its container and renders full rows, cycling the roster. wall-check (6 viewports × 4 pages) PASS locally and on production after the deploy was Ready; /archive SKIP (404) until BRLAB-18. Parity shots of landing, paper and setup at 1440×900 byte-identical to before. |
-| BRLAB-15 | platform | 2026-12-05 11:30 | 2026-12-05 14:15 | 2026-12-05 15:23 (merged; Done after the production check) | 2 | 1 | Review round 1: replay framed as abuse protection, engine-version bypass; round 2: bot-only sessions. Waited on Cristian's migration approval. The preview round trip caught a real bug (jsonb key order broke every archived replay). Upload rate limit (6/hour/IP) cost two waits of about 55 min; not loosened. Final preview run 54/54 PASS. Added useArchiveUpload for the end screen. |
+| BRLAB-15 | platform | 2026-12-05 11:30 | 2026-12-05 14:15 | 2026-12-05 15:23 (merged) · 2026-12-05 16:23 (Done: production archive-check 54/54 PASS, cleanup verified) | 2 | 1 | Review round 1: replay framed as abuse protection, engine-version bypass; round 2: bot-only sessions. Waited on Cristian's migration approval. The preview round trip caught a real bug (jsonb key order broke every archived replay). Upload rate limit (6/hour/IP) cost two waits of about 55 min; not loosened. Final preview run 54/54 PASS. Added useArchiveUpload for the end screen. |
 | BRLAB-18 | lab-ui | 2026-12-05 14:35 | 2026-12-05 15:30 | 2026-12-05 15:32 | 0 | 0 | Wave 5. Built in two halves around the BRLAB-15 wait (drafts parked on a side branch). Passed first time. Replay is checked event by event before any board shows; unverified sessions labelled 'as stated by the uploader'; All matches avoids 'clear difference' (no Holm across the archive). Route checks on a mocked archive API (no local Supabase). wall-check now PASSes on /archive too. |
 | BRLAB-19 | analyst | 2026-12-05 15:23 (branched from the BRLAB-15 merge) | 2026-12-05 16:03 | 2026-12-05 16:03 | 0 | 0 | Wave 5. Tool loop over the lab data with evidence refs that must resolve to a real event or metric (invented ones stripped and counted); small-sample, low-quality and no-clear-difference caveats enforced in code; student speech treated as data. Verified with a scripted model on the real fixture (scripts/analyst-check.ts); the three provider chat clients and any live call are NOT verified (no keys, Cristian's decision): his capped live call is the first real test. Lead mounted the bar in the lab footer and the playground (BRLAB-21). |
+| BRLAB-21 | lead | 2026-12-05 14:45 | 2026-12-05 16:24 | 2026-12-05 16:24 | 0 | 0 | Wave 6. SessionEnd (built early, wired after BRLAB-18): survivors per island with model, decisions, data quality, cost, first finding, archive line, stopped and replay variants; Rerun dropped. Both view shows the primary island's feed. Replay seenUntil fix. Ask bar mounted in the lab footer and playground; key redaction in analyst errors. Parity pass on every screen (synthetic session replayed for model screens). Docs: ARCHITECTURE, SYSTEM-SPEC, OPERATIONS, README. |
 | BRLAB-5 | engine | 2026-12-05 12:14 | 2026-12-05 12:25 | 2026-12-05 12:28 | 0 | 0 | Wave 1. decision.opportunities + first_danger event, EVENTS.md in the same commit. Lead re-ran lab-events-check (5 seeds) and balance --n 12 on main vs branch: identical (no behaviour change). Merged before BRLAB-24 because it unblocks BRLAB-11; BRLAB-24 rebased once more. |
 | BRLAB-7 | engine | 2026-12-05 12:26 | 2026-12-05 12:51 | 2026-12-05 12:53 | 0 | 0 | Wave 2. ~25 min, 8 files. Worker per island (IslandHost), MatchMirror + Session store; island 2 bot stream bots:<seed>:2. Needed build-worker.mjs (unowned; lead changed it). Lead re-ran session-check (3 seeds) and determinism on main: pass, hashes unchanged. perf 60 fps two islands. |
 | BRLAB-6 | engine | 2026-12-05 12:54 | 2026-12-05 13:15 | 2026-12-05 13:20 | 0 | 1 (Argon to Carbon: lead decision crossed with the work) | Wave 2. 4 adapters, closed catalog of 11, per-provider keys. No provider exercised live: no test keys on the machine (asked Cristian). Lead verified browser CORS for all four providers (no key) and re-ran provider-check offline (45/45) and determinism on main. The CORS note in AGENTS.md landed as a third commit after the merge. |
@@ -120,6 +121,7 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 | 2026-12-05 14:13 | engine shut down: all engine tasks Done (5, 6, 7, 13 + version marker, 23). Worktree removed. | 0 | No. |
 | 2026-12-05 15:40 | lab-ui shut down: all lab-ui tasks Done (14, 16, 17, 18, plus the 10 follow-ups). Worktree removed. Its two loose ends went to the lead: replay-aware New session on the end screen (wired in BRLAB-21) and the f5a141f subject "(needs BRLAB-15)", kept as is because main only takes fast-forwards (no squash). | 0 | No. |
 | 2026-12-05 16:05 | analyst shut down: BRLAB-19 Done. Worktree removed. After the merge it re-checked the lead's five conditions on main and reported one gap itself: provider error text (up to 120 characters) could echo a masked key. It asked whether to reopen; it had shut down before the answer, so the lead fixed it in BRLAB-21 (`redactKeys`, checked in analyst-check). A teammate reporting a gap in its own merged work is the behaviour to keep. | 0 | No. |
+| 2026-12-05 16:23 | platform shut down: BRLAB-15 Done after the production archive-check (54/54; 4 synthetic sessions deleted, 0 ARCHIVE-CHECK rows left). Worktree removed. The pre-migration export stays outside the repo for Cristian to keep or delete. | 0 | No. |
 
 ### Tokens and cost
 | Time | Source (/cost, teammate) | Tokens | USD | Notes |
