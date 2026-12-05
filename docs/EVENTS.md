@@ -96,3 +96,5 @@ Added for the Lab's Threat response metric (LAB-SPEC addition 3). A new event ty
 ## Determinism
 
 `Match` draws from two seeded PRNG streams: `engine:<seed>` for weapons, departure order, zones and combat rolls, and `bots:<seed>` for the heuristics (plus `assign:<seed>:<k>` for the experiment assignment, used only when the match runs models). A no-AI match is therefore exactly reproducible from its seed (RERUN SAME SEED). In an AI match the island, weapons and departure order are the same for a given seed; only the decisions differ.
+
+Two islands in parallel (3 or 4 models, `src/store/session.ts`): each island is its own `Match` with its own event log (one Web Worker per battle). Both use the same seed, so weapons, departure order and duration are identical; island 2 records `stratification.island: 2` with the rotated assignment and draws its bots from `bots:<seed>:2`, so its backup bots (and a bot session) play out independently of island 1. Island 1 keeps `bots:<seed>`: it is the same match as a single battle with the same options. The event stream itself is unchanged.

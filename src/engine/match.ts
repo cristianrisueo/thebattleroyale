@@ -250,7 +250,9 @@ export class Match {
     this.aiEnabled = !!opts.aiEnabled;
     this.speaker = opts.speaker ?? "Instructor Sakamochi";
     this.rng = new Rng(`engine:${opts.seed}`);
-    this.botRng = new Rng(`bots:${opts.seed}`);
+    // Island 2 of a two-island session gets its own bot stream, so its backup bots
+    // (and bot sessions) play out independently; island 1 keeps the classic stream.
+    this.botRng = new Rng(opts.island === 2 ? `bots:${opts.seed}:2` : `bots:${opts.seed}`);
 
     // Weapons: seeded, weighted by rarity.
     const weapons: Record<StudentId, WeaponId> = {};

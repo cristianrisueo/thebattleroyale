@@ -11,7 +11,7 @@ import { WEAPONS } from "@/config/weapons";
 import { LAB_EFFORT, catalogModels } from "@/config/models";
 import type { GameEvent } from "@/engine/events";
 import { HeuristicController } from "@/engine/heuristics";
-import { Match, type Controller } from "@/engine/match";
+import { Match, type Controller, type MatchOptions } from "@/engine/match";
 import { sectorAt } from "@/engine/map";
 import type { StudentId } from "@/engine/types";
 import type { IslandScene, SceneState } from "@/render/scene";
@@ -29,6 +29,56 @@ function attackStyle(w: WeaponId): "pistol" | "smg" | "shotgun" | "crossbow" | "
   return "pistol";
 }
 import type { AnnouncementView, HudView, MatchSettings, MatchStats, StudentView, ToastView, ZoneView } from "./view";
+
+/**
+ * What the runner, the renderer, the audio director and the lab read of a live
+ * match: a local Match, or the main-thread mirror of a match running in a Web
+ * Worker (src/store/session.ts).
+ */
+export type LiveMatch = Pick<
+  Match,
+  | "seed"
+  | "aiEnabled"
+  | "students"
+  | "byId"
+  | "zones"
+  | "events"
+  | "t"
+  | "ended"
+  | "winnerId"
+  | "endReason"
+  | "departureOrder"
+  | "assignment"
+  | "phase"
+  | "onEvent"
+  | "get"
+  | "aliveCount"
+  | "nextZone"
+  | "school"
+  | "alliancePairs"
+  | "visionRadius"
+  | "modelOf"
+  | "replaceLatestAnnouncementText"
+>;
+
+/** Controls of a match running elsewhere (a Web Worker): the runner forwards its loop state. */
+export interface RemoteIsland {
+  start(): void;
+  stop(): void;
+  setPaused(paused: boolean): void;
+  setSpeed(speed: number): void;
+  seek(ms: number): void;
+  replaceAnnouncementText(text: string): void;
+}
+
+/** A runner bound to one island of a two-island session (src/store/session.ts). */
+export interface IslandBinding {
+  island: 1 | 2;
+  match: LiveMatch;
+  remote: RemoteIsland | null;
+  /** A local Match (main-thread fallback when workers are unavailable). */
+  local?: Match;
+}
 
 export type Phase = "pregame" | "opening" | "playing" | "ended";
 
@@ -82,7 +132,29 @@ function emptyStats(estimate: MatchSettings["estimate"]): MatchStats {
 export class GameRunner {
   /** Unique per runner (each match, each rerun). */
   readonly id = ++runnerSeq;
-  readonly match: Match;
+  readonly match: LiveMatch;
+  /** The Match this runner advances itself (null when it runs in a worker). */
+  private readonly local: Match | null;
+  /** The worker running this match, if any. */
+  readonly remote: RemoteIsland | null;
+  /** Island of a two-island session (null for a single battle). */
+  readonly island: 1 | 2 | null;
+  /**
+   * The primary runner feeds the useGame store (HUD, toasts, PA banner, end
+   * screen) and is `runtime.runner`, so PA and sound follow it. Scene effects play
+   * on whichever runner has a scene attached.
+   */
+  primary = true;
+  /** Session hooks: whether every island has ended, the session's total cost, called once this island ended. */
+  allEnded: () => boolean = () => true;
+  sessionCost: (() => number) | null = null;
+  onEnded: ((r: GameRunner) => void) | null = null;
+  /** The other islands of the session: they follow the primary's speed, pause and seek. */
+  siblings: GameRunner[] = [];
+  private endShown = false;
+  private started = false;
+  private sentSpeed = 1;
+  private sentPaused = false;
   readonly settings: MatchSettings;
   /** Program Log + per-student activity, derived from the event stream. */
   readonly log: MatchLog;
@@ -102,19 +174,20 @@ export class GameRunner {
   announcer: ((e: Extract<GameEvent, { type: "announcement" }>) => Promise<string | null>) | null = null;
   onStop: (() => void) | null = null;
 
-  constructor(settings: MatchSettings, controller?: Controller) {
+  constructor(settings: MatchSettings, controller?: Controller, binding?: IslandBinding) {
     this.settings = settings;
     this.stats = emptyStats(settings.estimate);
-    const models = matchModels(settings);
-    this.match = new Match({
-      seed: settings.seed,
-      aiEnabled: settings.aiEnabled,
-      model: models.length === 1 ? models[0] : null,
-      effort: models.length ? (settings.models ? LAB_EFFORT : (settings.effort ?? LAB_EFFORT)) : settings.effort,
-      models: models.length ? models : null,
-      island: settings.island,
-    });
-    this.match.controller = controller ?? new HeuristicController();
+    this.island = binding?.island ?? null;
+    this.remote = binding?.remote ?? null;
+    if (binding) {
+      this.match = binding.match;
+      this.local = binding.local ?? null;
+    } else {
+      const local = new Match(matchOptions(settings));
+      local.controller = controller ?? new HeuristicController();
+      this.match = local;
+      this.local = local;
+    }
     this.log = new MatchLog();
     // match_start is emitted in the Match constructor, before any listener.
     for (const e of this.match.events) this.log.ingest(e);
@@ -126,12 +199,26 @@ export class GameRunner {
   }
 
   start() {
+    if (this.started) return;
+    this.started = true;
     this.last = performance.now();
+    this.remote?.start();
+    // The opening sequence starts runtime.runner: the session's other island starts with it.
+    for (const r of this.siblings) r.start();
     const loop = (ts: number) => {
       const dt = Math.min(ts - this.last, 100);
       this.last = ts;
-      if (!this.paused && !this.match.ended) this.match.advance(dt * this.speed, 200);
-      if (ts - this.lastSnap > 100 || this.match.ended) {
+      // Islands of a session follow the primary's dev controls.
+      const lead = this.primary ? this : (this.siblings.find((r) => r.primary) ?? this);
+      const speed = lead.speed, paused = lead.paused;
+      if (this.local && !this.remote) {
+        if (!paused && !this.local.ended) this.local.advance(dt * speed, 200);
+      } else if (this.remote) {
+        // The worker keeps time; forward the dev controls when they change.
+        if (speed !== this.sentSpeed) this.remote.setSpeed((this.sentSpeed = speed));
+        if (paused !== this.sentPaused) this.remote.setPaused((this.sentPaused = paused));
+      }
+      if (this.primary && (ts - this.lastSnap > 100 || this.match.ended)) {
         this.lastSnap = ts;
         this.snapshot();
       }
@@ -143,13 +230,39 @@ export class GameRunner {
   stop() {
     cancelAnimationFrame(this.raf);
     this.off();
+    this.remote?.stop();
     this.onStop?.();
   }
 
   /** Dev/shots helper: jump the simulation forward to a match time. */
-  seek(ms: number) {
-    while (!this.match.ended && this.match.t < ms) this.match.advance(GAME.TICK_MS, 1);
+  seek(ms: number, alone = false) {
+    if (this.remote) this.remote.seek(ms);
+    else if (this.local) while (!this.local.ended && this.local.t < ms) this.local.advance(GAME.TICK_MS, 1);
+    if (!alone) for (const r of this.siblings) r.seek(ms, true);
+    if (this.primary) this.snapshot();
+  }
+
+  /** Make this runner the one the store, PA and sound follow (two-island sessions). */
+  setPrimary(primary: boolean) {
+    if (this.primary === primary) return;
+    this.primary = primary;
+    if (!primary) return;
+    const m = this.match;
+    useGame.setState({
+      toasts: [],
+      announcement: null,
+      eventTail: m.events.slice(-300),
+      winnerId: m.ended ? m.winnerId : null,
+    });
     this.snapshot();
+  }
+
+  /** The end screen, once (two-island sessions wait until both islands ended). */
+  showEnd() {
+    if (this.endShown || !this.primary) return;
+    this.endShown = true;
+    this.snapshot();
+    useGame.setState({ phase: "ended", stats: { ...this.stats }, selectedId: null, winnerId: this.match.winnerId });
   }
 
   setDegraded(d: HudView["degraded"]) {
@@ -181,11 +294,17 @@ export class GameRunner {
 
   private onEvent(e: GameEvent) {
     const sc = this.scene;
+    const primary = this.primary;
     const store = useGame.getState();
+    this.log.ingest(e);
+    if (!primary) {
+      // Not the island on view: stats and scene effects (if it has a scene) only; no store, toasts, PA.
+      this.onHiddenEvent(e, sc);
+      return;
+    }
     const tail = store.eventTail.length > 400 ? store.eventTail.slice(-300) : store.eventTail.slice();
     tail.push(e);
     const patch: Partial<GameStore> = { eventTail: tail };
-    this.log.ingest(e);
     switch (e.type) {
       case "decision":
         this.stats.decisions++;
@@ -295,12 +414,41 @@ export class GameRunner {
         sc?.finale(e.winnerId, 2400);
         // Let the final death and announcement land before the end screen.
         setTimeout(() => {
-          this.snapshot();
-          useGame.setState({ phase: "ended", stats: { ...this.stats }, selectedId: null });
+          this.onEnded?.(this);
+          if (this.allEnded()) this.showEnd();
+          else if (this.primary) this.snapshot();
         }, 2600);
         break;
     }
     useGame.setState(patch);
+  }
+
+  /** Events of an island that is not on view. */
+  private onHiddenEvent(e: GameEvent, sc: IslandScene | null) {
+    switch (e.type) {
+      case "decision":
+        this.stats.decisions++;
+        this.stats.byOutcome[e.outcome] = (this.stats.byOutcome[e.outcome] ?? 0) + 1;
+        if (e.outcome === "zone_override") this.stats.overrides++;
+        break;
+      case "refusal":
+        this.stats.refusals++;
+        break;
+      case "attack":
+        if (sc) sc.attack(this.match.get(e.id), this.match.get(e.targetId), attackStyle(e.weapon), e.hit);
+        break;
+      case "death":
+        sc?.deathFlash(e.x, e.y, { big: false, collar: e.cause !== "combat", delay: 0 });
+        break;
+      case "match_end":
+        this.stats.durationMs = e.durationMs;
+        sc?.finale(e.winnerId, 2400);
+        setTimeout(() => {
+          this.onEnded?.(this);
+          if (this.allEnded()) this.showEnd();
+        }, 2600);
+        break;
+    }
   }
 
   // ───────── Snapshots ─────────
@@ -327,7 +475,7 @@ export class GameRunner {
       nextZone: m.nextZone(),
       school: m.school(),
       departing: this.departing && m.t < this.departing.until ? this.departing.id : null,
-      costUsd: this.stats.costUsd,
+      costUsd: this.sessionCost ? this.sessionCost() : this.stats.costUsd,
       spendCapReached: this.spendCapReached,
       degraded: this.degraded,
       phase: m.phase,
@@ -364,7 +512,7 @@ export class GameRunner {
 }
 
 /** View models for every student of a match (live runner and playground). */
-export function studentViewsOf(m: Match): StudentView[] {
+export function studentViewsOf(m: LiveMatch): StudentView[] {
   return m.students.map((s) => {
     const r = ROSTER_BY_ID[s.id];
     const name = displayName(s.id);
@@ -404,13 +552,35 @@ export function studentViewsOf(m: Match): StudentView[] {
   });
 }
 
+/** Match options for a settings object (a single battle, or one island of a session). */
+export function matchOptions(settings: MatchSettings, island?: 1 | 2): MatchOptions {
+  const models = matchModels(settings);
+  return {
+    seed: settings.seed,
+    aiEnabled: settings.aiEnabled,
+    model: models.length === 1 ? models[0] : null,
+    effort: models.length ? (settings.models ? LAB_EFFORT : (settings.effort ?? LAB_EFFORT)) : settings.effort,
+    models: models.length ? models : null,
+    island: island ?? settings.island,
+  };
+}
+
 /**
  * The models a match runs (catalog only, 1–4, wheel order): `settings.models`,
- * else the legacy single `model`. Empty for bot matches.
+ * else the legacy single `model` (AI only). Empty for legacy bot matches.
  */
 export function matchModels(settings: MatchSettings): string[] {
+  // Explicit `models` count in bot sessions too (assignment recorded, bots decide); a legacy `model` only with AI.
+  if (settings.models?.length) return catalogModels(settings.models);
   if (!settings.aiEnabled) return [];
-  return catalogModels(settings.models?.length ? settings.models : settings.model ? [settings.model] : []);
+  return catalogModels(settings.model ? [settings.model] : []);
+}
+
+// Scripts hook (scripts/perf.ts, like `window.__br` in Game.tsx): load the session
+// module on demand to start a two-island session without UI. Lazy, so the
+// session code stays out of the page until something asks for it.
+if (typeof window !== "undefined") {
+  (window as unknown as { __brSession?: () => Promise<typeof import("./session")> }).__brSession = () => import("./session");
 }
 
 /** The single live runner (module scope, outside React). */
@@ -419,6 +589,12 @@ export const runtime: { runner: GameRunner | null } = { runner: null };
 export function startMatch(settings: MatchSettings, controller?: Controller): GameRunner {
   runtime.runner?.stop();
   const runner = new GameRunner(settings, controller);
+  installRunner(runner, settings);
+  return runner;
+}
+
+/** Make `runner` the live one and reset the store for a new match (single battle or session). */
+export function installRunner(runner: GameRunner, settings: MatchSettings): void {
   runtime.runner = runner;
   useGame.setState({
     settings,
@@ -433,5 +609,4 @@ export function startMatch(settings: MatchSettings, controller?: Controller): Ga
     logVersion: runner.log.version,
   });
   runner.snapshot();
-  return runner;
 }
