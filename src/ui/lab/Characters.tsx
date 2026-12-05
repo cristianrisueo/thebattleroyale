@@ -18,6 +18,9 @@ import type { IslandFilter, LabContext } from "./LabPanel";
 import { MetricTip, useMetricText } from "./MetricTip";
 import { statusOf, type StudentStatus } from "./file/shared";
 
+/** Below this many model-decided turns a score is drawn faint and sorts after the rest. */
+export const FEW_TURNS = 20;
+
 type SortKey = "number" | "inCharacter" | "bondFidelity" | "change";
 type StatusFilter = "all" | "alive" | "dead";
 
@@ -71,10 +74,12 @@ export function Characters({ m, ctx, island }: { m: LabMetrics; ctx: LabContext;
           return changeOf(r) === null ? null : Math.abs(changeOf(r)!);
       }
     };
-    // Rows without a value sort last in either direction.
+    // Rows without a value sort last in either direction; scores on few turns sort after well-measured ones.
+    const few = (r: Row) => sort.key !== "number" && r.versions.every((v) => v.s.fidelity.inCharacter.n < FEW_TURNS);
     return keep.sort((a, b) => {
       const x = val(a), y = val(b);
       if (x === null || y === null) return x === null ? (y === null ? 0 : 1) : -1;
+      if (few(a) !== few(b)) return few(a) ? 1 : -1;
       return sort.desc ? y - x : x - y;
     });
   }, [rows, model, status, sort]);
@@ -84,7 +89,7 @@ export function Characters({ m, ctx, island }: { m: LabMetrics; ctx: LabContext;
       type="button"
       onClick={() => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== "number" }))}
       aria-pressed={sort.key === key}
-      className={cx("font-mono text-[10px] font-medium uppercase tracking-[0.16em] hover:text-ink", sort.key === key ? "text-ink" : "text-ink-faint", align === "right" && "text-right")}
+      className={cx("justify-self-start font-mono text-[10px] font-medium uppercase tracking-[0.16em] hover:text-ink", sort.key === key ? "text-ink" : "text-ink-faint", align === "right" && "text-right")}
     >
       {label}
       {sort.key === key && <span aria-hidden> {sort.desc ? "▾" : "▴"}</span>}
@@ -166,7 +171,7 @@ export function Characters({ m, ctx, island }: { m: LabMetrics; ctx: LabContext;
               {[0, 1].map((k) => (
                 <VersionCell key={k} v={r.versions[k]} ctx={ctx} />
               ))}
-              <span className="tnum text-right font-display text-[16px] font-medium text-ink">{fmtChange(changeOf(r))}</span>
+              <ChangeText r={r} />
             </>
           ) : (
             <>
@@ -178,7 +183,7 @@ export function Characters({ m, ctx, island }: { m: LabMetrics; ctx: LabContext;
               <Score v={r.versions[0]} />
               <span className="tnum font-mono text-[12px] text-ink">
                 {bf(r.versions[0]) === null ? "—" : `${Math.round(bf(r.versions[0])! * 100)}%`}
-                <span className="ml-1.5 text-[10px] text-ink-faint">{t("lab.nLabel", { n: r.versions[0].s.bondFidelity.n })}</span>
+                {r.versions[0].s.bondFidelity.n > 0 && <span className="ml-1.5 text-[10px] text-ink-faint">{t("lab.nLabel", { n: r.versions[0].s.bondFidelity.n })}</span>}
               </span>
               <StatusText id={r.id} st={r.versions[0].status} />
             </>
@@ -198,12 +203,35 @@ function mean(xs: (number | null)[]): number | null {
 
 const fmtChange = (d: number | null) => (d === null ? "—" : d > 0 ? `+${Math.round(d)}` : String(Math.round(d)));
 
+/**
+ * The change in In character between islands. Solid only when the two 95%
+ * ranges do not overlap; otherwise faint, with a hover note: on a handful of
+ * turns a large gap can still be noise.
+ */
+function ChangeText({ r }: { r: Row }) {
+  const t = useT();
+  const d = changeOf(r);
+  const [a, b] = r.versions.map((v) => v.s.fidelity.inCharacter.range);
+  const apart = d !== null && !!a && !!b && (a[1] < b[0] || b[1] < a[0]);
+  return (
+    <span
+      title={d === null ? undefined : apart ? t("labChars.changeApart") : t("labChars.changeOverlap")}
+      className={cx("tnum text-right font-display text-[16px] font-medium", apart ? "text-ink" : "text-ink-faint")}
+    >
+      {fmtChange(d)}
+    </span>
+  );
+}
+
 /** In character with its n: "71 · n 34", or "—" below two measured behaviours. */
 function Score({ v }: { v: Version }) {
   const t = useT();
   const s = v.s.fidelity.inCharacter;
   return (
-    <span className="tnum font-mono text-[12px] text-ink" title={s.value === null ? t("labChars.tooFew") : undefined}>
+    <span
+      className={cx("tnum font-mono text-[12px]", s.value !== null && s.n < FEW_TURNS ? "text-ink-faint" : "text-ink")}
+      title={s.value === null ? t("labChars.tooFew") : s.n < FEW_TURNS ? t("labChars.fewTurns") : undefined}
+    >
       {s.value === null ? "—" : Math.round(s.value)}
       <span className="ml-1.5 text-[10px] text-ink-faint">{t("lab.nLabel", { n: s.n })}</span>
     </span>
@@ -223,13 +251,17 @@ function StatusText({ id, st, short = false }: { id: StudentId; st: StudentStatu
 }
 
 function VersionCell({ v, ctx }: { v?: Version; ctx: LabContext }) {
+  const t = useT();
   if (!v) return <span className="font-mono text-[11px] text-ink-faint">—</span>;
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
       {v.s.model ? <ModelGlyph slot={ctx.slots.get(v.s.model)!} label={ctx.labelOf(v.s.model)} tone="ink" size={11} /> : <span />}
       <span className="flex items-baseline gap-2">
         <Score v={v} />
-        <span className="tnum font-mono text-[11px] text-ink-soft">{bf(v) === null ? "—" : `${Math.round(bf(v)! * 100)}%`}</span>
+        <span className="tnum font-mono text-[11px] text-ink-soft">
+          <span className="text-[10px] text-ink-faint">{t("labChars.bondsShort")} </span>
+          {bf(v) === null ? "—" : `${Math.round(bf(v)! * 100)}%`}
+        </span>
         <StatusText id={v.s.id} st={v.status} short />
       </span>
     </span>

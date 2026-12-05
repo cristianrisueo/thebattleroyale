@@ -59,11 +59,6 @@ export function Timeline({ lab, id }: { lab: LabMatch; id: StudentId }) {
             />
           ),
         )}
-        {death && (
-          <span title={`${formatClock(death.t)} · ${t("labFile.strip.died")}`} className="absolute -top-[2px] -translate-x-1/2 font-mono text-[12px] font-semibold leading-none text-program" style={{ left: x(death.t) }}>
-            ×
-          </span>
-        )}
       </div>
     </div>
   );
@@ -81,9 +76,19 @@ export function Timeline({ lab, id }: { lab: LabMatch; id: StudentId }) {
           {lane(t("labFile.strip.betrayals"), betrayals, "red")}
           <div className="grid grid-cols-[86px_minmax(0,1fr)] gap-x-3">
             <span />
-            <div className="flex justify-between font-mono text-[9.5px] text-ink-faint">
+            <div className="relative flex h-4 justify-between font-mono text-[9.5px] text-ink-faint">
               <span>0:00</span>
-              <span>{formatClock(end)}</span>
+              {/* A death near the end takes the end label's place; earlier ones float at their time. */}
+              {death && death.t / end > 0.8 ? (
+                <span className="font-semibold text-program">× {t("labFile.strip.diedAt", { time: formatClock(death.t) })}</span>
+              ) : (
+                <span>{formatClock(end)}</span>
+              )}
+              {death && death.t / end <= 0.8 && (
+                <span className="absolute top-0 -translate-x-1/2 whitespace-nowrap bg-paper px-1 font-semibold text-program" style={{ left: x(death.t) }}>
+                  × {t("labFile.strip.diedAt", { time: formatClock(death.t) })}
+                </span>
+              )}
             </div>
           </div>
         </div>

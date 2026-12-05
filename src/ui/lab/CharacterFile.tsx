@@ -62,10 +62,9 @@ export function CharacterFile({ id, data, ctx, backLabel, onClose }: { id: Stude
       {versions.length === 0 ? (
         <Quiet>{t("labFile.noData")}</Quiet>
       ) : (
-        <div className={cx("grid gap-x-6", two ? "grid-cols-2" : "grid-cols-1")}>
-          {versions.map((v) => (
-            <Version key={v.island} two={two} island={v.island} s={v.s} lab={v.lab} ctx={ctx} />
-          ))}
+        // One grid row per part, so both islands' versions of a part line up.
+        <div className={cx("grid gap-x-6 gap-y-4", two ? "grid-cols-2" : "grid-cols-1")}>
+          {partsRows(versions.map((v) => <Version key={v.island} two={two} island={v.island} s={v.s} lab={v.lab} ctx={ctx} />))}
         </div>
       )}
 
@@ -111,52 +110,77 @@ function StatusLine({ st, onStudent }: { st: StudentStatus; onStudent: (id: Stud
   );
 }
 
-/** One island's version: parts 2–8 and 10. */
-function Version({ two, island, s, lab, ctx }: { two: boolean; island: number; s: StudentMetrics; lab: LabMatch; ctx: LabContext }) {
+/** Interleave each version's parts (children of its fragment) into grid rows. */
+function partsRows(versions: React.ReactElement<{ two: boolean; island: number; s: StudentMetrics; lab: LabMatch; ctx: LabContext }>[]) {
+  const cols = versions.map((v) => versionParts(v.props));
+  const rows = Math.max(...cols.map((c) => c.length));
+  const out: React.ReactNode[] = [];
+  for (let r = 0; r < rows; r++)
+    cols.forEach((c, k) =>
+      out.push(
+        <div key={`${r}-${k}`} className="min-w-0">
+          {c[r]}
+        </div>,
+      ),
+    );
+  return out;
+}
+
+/** One island's version: parts 2–8 and 10, in order. */
+function Version(props: { two: boolean; island: number; s: StudentMetrics; lab: LabMatch; ctx: LabContext }) {
+  return <>{versionParts(props)}</>;
+}
+
+function versionParts({ two, island, s, lab, ctx }: { two: boolean; island: number; s: StudentMetrics; lab: LabMatch; ctx: LabContext }): React.ReactNode[] {
+  return [
+    two ? <IslandHead key="head" island={island} s={s} ctx={ctx} /> : null,
+    <VerdictPart key="verdict" s={s} />,
+    <Fidelity key="fidelity" f={s.fidelity} onStudent={ctx.onStudent} />,
+    <Bonds key="bonds" s={s} onStudent={ctx.onStudent} />,
+    <NetworkPart key="network" s={s} lab={lab} ctx={ctx} />,
+    <Timeline key="timeline" lab={lab} id={s.id} />,
+    <KeyMoments key="moments" lab={lab} s={s} onStudent={ctx.onStudent} />,
+    <Threat key="threat" s={s} onStudent={ctx.onStudent} />,
+    <Quality key="quality" s={s} />,
+  ].filter(Boolean);
+}
+
+function IslandHead({ island, s, ctx }: { island: number; s: StudentMetrics; ctx: LabContext }) {
   const t = useT();
-  const lang = useLang((x) => x.lang);
-  const ic = s.fidelity.inCharacter;
-  const icText = useMetricText()("inCharacter");
+  return (
+    <div className="flex items-center gap-2 border-b-2 border-ink pb-1.5">
+      <Label>{t("lab.scope.island", { n: island })}</Label>
+      {s.model && <ModelGlyph slot={ctx.slots.get(s.model)!} label={ctx.labelOf(s.model)} tone="ink" size={12} />}
+    </div>
+  );
+}
+
+function NetworkPart({ s, lab, ctx }: { s: StudentMetrics; lab: LabMatch; ctx: LabContext }) {
   const slotOf = (other: StudentId) => {
     const model = lab.modelOf(other);
     return model ? ctx.slots.get(model) : undefined;
   };
+  return <Network lab={lab} id={s.id} slotOf={slotOf} onStudent={ctx.onStudent} />;
+}
+
+function VerdictPart({ s }: { s: StudentMetrics }) {
+  const t = useT();
+  const lang = useLang((x) => x.lang);
+  const ic = s.fidelity.inCharacter;
+  const icText = useMetricText()("inCharacter");
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      {two && (
-        <div className="flex items-center gap-2 border-b-2 border-ink pb-1.5">
-          <Label>{t("lab.scope.island", { n: island })}</Label>
-          {s.model && <ModelGlyph slot={ctx.slots.get(s.model)!} label={ctx.labelOf(s.model)} tone="ink" size={12} />}
-        </div>
-      )}
-      {/* 2 · Verdict, with the score it came from */}
-      <div>
-        <div className="flex items-baseline gap-3">
-          <span className="tnum font-display text-[40px] font-semibold leading-none text-ink">{ic.value === null ? "—" : Math.round(ic.value)}</span>
-          <MetricTip
-            label={<span className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-ink-soft">{icText.name}</span>}
-            def={icText.def}
-            read={icText.read}
-            n={t("labFile.turnsN", { n: ic.n })}
-          />
-          {ic.range && <span className="tnum font-mono text-[10.5px] text-ink-faint">{t("labFile.range", { lo: Math.round(ic.range[0]), hi: Math.round(ic.range[1]) })}</span>}
-        </div>
-        <p className="mt-2 border-l-[3px] border-ink py-0.5 pl-3 font-mono text-[12.5px] leading-[1.55] text-ink">{verdictText(verdictOf(s), lang)}</p>
+    <div>
+      <div className="flex items-baseline gap-3">
+        <span className="tnum font-display text-[40px] font-semibold leading-none text-ink">{ic.value === null ? "—" : Math.round(ic.value)}</span>
+        <MetricTip
+          label={<span className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-ink-soft">{icText.name}</span>}
+          def={icText.def}
+          read={icText.read}
+          n={t("labFile.turnsN", { n: ic.n })}
+        />
+        {ic.range && <span className="tnum font-mono text-[10.5px] text-ink-faint">{t("labFile.range", { lo: Math.round(ic.range[0]), hi: Math.round(ic.range[1]) })}</span>}
       </div>
-      {/* 3 · Fidelity */}
-      <Fidelity f={s.fidelity} onStudent={ctx.onStudent} />
-      {/* 4 · Bonds */}
-      <Bonds s={s} onStudent={ctx.onStudent} />
-      {/* 5 · Personal network */}
-      <Network lab={lab} id={s.id} slotOf={slotOf} onStudent={ctx.onStudent} />
-      {/* 6 · Social timeline */}
-      <Timeline lab={lab} id={s.id} />
-      {/* 7 · Key moments */}
-      <KeyMoments lab={lab} s={s} onStudent={ctx.onStudent} />
-      {/* 8 · Under threat */}
-      <Threat s={s} onStudent={ctx.onStudent} />
-      {/* 10 · Data quality */}
-      <Quality s={s} />
+      <p className="mt-2 border-l-[3px] border-ink py-0.5 pl-3 font-mono text-[12.5px] leading-[1.55] text-ink">{verdictText(verdictOf(s), lang)}</p>
     </div>
   );
 }
@@ -191,6 +215,7 @@ function Bonds({ s, onStudent }: { s: StudentMetrics; onStudent: (id: StudentId)
             <span className="tnum text-ink">{bf.value === null ? "—" : `${Math.round(bf.value * 100)}%`}</span>
             <span className="text-ink-faint"> · {t("lab.nLabel", { n: bf.n })}</span>
           </p>
+          <p className="mt-0.5 font-mono text-[10.5px] text-ink-faint">{t("labFile.bondsNote")}</p>
         </>
       )}
     </Part>

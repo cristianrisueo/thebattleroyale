@@ -105,16 +105,19 @@ function Moment({ d, why, onStudent }: { d: DecisionRow; why: Why; onStudent: (i
         {d.message &&
           row(
             t("labFile.said"),
-            <span className="inline-flex flex-wrap items-baseline gap-1.5" lang="en">
-              “{d.message}” <AgentLangTag />
-            </span>,
+            <>
+              <span lang="en">“{d.message}”</span> <AgentLangTag className="ml-0.5 align-[1px]" />
+            </>,
           )}
         {d.thought &&
           row(
             t("labFile.thought"),
-            <span className="inline-flex flex-wrap items-baseline gap-1.5 text-ink-soft" lang="en">
-              “{d.thought}” <AgentLangTag />
-            </span>,
+            <>
+              <span lang="en" className="text-ink-soft">
+                “{d.thought}”
+              </span>{" "}
+              <AgentLangTag className="ml-0.5 align-[1px]" />
+            </>,
           )}
         {row(
           t("labFile.did"),
