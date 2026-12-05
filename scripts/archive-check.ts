@@ -3,14 +3,20 @@
 // to POST /api/archive expecting 201 for valid sessions and 400 for malformed ones.
 //
 //   npx tsx scripts/archive-check.ts                       # validator only, no network
-//   npx tsx scripts/archive-check.ts --base https://<preview>.vercel.app
+//   npx tsx scripts/archive-check.ts --base https://<preview>.vercel.app [--vercel-curl]
 //
-// Preview deployments behind Vercel Authentication need the project's
-// "Protection Bypass for Automation" secret in VERCEL_AUTOMATION_BYPASS_SECRET
-// (read from the environment, never printed). Rerunning is safe: each run uses
-// a fresh seed, so the valid uploads are new sessions (6 per hour per IP).
+// Preview deployments behind Vercel Authentication: add --vercel-curl to send
+// every request through `npx vercel@latest curl`, which handles the protection
+// bypass with the logged-in CLI, or export the project's "Protection Bypass for
+// Automation" secret as VERCEL_AUTOMATION_BYPASS_SECRET (read, never printed).
+// Rerunning is safe: each run uses a fresh seed, so the valid uploads are new
+// sessions (the limit is 6 per hour per IP).
 
 import { gzipSync } from "node:zlib";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Match } from "../src/engine/match";
 import { HeuristicController } from "../src/engine/heuristics";
 import { ROSTER } from "../src/config/roster";
@@ -23,6 +29,7 @@ const arg = (name: string) => {
   return i >= 0 ? process.argv[i + 1] : undefined;
 };
 const BASE = arg("base")?.replace(/\/+$/, "");
+const VIA_CLI = process.argv.includes("--vercel-curl");
 const SEED = arg("seed") ?? `ARCHIVE-CHECK-${Date.now().toString(36)}`;
 
 function runMatch(seed: string): GameEvent[] {
@@ -75,12 +82,36 @@ const check = (label: string, ok: boolean, detail = "") => {
   if (!ok) failed++;
 };
 
+/** Sends one POST through `vercel curl` (protected previews). Body and response go through temp files. */
+function postViaCli(payload: Buffer, headers: Record<string, string>): { status: number; json: Record<string, unknown> } {
+  const dir = mkdtempSync(join(tmpdir(), "archive-check-"));
+  try {
+    const bodyFile = join(dir, "body");
+    const outFile = join(dir, "out");
+    writeFileSync(bodyFile, payload);
+    const h = Object.entries(headers).flatMap(([k, v]) => ["-H", `${k}: ${v}`]);
+    const r = spawnSync("npx", ["--yes", "vercel@latest", "curl", "/api/archive", "--deployment", BASE!, "--yes", "--", "-s", "-o", outFile, "-w", "HTTPSTATUS:%{http_code}", "--request", "POST", ...h, "--data-binary", `@${bodyFile}`], { encoding: "utf8" });
+    const m = /HTTPSTATUS:(\d{3})/.exec(r.stdout ?? "");
+    let json: Record<string, unknown> = {};
+    try {
+      json = JSON.parse(readFileSync(outFile, "utf8"));
+    } catch {}
+    return { status: m ? Number(m[1]) : 0, json };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 async function post(body: unknown, gzip = false): Promise<{ status: number; json: Record<string, unknown> }> {
-  const text = JSON.stringify(body);
+  const text = typeof body === "string" ? body : JSON.stringify(body);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
   if (bypass) headers["x-vercel-protection-bypass"] = bypass;
   if (gzip) headers["Content-Encoding"] = "gzip";
+  if (VIA_CLI) {
+    delete headers["x-vercel-protection-bypass"];
+    return postViaCli(gzip ? gzipSync(text) : Buffer.from(text), headers);
+  }
   const res = await fetch(`${BASE}/api/archive`, { method: "POST", headers, body: gzip ? gzipSync(text) : text });
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   return { status: res.status, json };
@@ -110,8 +141,8 @@ async function post(body: unknown, gzip = false): Promise<{ status: number; json
       const r = await post(s);
       check(`POST ${label} returns 400`, r.status === 400, `status ${r.status}`);
     }
-    const res = await fetch(`${BASE}/api/archive`, { method: "POST", headers: { "Content-Type": "application/json", ...(process.env.VERCEL_AUTOMATION_BYPASS_SECRET ? { "x-vercel-protection-bypass": process.env.VERCEL_AUTOMATION_BYPASS_SECRET } : {}) }, body: "{not json" });
-    check("POST broken JSON returns 400", res.status === 400, `status ${res.status}`);
+    const broken = await post("{not json");
+    check("POST broken JSON returns 400", broken.status === 400, `status ${broken.status}`);
   }
 
   console.log(failed ? `\n${failed} check(s) failed` : "\nall checks passed");
