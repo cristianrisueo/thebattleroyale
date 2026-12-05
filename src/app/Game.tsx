@@ -26,7 +26,7 @@ import type { MatchSettings } from "@/store/view";
 import { EndScreen } from "@/ui/EndScreen";
 import { loadDeviceSource, parseReplayParam, useReplay } from "@/ui/archive/replay";
 import { ReplayGate } from "@/ui/archive/ReplayGate";
-import { closeReplay, replayBackHref, runReplay } from "@/ui/archive/replayRun";
+import { runReplay } from "@/ui/archive/replayRun";
 import { PABanner, Toasts } from "@/ui/Feed";
 import { LoadingScreen, OpeningSequence, openingSessionOf } from "@/ui/Opening";
 import { SetupScreen } from "@/ui/setup/SetupScreen";
@@ -439,15 +439,10 @@ function InGame() {
             stats={stats}
             settings={settings}
             nameOf={nameOf}
-            onRerun={() => (replay ? runReplay(replay, true) : rerun(settings))}
+            onRerun={() => rerun(settings)}
             onSelect={(id) => useGame.setState({ reviewing: true, selectedId: id })}
             onReview={() => useGame.setState({ reviewing: true })}
-            onNew={() => {
-              if (!replay) return leaveMatch();
-              const href = replayBackHref(replay);
-              closeReplay();
-              router.push(href);
-            }}
+            onNew={leaveMatch}
           />
         )}
       </AnimatePresence>
