@@ -1,9 +1,12 @@
 // M4 verification: one short real AI match in the local dev browser.
-// The key is read from BR_SPIKE_KEY and typed into the (masked) key field;
-// it is never printed, logged or written anywhere. Budget-capped in-game.
-// Usage: npx tsx scripts/ai-check.ts [--seconds 75] [--cap 0.30] [--model claude-haiku-5-5]
+// The key is read from BR_SPIKE_KEY and typed into the (masked) Anthropic key
+// field of the start form (BRLAB-10); it is never printed, logged or written
+// anywhere. The lab has no spending cap, so the run is bounded by --seconds and
+// ends by leaving the page (no further calls).
+// Usage: npx tsx scripts/ai-check.ts [--seconds 75] [--model claude-haiku-5-5]
 
 import { chromium } from "playwright";
+import { MODELS } from "../src/config/models";
 
 const args = process.argv.slice(2);
 const arg = (k: string, d: string) => {
@@ -11,7 +14,6 @@ const arg = (k: string, d: string) => {
   return i >= 0 ? args[i + 1] : d;
 };
 const SECONDS = Number(arg("seconds", "75"));
-const CAP = arg("cap", "0.30");
 const MODEL = arg("model", "claude-haiku-5-5");
 const BASE = arg("base", "http://localhost:3100");
 
@@ -22,13 +24,17 @@ async function main() {
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   page.on("pageerror", (e) => console.log("[pageerror]", e.message.slice(0, 200)));
   await page.goto(`${BASE}/?play`, { waitUntil: "networkidle" }); // "/" is the landing page since BRLAB-8
-  await page.getByPlaceholder("sk-ant-…").fill(key);
-  await page.waitForFunction(() => document.body.innerText.includes("Verified") || document.body.innerText.includes("DENIED"), null, { timeout: 20_000 });
-  const denied = await page.evaluate(() => document.body.innerText.includes("DENIED"));
-  if (denied) throw new Error("key denied");
-  await page.locator("select").first().selectOption(MODEL);
-  const cap = page.locator('input[inputmode="decimal"]');
-  if (await cap.count()) await cap.fill(CAP);
+  const label = MODELS.find((m) => m.id === MODEL)?.label;
+  if (!label) throw new Error(`unknown model ${MODEL}`);
+  await page.getByLabel("Anthropic API key").fill(key);
+  await page.getByRole("button", { name: /^verify$/i }).first().click();
+  await page.waitForFunction(() => /Verified|denied|rejected/i.test(document.body.innerText), null, { timeout: 20_000 });
+  if (!(await page.evaluate(() => document.body.innerText.includes("Verified")))) throw new Error("key not verified");
+  // Untick the defaults, then tick only MODEL.
+  for (const box of await page.getByRole("checkbox", { checked: true }).all()) {
+    if (!(await box.evaluate((el) => !!el.closest("label")?.textContent?.match(/remember/i)))) await box.uncheck();
+  }
+  await page.getByRole("checkbox", { name: new RegExp(`^${label.replace(/\./g, "\\.")}\\b`) }).check();
   const est = await page.evaluate(() => (document.body.innerText.match(/\$[\d.]+\s*[–-]\s*\$[\d.]+/) ?? [""])[0]);
   console.log(`estimate shown: ${est.replace(/\s+/g, " ")}`);
   await page.getByRole("button", { name: /begin the program/i }).click();
