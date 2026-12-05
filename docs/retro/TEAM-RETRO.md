@@ -58,9 +58,10 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 | Task | Role | Started | In review | Done | Gate failures | Send-backs | Notes |
 |---|---|---|---|---|---|---|---|
 | BRLAB-22 | lab-data | 2026-12-05 11:48 | 2026-12-05 11:57 | 2026-12-05 11:58 | 0 | 0 | Wave 0. ~9 min to complete. Lead review: independent script re-checked roster parity, completeness, mutual bonds (31) and roster friends/seeks: no errors. 10 students without bonds accepted (none have roster friends; each has noBondsReason, seeksBonds very low). Tiers 7/7/28. Frozen as PROFILE_VERSION 1. |
-| BRLAB-2 | lab-data | 2026-12-05 11:57 | | | | | Wave 0. Started right after BRLAB-22. |
+| BRLAB-2 | lab-data | 2026-12-05 11:57 | 2026-12-05 12:04 | 2026-12-05 12:06 | 0 | 0 | Wave 0. ~7 min. Lead re-ran scripts/lab-fixture.ts on LAB-FIXTURE-1 and 8 new seeds: counters match MatchLog. Added src/lab/fixture.ts (owned glob, not on the Files line): accepted. Open for metrics (BRLAB-11): no separation event, alliances end only by betrayal or death. |
+| BRLAB-1 | engine | 2026-12-05 11:59 | | | | | Wave 1. Unblocked by BRLAB-22. MatchSettings change must stay backward compatible (game-ui owns the setup form, in BRLAB-3). |
 | BRLAB-3 | game-ui | 2026-12-05 11:48 | | | | | Wave 0. Restarted. Strings outside game-ui ownership scoped out (see DECISIONS). |
-| BRLAB-4 | platform | 2026-12-05 11:48 | | | | | Wave 0. Restarted. Provisioning approved by Cristian at kickoff (npx vercel@latest). |
+| BRLAB-4 | platform | 2026-12-05 11:48 | | | | | Wave 0. Restarted. Provisioning approved by Cristian at kickoff (npx vercel@latest). Code done and checked on a preview at 2026-12-05 12:00; Blocked from 2026-12-05 12:00 on the Supabase credential (Cristian). `vercel curl` created a project Protection Bypass for Automation secret as a side effect. |
 
 ### Restarts
 | Time | What happened | Effect |
