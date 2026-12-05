@@ -5,6 +5,7 @@
 
 import type { Terrain } from "./types";
 import { GAME, sectorName } from "@/config/game";
+import { exp } from "./fmath";
 
 // . sea  F forest  V village  H hills  B beach  S school (village)
 const LAYOUT = [
@@ -109,7 +110,7 @@ function blurMask(pred: (s: SectorInfo) => boolean, sigma: number): Float32Array
   // Integrate the gaussian over each sector square analytically via erf separability.
   const erf = (x: number) => {
     const t = 1 / (1 + 0.3275911 * Math.abs(x));
-    const y = 1 - (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t) * Math.exp(-x * x);
+    const y = 1 - (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t) * exp(-x * x);
     return x >= 0 ? y : -y;
   };
   const k = 1 / (Math.SQRT2 * sigma);

@@ -9,6 +9,7 @@ import { ROSTER, ROSTER_BY_ID, displayName } from "@/config/roster";
 import { SCHOOL, SECTOR_BY_NAME, isWalkable, playableSectors, sectorAt, terrainAt, walkablePointIn, type SectorInfo } from "./map";
 import { exitDestination, heuristicDecide } from "./heuristics";
 import { Rng } from "./rng";
+import { atan2, cos, hypot, sin } from "./fmath";
 import { assignModels, normalizeModels, type Assignment } from "./assignment";
 import type { AttackOpportunity, DeathCause, DecisionOutcome, GameEvent, GameEventBody, ZoneReason } from "./events";
 import type { ActInput, DecisionTrigger, Gender, HpBand, Observation, StudentId, VisibleStudent } from "./types";
@@ -178,7 +179,7 @@ export const TRIGGER_PRIORITY: Record<DecisionTrigger, number> = {
 const BEARINGS = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"];
 
 export function bearing(dx: number, dy: number): string {
-  const a = Math.atan2(dy, dx); // y grows southward
+  const a = atan2(dy, dx); // y grows southward
   const idx = Math.round(a / (Math.PI / 4));
   return BEARINGS[(idx + 8) % 8];
 }
@@ -190,7 +191,7 @@ export function hpBand(hp: number): HpBand {
   return "near death";
 }
 
-const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => hypot(a.x - b.x, a.y - b.y);
 
 const DIRS: Record<string, string> = { N: "north", NE: "north-east", E: "east", SE: "south-east", S: "south", SW: "south-west", W: "west", NW: "north-west" };
 
@@ -785,13 +786,13 @@ export class Match {
 
   /** A walkable point away from the threat, avoiding forbidden sectors. */
   fleePoint(s: StudentState, threat?: StudentState): { x: number; y: number } {
-    const base = threat ? Math.atan2(s.y - threat.y, s.x - threat.x) : this.botRng.range(-Math.PI, Math.PI);
+    const base = threat ? atan2(s.y - threat.y, s.x - threat.x) : this.botRng.range(-Math.PI, Math.PI);
     let best: { x: number; y: number } | null = null;
     let bestScore = -Infinity;
     for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6]) {
       for (const r of [140, 100, 60]) {
-        const x = s.x + Math.cos(base + off) * r;
-        const y = s.y + Math.sin(base + off) * r;
+        const x = s.x + cos(base + off) * r;
+        const y = s.y + sin(base + off) * r;
         if (!isWalkable(x, y)) continue;
         const z = this.zones.get(sectorAt(x, y).name);
         const score = r - Math.abs(off) * 40 - (z ? (z.state === "active" ? 400 : 150) : 0);
@@ -842,7 +843,7 @@ export class Match {
       }
       // Spread out of the school door a little.
       const a = this.rng.range(0, Math.PI * 2);
-      const p = { x: SCHOOL.x + Math.cos(a) * 6, y: SCHOOL.y + Math.sin(a) * 6 };
+      const p = { x: SCHOOL.x + cos(a) * 6, y: SCHOOL.y + sin(a) * 6 };
       if (isWalkable(p.x, p.y)) {
         s.x = p.x;
         s.y = p.y;
@@ -879,17 +880,17 @@ export class Match {
   }
 
   private stepToward(s: StudentState, tx: number, ty: number, maxD: number): boolean {
-    const d = Math.hypot(tx - s.x, ty - s.y);
+    const d = hypot(tx - s.x, ty - s.y);
     if (d < 0.01) return true;
     const stepD = Math.min(maxD, d);
-    const ang = Math.atan2(ty - s.y, tx - s.x);
+    const ang = atan2(ty - s.y, tx - s.x);
     // Walk around forbidden sectors on the way. Boxed in, only a student already
     // inside a forbidden sector may cross another one; anyone else stops (and rethinks).
     const inside = this.zones.get(sectorAt(s.x, s.y).name)?.state === "active";
     for (const avoidZones of inside ? [true, false] : [true]) {
       for (const off of [0, 0.45, -0.45, 0.9, -0.9, 1.4, -1.4, 2.0, -2.0]) {
-        const nx = s.x + Math.cos(ang + off) * stepD;
-        const ny = s.y + Math.sin(ang + off) * stepD;
+        const nx = s.x + cos(ang + off) * stepD;
+        const ny = s.y + sin(ang + off) * stepD;
         if (!isWalkable(nx, ny)) continue;
         if (avoidZones && this.blockedByZone(s, nx, ny, tx, ty)) continue;
         s.x = nx;
@@ -938,7 +939,7 @@ export class Match {
         continue;
       }
       if (it.kind === "wait") continue;
-      const d = Math.hypot(it.x - s.x, it.y - s.y);
+      const d = hypot(it.x - s.x, it.y - s.y);
       if (d < 2) {
         if (it.kind === "hide") {
           if (!s.hiding) {
@@ -1219,7 +1220,7 @@ export class Match {
       .map((n) => {
         const c = SECTOR_BY_NAME[n];
         const edge = 4 - this.neighbours(n).filter((m) => safe.has(m)).length;
-        return { n, k: edge * 160 + Math.hypot(c.cx - fin.cx, c.cy - fin.cy) + this.rng.range(-50, 50) };
+        return { n, k: edge * 160 + hypot(c.cx - fin.cx, c.cy - fin.cy) + this.rng.range(-50, 50) };
       })
       .sort((a, b) => b.k - a.k);
     const chosen: string[] = [];
@@ -1258,7 +1259,7 @@ export class Match {
       // Nearest point of the sector square, a little inside it.
       const px = Math.max(x0 + 8, Math.min(x0 + GAME.SECTOR - 8, s.x));
       const py = Math.max(y0 + 8, Math.min(y0 + GAME.SECTOR - 8, s.y));
-      const d = Math.hypot(px - s.x, py - s.y) * 1.15; // detours around sea and slopes
+      const d = hypot(px - s.x, py - s.y) * 1.15; // detours around sea and slopes
       if (!best || d < best.distM) best = { sector: n, x: px, y: py, distM: d, etaMs: 0, direction: "" };
     }
     if (!best) return null;
@@ -1291,7 +1292,7 @@ export class Match {
   private planLeaves(s: StudentState, withinMs: number): boolean {
     const it = s.intent;
     if (it.kind === "wait") return false;
-    if (it.kind === "hide" && Math.hypot(it.x - s.x, it.y - s.y) < 2) return false;
+    if (it.kind === "hide" && hypot(it.x - s.x, it.y - s.y) < 2) return false;
     let tx = it.x, ty = it.y;
     if (it.kind === "attack" && it.targetId) {
       const tg = this.byId.get(it.targetId);
@@ -1300,7 +1301,7 @@ export class Match {
       ty = tg.y;
     }
     const reach = (this.escapeSpeed(s) * withinMs) / 1000;
-    const d = Math.hypot(tx - s.x, ty - s.y);
+    const d = hypot(tx - s.x, ty - s.y);
     for (let k = 10; k <= Math.min(d, reach); k += 10) {
       const x = s.x + ((tx - s.x) * k) / d, y = s.y + ((ty - s.y) * k) / d;
       if (!this.zones.has(sectorAt(x, y).name)) return true;

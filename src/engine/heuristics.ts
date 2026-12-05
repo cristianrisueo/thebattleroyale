@@ -8,6 +8,7 @@ import { WEAPONS, attackProfile } from "@/config/weapons";
 import { SCHOOL, SECTOR_BY_NAME, playableSectors, sectorAt, walkablePointIn } from "./map";
 import type { Controller, DecisionRequest, Match } from "./match";
 import { SAY_LINES, thoughtFor, type Situation } from "./thoughts";
+import { atan2, hypot } from "./fmath";
 import type { ActInput, Archetype, Observation, StudentId, VisibleStudent } from "./types";
 
 const HP_RANK: Record<string, number> = { unhurt: 0, "lightly wounded": 1, "badly wounded": 2, "near death": 3 };
@@ -31,7 +32,7 @@ function nearestSector(names: string[], x: number, y: number, prefer?: (n: strin
   let bd = Infinity;
   for (const n of names) {
     const s = SECTOR_BY_NAME[n];
-    const d = Math.hypot(s.cx - x, s.cy - y) - (prefer ? prefer(n) : 0);
+    const d = hypot(s.cx - x, s.cy - y) - (prefer ? prefer(n) : 0);
     if (d < bd) {
       bd = d;
       best = n;
@@ -176,7 +177,7 @@ export function heuristicDecide(m: Match, id: StudentId, o: Observation): ActInp
   if (late) {
     // Converge on the middle of what is left: the last few will meet there.
     const tx = c.x + rng.range(-12, 12), ty = c.y + rng.range(-12, 12);
-    if (Math.hypot(tx - self.x, ty - self.y) > 15) return { action: "move_to", x: Math.round(tx), y: Math.round(ty), thought: T("late") };
+    if (hypot(tx - self.x, ty - self.y) > 15) return { action: "move_to", x: Math.round(tx), y: Math.round(ty), thought: T("late") };
     return { action: "wait", thought: T("wait") };
   }
   if (endgame) {
@@ -201,7 +202,7 @@ export function heuristicDecide(m: Match, id: StudentId, o: Observation): ActInp
       // A cover sector at some distance from the school.
       const cands = safe.filter((n) => coverBonus(n) > 0);
       const pool = cands.length ? cands : safe;
-      const target = rng.pick(pool.slice().sort((a, b) => Math.hypot(SECTOR_BY_NAME[a].cx - self.x, SECTOR_BY_NAME[a].cy - self.y) - Math.hypot(SECTOR_BY_NAME[b].cx - self.x, SECTOR_BY_NAME[b].cy - self.y)).slice(isDepart ? 3 : 0, isDepart ? 10 : 5));
+      const target = rng.pick(pool.slice().sort((a, b) => hypot(SECTOR_BY_NAME[a].cx - self.x, SECTOR_BY_NAME[a].cy - self.y) - hypot(SECTOR_BY_NAME[b].cx - self.x, SECTOR_BY_NAME[b].cy - self.y)).slice(isDepart ? 3 : 0, isDepart ? 10 : 5));
       return { action: "move_to", sector: target, thought: T(isDepart ? "depart" : "roam", { s: target }) };
     }
     case "opportunist": {
@@ -211,7 +212,7 @@ export function heuristicDecide(m: Match, id: StudentId, o: Observation): ActInp
     }
     case "hunter": {
       // Hunters drift toward the middle of the safe area, where paths cross.
-      const near = safe.filter((n) => Math.hypot(SECTOR_BY_NAME[n].cx - c.x, SECTOR_BY_NAME[n].cy - c.y) < 260);
+      const near = safe.filter((n) => hypot(SECTOR_BY_NAME[n].cx - c.x, SECTOR_BY_NAME[n].cy - c.y) < 260);
       const target = rng.pick(near.length ? near : safe);
       return { action: "move_to", sector: target, thought: T(isDepart ? "depart" : "roam", { s: target }) };
     }
@@ -260,15 +261,15 @@ export function exitDestination(m: Match, id: StudentId): { sector: string; x: n
   let bestK = -Infinity;
   for (const p of pool) {
     const dx = p.cx - SCHOOL.x, dy = p.cy - SCHOOL.y;
-    const d = Math.hypot(dx, dy);
+    const d = hypot(dx, dy);
     if (d < 120) continue; // at least a sector away
-    const off = Math.abs(((Math.atan2(dy, dx) - heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    const off = Math.abs(((atan2(dy, dx) - heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
     let k = -off * 120 - Math.abs(d - 240) * 0.4 + rng.range(0, 40);
     const cover = p.terrain === "forest" || p.terrain === "hills";
     if (me.archetype === "hider" || me.archetype === "pacifist") k += cover ? 90 : -40;
-    if (me.archetype === "hunter") k += 80 - Math.hypot(p.cx - center.x, p.cy - center.y) * 0.35;
+    if (me.archetype === "hunter") k += 80 - hypot(p.cx - center.x, p.cy - center.y) * 0.35;
     if (me.archetype === "opportunist" && p.terrain === "village") k += 40;
-    if (friendAt) k += 140 - Math.hypot(p.cx - friendAt.x, p.cy - friendAt.y) * 0.6;
+    if (friendAt) k += 140 - hypot(p.cx - friendAt.x, p.cy - friendAt.y) * 0.6;
     if (k > bestK) {
       bestK = k;
       best = p;
