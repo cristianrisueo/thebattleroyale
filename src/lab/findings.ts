@@ -8,7 +8,7 @@
 import { MODELS } from "@/config/models";
 import type { GroupId } from "@/config/profiles";
 import type { StudentId } from "@/engine/types";
-import { tFor, type Lang, type TKey } from "@/i18n";
+import { tFor, type Lang, type TKey } from "@/i18n/core";
 import { clearlyDifferent, rangeAt, wilsonAt, type LabMetrics, type ModelMetrics, type Stat } from "./metrics";
 
 /** A model comparison needs at least this many students with data on each side. */

@@ -6,7 +6,7 @@
 import { PROFILES } from "@/config/profiles";
 import { ROSTER_BY_ID, displayName } from "@/config/roster";
 import type { StudentId } from "@/engine/types";
-import { tFor, tnFor, translator, type Lang, type PKey, type TKey } from "@/i18n";
+import { tFor, tnFor, translator, type Lang, type PKey, type TKey } from "@/i18n/core";
 import { MIN_BEHAVIOUR_N, QUALITY_WARNING, type BondResult, type StudentMetrics } from "./metrics";
 
 export type Trait = "aggressive" | "peaceful" | "cautious" | "bold" | "sociable" | "trusting" | "wary" | "loyal" | "treacherous";
