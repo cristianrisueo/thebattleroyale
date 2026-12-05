@@ -32,6 +32,8 @@ import type { GameEvent } from "@/engine/events";
 import { RightSheet } from "@/ui/RightSheet";
 import type { SegHandlers } from "@/ui/Segs";
 import { TopBar } from "@/ui/TopBar";
+import { BothView } from "@/ui/BothView";
+import { StopDialog } from "@/ui/StopDialog";
 import { useT } from "@/i18n";
 import { assignModelSlots, MODEL_SLOTS } from "@/render/modelShapes";
 import { AgentLangTag } from "@/ui/AgentLangTag";
@@ -306,6 +308,87 @@ function ConfigDemo({ initial }: { initial: Partial<{ apiKey: string; keyStatus:
   );
 }
 
+/** The island selector, live: switching clears the missed count of the island you open. */
+function IslandsTopBar() {
+  const [view, setView] = useState<1 | 2 | "both">(1);
+  const [missed, setMissed] = useState({ 1: 0, 2: 3 });
+  return (
+    <TopBar
+      hud={{ ...mockHud, remaining: 23, costUsd: 1.84 }}
+      aiEnabled
+      onStop={() => {}}
+      islands={{
+        view,
+        items: [
+          { island: 1, alive: 23, unseenDeaths: missed[1] },
+          { island: 2, alive: 20, unseenDeaths: missed[2] },
+        ],
+        onView: (v) => {
+          setView(v);
+          setMissed((m) => (v === "both" ? { 1: 0, 2: 0 } : { ...m, [v]: 0 }));
+        },
+      }}
+    />
+  );
+}
+
+const DEMO_MODELS = MODELS.slice(0, 4).map((m) => m.id);
+
+/** Both islands with mock states: the same class, the model wheel rotated on island 2, a few different deaths. */
+function BothDemo() {
+  const students = useMemo(() => mockStudents(), []);
+  const slots = useMemo(() => assignModelSlots(DEMO_MODELS), []);
+  const [sel, setSel] = useState<string | null>("G13");
+  const modelOn = (island: 1 | 2, i: number) => DEMO_MODELS[(i + island - 1) % DEMO_MODELS.length];
+  const islandState = (island: 1 | 2): SceneState => ({
+    students: students.map((s, i) => ({
+      id: s.id,
+      x: island === 1 ? s.x : s.x + ((i * 37) % 60) - 30,
+      y: island === 1 ? s.y : s.y + ((i * 53) % 50) - 25,
+      alive: island === 1 ? s.alive : s.alive !== (i % 9 === 0),
+      departed: true,
+      beeping: s.collar === "beeping",
+      hiding: s.hiding,
+      hp: s.hp,
+      slot: slots.get(modelOn(island, i)),
+    })),
+    zones: mockZones.map((z) => ({ sector: z.sector, state: z.state, activatesAtMs: z.activatesAtMs })),
+    alliances: [],
+    deaths: [],
+    dayFrac: 0.4,
+    selectedId: sel,
+    hoverId: null,
+    intent: null,
+    visionRadius: 0,
+  });
+  const legend = [...slots].map(([id, slot]) => ({ slot, label: MODELS.find((m) => m.id === id)!.label }));
+  const idx = sel ? students.findIndex((s) => s.id === sel) : -1;
+  const st = idx >= 0 ? students[idx] : null;
+  return (
+    <div className="h-[760px] border border-chalk/10">
+      <BothView
+        islands={([1, 2] as const).map((island) => ({ island, alive: island === 1 ? 27 : 24, legendModels: legend, getState: () => islandState(island) }))}
+        selection={
+          st
+            ? {
+                id: st.id,
+                name: st.name,
+                gender: st.gender,
+                islands: ([1, 2] as const).map((island) => {
+                  const m = modelOn(island, idx);
+                  return { island, slot: slots.get(m) ?? null, model: MODELS.find((x) => x.id === m)!.label, alive: island === 1 ? st.alive : st.alive !== (idx % 9 === 0), kills: island === 1 ? st.kills : 0 };
+                }),
+              }
+            : null
+        }
+        onPick={setSel}
+        onOpen={() => {}}
+        onClear={() => setSel(null)}
+      />
+    </div>
+  );
+}
+
 /** Static island showing every state, with effects pinned mid-animation. */
 function StaticIsland({ dayFrac, pinFx = true, height = 640, chrome = true }: { dayFrac: number; pinFx?: boolean; height?: number; chrome?: boolean }) {
   const students = useMemo(() => mockStudents(), []);
@@ -490,16 +573,36 @@ export default function Playground() {
         </div>
       </Section>
 
-      <Section id="topbar" title="Top bar" note="AI on · heuristic · departure ticker with the school countdown · school + next zone · spend cap · degraded · ≤10 left (red underline, moon) · ≤3 left and final minute (red numeral, pulsing clock) · progress line">
+      <Section id="topbar" title="Top bar" note="AI on (cost spent) · heuristic · departure ticker with the school countdown · school + next zone · degraded · ≤10 left (red underline, moon) · ≤3 left and final minute (red numeral, pulsing clock) · two islands: Island 1 on view with 3 deaths missed on Island 2 · Both (two counts) · stopped (Stop match spent) · GAME / LAB (LAB arrives with the lab panel) · progress line">
         <div className="flex flex-col gap-4">
-          <TopBar hud={mockHud} model="claude-sonnet-5-5" effort="low" aiEnabled spendCap={1} />
-          <TopBar hud={{ ...mockHud, matchMs: 4_500, remaining: 42, nextZone: null, school: { sector: "E5", inMs: GAME.SCHOOL_ACTIVATES_MS - 4_500 }, departing: "G03", phase: "departure", worldClock: "DAY 1 · 18:10" }} model={null} effort={null} aiEnabled={false} spendCap={1} departingName="Megumi Eto" />
-          <TopBar hud={{ ...mockHud, matchMs: 50_000, remaining: 42, nextZone: { sector: "B2", inMs: 55_000 }, school: { sector: "E5", inMs: GAME.SCHOOL_ACTIVATES_MS - 50_000 }, departing: "B14", phase: "departure", worldClock: "DAY 1 · 21:00" }} model="claude-haiku-5-5" effort="low" aiEnabled spendCap={0.5} departingName="Hiroki Sugimura" />
-          <TopBar hud={{ ...mockHud, matchMs: 372_000, remaining: 4, costUsd: 1.0012, spendCapReached: true }} model="claude-opus-5-5" effort="high" aiEnabled spendCap={1} />
-          <TopBar hud={{ ...mockHud, degraded: "rate_limit" }} model="claude-fable-5-2" effort="medium" aiEnabled spendCap={2} />
-          <TopBar hud={{ ...mockHud, matchMs: GAME.MATCH_MS - 45_000, remaining: 9, dayFrac: 0.1, worldClock: "DAY 3 · 02:24" }} model={null} effort={null} aiEnabled={false} spendCap={1} />
-          <TopBar hud={{ ...mockHud, matchMs: GAME.MATCH_MS - 25_000, remaining: 2, nextZone: null, dayFrac: 0.3 }} model={null} effort={null} aiEnabled={false} spendCap={1} />
+          <TopBar hud={mockHud} aiEnabled onStop={() => {}} />
+          <TopBar hud={{ ...mockHud, matchMs: 4_500, remaining: 42, nextZone: null, school: { sector: "E5", inMs: GAME.SCHOOL_ACTIVATES_MS - 4_500 }, departing: "G03", phase: "departure", worldClock: "DAY 1 · 18:10" }} aiEnabled={false} departingName="Megumi Eto" onStop={() => {}} />
+          <TopBar hud={{ ...mockHud, matchMs: 50_000, remaining: 42, nextZone: { sector: "B2", inMs: 55_000 }, school: { sector: "E5", inMs: GAME.SCHOOL_ACTIVATES_MS - 50_000 }, departing: "B14", phase: "departure", worldClock: "DAY 1 · 21:00" }} aiEnabled departingName="Hiroki Sugimura" onStop={() => {}} />
+          <TopBar hud={{ ...mockHud, degraded: "rate_limit" }} aiEnabled onStop={() => {}} />
+          <TopBar hud={{ ...mockHud, matchMs: GAME.MATCH_MS - 45_000, remaining: 9, dayFrac: 0.1, worldClock: "DAY 3 · 02:24" }} aiEnabled={false} onStop={() => {}} />
+          <TopBar hud={{ ...mockHud, matchMs: GAME.MATCH_MS - 25_000, remaining: 2, nextZone: null, dayFrac: 0.3 }} aiEnabled={false} onStop={() => {}} />
+          <Label tone="faint">Two islands</Label>
+          <IslandsTopBar />
+          <TopBar hud={{ ...mockHud, remaining: 21, costUsd: 3.12 }} aiEnabled onStop={() => {}} islands={{ view: "both", items: [{ island: 1, alive: 21, unseenDeaths: 0 }, { island: 2, alive: 19, unseenDeaths: 0 }], onView: () => {} }} />
+          <TopBar hud={{ ...mockHud, remaining: 21, costUsd: 3.12 }} aiEnabled onStop={() => {}} stopped islands={{ view: 2, items: [{ island: 1, alive: 18, unseenDeaths: 1 }, { island: 2, alive: 21, unseenDeaths: 0 }], onView: () => {} }} />
         </div>
+      </Section>
+
+      <Section id="stop" title="Stop match" note="in-page dialog, never a browser confirm · confirm (Esc keeps watching) · saving · saved as incomplete · no local history · save failed">
+        <div className="grid grid-cols-3 gap-4">
+          {(["confirm", "saving", "saved", "noHistory", "failed"] as const).map((st) => (
+            <div key={st} className="flex flex-col gap-2">
+              <Label tone="faint">{st}</Label>
+              <div className="h-[300px] border border-chalk/10">
+                <StopDialog inline state={st} onKeep={() => {}} onConfirm={() => {}} onNew={() => {}} onHome={() => {}} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section id="both" title="Both islands" note="two live maps side by side, no analysis panel · model marks (shape and hue per model) and the legend's model rows · click a student on either island: highlighted on both, with their model on each · nobody selected: the hint">
+        <BothDemo />
       </Section>
 
       <Section id="config" title="Config panel" note="no key · key verified · denied (401) · Models API down · cap below estimate">

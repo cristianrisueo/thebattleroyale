@@ -242,7 +242,7 @@ function PaperClip() {
   );
 }
 
-type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "ghost-chalk" | "primary-chalk"; size?: "sm" | "md" | "lg" };
+type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "ghost-chalk" | "primary-chalk" | "danger"; size?: "sm" | "md" | "lg" };
 
 /** Classes of a Button, for elements that must look like one (links that navigate). */
 export function buttonClass(variant: NonNullable<BtnProps["variant"]> = "primary", size: NonNullable<BtnProps["size"]> = "md"): string {
@@ -254,6 +254,8 @@ export function buttonClass(variant: NonNullable<BtnProps["variant"]> = "primary
     secondary: "border border-ink/70 text-ink hover:bg-ink hover:text-paper disabled:opacity-40",
     "primary-chalk": "bg-chalk text-room-900 hover:bg-program hover:text-paper disabled:opacity-40",
     "ghost-chalk": "border border-chalk/30 text-chalk hover:border-chalk hover:bg-chalk/5 disabled:opacity-40",
+    // Ends something (Stop match): red outline, on paper or on the dark deck.
+    danger: "border border-program text-program hover:bg-program hover:text-paper disabled:opacity-40",
   }[variant];
   return cx(base, sizes, variants);
 }

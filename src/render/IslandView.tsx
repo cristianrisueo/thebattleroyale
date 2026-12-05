@@ -8,10 +8,11 @@
 // click picks, wheel zoom and drag pan to the scene; the scene pulls state
 // every animation frame.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { COLS, GAME } from "@/config/game";
 import { useUi } from "@/store/ui";
 import { useT, type TKey } from "@/i18n";
+import { MODEL_SLOTS, shapePath, type ModelSlot } from "./modelShapes";
 import type { Camera, IslandScene, SceneState } from "./scene";
 
 export interface PickLabel {
@@ -37,6 +38,7 @@ export function IslandView({
   captionTop,
   captionBottom,
   boot = false,
+  legendModels,
 }: {
   getState: () => SceneState | null;
   onScene?: (scene: IslandScene | null) => void;
@@ -55,6 +57,8 @@ export function IslandView({
   captionBottom?: ReactNode;
   /** Play the boot sequence once this turns true (after the opening memo). */
   boot?: boolean;
+  /** Lab matches: the models on this island, shown first in the legend with their mark. */
+  legendModels?: LegendModel[];
 }) {
   const t = useT();
   const outerRef = useRef<HTMLDivElement>(null);
@@ -379,7 +383,7 @@ export function IslandView({
               onPointerEnter={() => setLegendHover(true)}
               onPointerLeave={() => setLegendHover(false)}
             >
-              <Legend open={legendOpen || legendHover} />
+              <Legend open={legendOpen || legendHover} models={legendModels} />
             </div>
           )}
 
@@ -463,7 +467,13 @@ function PostLayer({ left, size, grain }: { left: number; size: number; grain: b
   );
 }
 
-export function Legend({ open }: { open: boolean }) {
+export interface LegendModel {
+  slot: ModelSlot;
+  /** Model name (proper noun, never translated). */
+  label: string;
+}
+
+export function Legend({ open, models }: { open: boolean; models?: LegendModel[] }) {
   const t = useT();
   return (
     <div className="border border-chalk/15 bg-room-950/85 font-mono text-[10px] uppercase tracking-[0.12em] text-chalk-dim">
@@ -473,6 +483,17 @@ export function Legend({ open }: { open: boolean }) {
       </div>
       {open && (
         <div className="grid grid-cols-[14px_1fr] items-center gap-x-2 gap-y-1 border-t border-chalk/10 px-2 pb-2 pt-1.5 tracking-[0.08em]">
+          {models?.map((m) => {
+            const st = MODEL_SLOTS[m.slot - 1];
+            return (
+              <Fragment key={m.slot}>
+                <LegendSwatch>
+                  <path d={shapePath(st.shape, 8, 8, 4.2)} style={{ fill: `var(${st.cssVar})` }} />
+                </LegendSwatch>
+                <span style={{ color: `var(${st.cssVar})` }}>{m.label}</span>
+              </Fragment>
+            );
+          })}
           <LegendSwatch>
             <circle cx="8" cy="8" r="4.2" fill="var(--color-ink)" />
             <circle cx="8" cy="8" r="3" fill="var(--color-signal)" />

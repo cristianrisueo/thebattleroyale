@@ -13,6 +13,7 @@ import { GAME, formatClock, parseSector } from "@/config/game";
 import { SCHOOL, playableSectors, terrainAt, sectorAt } from "@/engine/map";
 import { bakeOffThread, type BakedChart } from "./bakeClient";
 import { landmarks } from "./landmarks";
+import { MODEL_SLOTS, shapePoints, type ModelSlot } from "./modelShapes";
 import { C, EASE } from "./palette";
 
 export interface SceneStudent {
@@ -27,6 +28,8 @@ export interface SceneStudent {
   hp?: number;
   /** Short label for endgame micro-labels, e.g. "B06". */
   tag?: string;
+  /** Model slot (lab matches): the mark takes the model's shape and hue (src/render/modelShapes.ts). */
+  slot?: ModelSlot;
 }
 
 export interface SceneZone {
@@ -846,8 +849,17 @@ export class IslandScene {
       const r = 3 * u; // 6 px mark
       // glow (signal), keyline, core
       dg.circle(x, y, r * 2.4).fill({ color: C.signal, alpha: glowA * a });
-      dg.circle(x, y, r + 1.3 * u).fill({ color: C.ink, alpha: 0.9 * a });
-      dg.circle(x, y, r).fill({ color: st.hiding ? 0xb9b5aa : C.signal, alpha: a });
+      const pts = st.slot ? shapePoints(MODEL_SLOTS[st.slot - 1].shape, r) : null;
+      if (pts) {
+        // Model mark: the slot's shape in its hue, on an ink keyline (hiding keeps the shape, greyed).
+        const hue = st.hiding ? 0xb9b5aa : C[MODEL_SLOTS[st.slot! - 1].token];
+        const key = shapePoints(MODEL_SLOTS[st.slot! - 1].shape, r + 1.3 * u)!;
+        dg.poly(key.flatMap(([px, py]) => [x + px, y + py])).fill({ color: C.ink, alpha: 0.9 * a });
+        dg.poly(pts.flatMap(([px, py]) => [x + px, y + py])).fill({ color: hue, alpha: a });
+      } else {
+        dg.circle(x, y, r + 1.3 * u).fill({ color: C.ink, alpha: 0.9 * a });
+        dg.circle(x, y, r).fill({ color: st.hiding ? 0xb9b5aa : st.slot ? C[MODEL_SLOTS[st.slot - 1].token] : C.signal, alpha: a });
+      }
       if ((st.hp ?? 100) < 50) dg.circle(x, y, r * 0.5).fill({ color: C.red, alpha: a });
       if (st.hiding) dg.circle(x, y, r + (3 + breathe * 1.6) * u).stroke({ width: 0.9 * u, color: C.signal, alpha: (0.25 + breathe * 0.3) * a });
       if (st.beeping) dg.circle(x, y, r + 3.4 * u).stroke({ width: 1.4 * u, color: C.amber, alpha: blinkOn ? 1 : 0.35 });

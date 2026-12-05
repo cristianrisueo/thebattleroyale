@@ -8,12 +8,13 @@ import { cx } from "./primitives";
 const DEFAULT = { enabled: true, volume: 0.6 };
 
 /** Top-bar speaker toggle and volume slider (stored in localStorage). */
-export function SoundControls({ className }: { className?: string }) {
+/** `compact`: the speaker only; the volume slider opens below it on hover or keyboard focus. */
+export function SoundControls({ className, compact = false }: { className?: string; compact?: boolean }) {
   const t = useT();
   const s = useSyncExternalStore(audio.subscribe, () => audio.get(), () => DEFAULT);
   const on = s.enabled && s.volume > 0;
   return (
-    <div className={cx("group flex items-center gap-2", className)}>
+    <div className={cx("group relative flex items-center gap-2", className)}>
       <button
         type="button"
         onClick={() => {
@@ -23,7 +24,7 @@ export function SoundControls({ className }: { className?: string }) {
         title={on ? t("sound.mute") : t("sound.unmute")}
         aria-label={on ? t("sound.mute") : t("sound.unmute")}
         aria-pressed={on}
-        className={cx("flex h-6 w-6 items-center justify-center border transition-colors", on ? "border-chalk/25 text-chalk-dim hover:text-chalk" : "border-chalk/15 text-chalk-mute hover:text-chalk-dim")}
+        className={cx("flex items-center justify-center border transition-colors", compact ? "h-9 w-9" : "h-6 w-6", on ? "border-chalk/25 text-chalk-dim hover:text-chalk" : "border-chalk/15 text-chalk-mute hover:text-chalk-dim")}
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
           <path d="M3 9h4l6-5v16l-6-5H3z" />
@@ -37,6 +38,7 @@ export function SoundControls({ className }: { className?: string }) {
           )}
         </svg>
       </button>
+      <div className={compact ? "absolute right-0 top-full z-40 hidden border border-chalk/15 bg-room-900 px-3 py-2.5 group-focus-within:block group-hover:block" : "contents"}>
       <input
         type="range"
         min={0}
@@ -51,6 +53,7 @@ export function SoundControls({ className }: { className?: string }) {
         className="sound-slider w-[72px]"
         style={{ ["--v" as string]: `${on ? s.volume * 100 : 0}%` }}
       />
+      </div>
     </div>
   );
 }

@@ -4,23 +4,25 @@
 // memo, in-game layout (top bar · island left · lab right), end screen.
 
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { attachDirector } from "@/audio/director";
 import { audio } from "@/audio/engine";
 import { formatClock } from "@/config/game";
-import { EFFORTS, MODELS } from "@/config/models";
+import { EFFORTS, MODEL_BY_ID, MODELS } from "@/config/models";
 import { ROSTER, displayName } from "@/config/roster";
 import { getT, useT } from "@/i18n";
 import { randomSeed } from "@/engine/rng";
-import { rewriteAnnouncement } from "@/agents/announcer";
-import { makeClient } from "@/agents/client";
-import { LLMController } from "@/agents/controller";
 import { estimateMatch } from "@/agents/cost";
 import { loadKey, saveKey, verifyKey } from "@/agents/keys";
 import type { Effort, StudentId } from "@/engine/types";
-import { IslandView, type PickLabel } from "@/render/IslandView";
-import type { IslandScene } from "@/render/scene";
-import { runtime, startMatch, useGame } from "@/store/game";
+import { buildSession } from "@/archive/format";
+import { historyAvailable, saveSession } from "@/archive/local";
+import { IslandView, type LegendModel, type PickLabel } from "@/render/IslandView";
+import { assignModelSlots, type ModelSlot } from "@/render/modelShapes";
+import type { IslandScene, SceneState } from "@/render/scene";
+import { matchModels, runtime, useGame } from "@/store/game";
+import { currentSession, liveSessionInput, startSession, useSession, type Session } from "@/store/session";
 import { useUi } from "@/store/ui";
 import type { MatchSettings } from "@/store/view";
 import { ConfigPanel, type KeyStatus } from "@/ui/ConfigPanel";
@@ -29,7 +31,9 @@ import { PABanner, Toasts } from "@/ui/Feed";
 import { IdCard } from "@/ui/IdCard";
 import { LangSwitch } from "@/ui/LangSwitch";
 import { LoadingScreen, OpeningSequence } from "@/ui/Opening";
-import { TopBar } from "@/ui/TopBar";
+import { BothView, type BothSelection } from "@/ui/BothView";
+import { StopDialog, type StopOutcome, type StopState } from "@/ui/StopDialog";
+import { TopBar, type TopBarIslands } from "@/ui/TopBar";
 import { DevConsole } from "./DevConsole";
 import { RightPanel, selectStudent } from "./RightPanel";
 
@@ -80,42 +84,29 @@ export default function Game() {
 
 // ───────── Match start ─────────
 
-/** Start an AI match: browser SDK client, LLM controller, fact-checked announcer. */
-function beginAI(settings: MatchSettings, apiKey: string) {
-  const client = makeClient(apiKey, true);
-  const controller = new LLMController({
-    client,
-    model: settings.model!,
-    effort: settings.effort!,
-    spendCapUsd: settings.spendCapUsd,
-    runner: () => runtime.runner,
-  });
-  const runner = startMatch(settings, controller);
-  runner.onStop = () => controller.stop();
-  runner.announcer = async (e) => {
-    const m = runner.match;
-    const at = /at (\d+:\d{2})/.exec(e.text)?.[1] ?? null;
-    const res = await rewriteAnnouncement(client, {
-      dead: e.dead,
-      sectors: e.sectors,
-      atLabel: at,
-      remaining: m.aliveCount(),
-      final: m.ended,
-      winner: m.ended ? m.winnerId : null,
-      template: e.text,
-    });
-    runner.addUsage(res.usage, res.costUsd);
-    return res.text;
-  };
-  sessionKey.current = apiKey;
+/**
+ * Start a session (src/store/session.ts): a single battle with 0–2 models, two
+ * islands in parallel with 3 or 4. AI sessions get the player's key, in memory only.
+ */
+function begin(settings: MatchSettings, apiKey?: string) {
+  startSession(settings, { apiKey: settings.aiEnabled ? apiKey : undefined });
+  sessionKey.current = settings.aiEnabled && apiKey ? apiKey : "";
 }
 
 /** The key of the current AI match, kept in memory for RERUN SAME SEED. */
 const sessionKey: { current: string } = { current: "" };
 
 function rerun(settings: MatchSettings) {
-  if (settings.aiEnabled && sessionKey.current) beginAI(settings, sessionKey.current);
-  else startMatch({ ...settings, aiEnabled: false, model: null, effort: null });
+  if (settings.aiEnabled && sessionKey.current) begin(settings, sessionKey.current);
+  else begin({ ...settings, aiEnabled: false, model: null, effort: null });
+}
+
+/** Leave the match for the start form (or the landing page): stop every island and reset the store. */
+function leaveMatch() {
+  runtime.runner?.stop();
+  currentSession()?.stop();
+  runtime.runner = null;
+  useGame.setState({ phase: "pregame", settings: null, hud: null, students: [], zones: [], stats: null, winnerId: null, reviewing: false, selectedId: null });
 }
 
 // ───────── Pre-game ─────────
@@ -194,10 +185,9 @@ function PreGame() {
     estimate: aiEnabled ? estimate : null,
   });
 
-  const begin = () => {
+  const onBegin = () => {
     audio.unlock();
-    const settings = settingsFor(true);
-    beginAI(settings, apiKey.trim());
+    begin(settingsFor(true), apiKey.trim());
   };
 
   return (
@@ -238,10 +228,10 @@ function PreGame() {
             estimate={estimate}
             spendCap={spendCap}
             onSpendCap={setSpendCap}
-            onBegin={begin}
+            onBegin={onBegin}
             onWatch={() => {
               audio.unlock();
-              startMatch(settingsFor(false));
+              begin(settingsFor(false));
             }}
           />
         </motion.div>
@@ -251,6 +241,40 @@ function PreGame() {
 }
 
 // ───────── In-game ─────────
+
+type Runner = NonNullable<typeof runtime.runner>;
+type Slots = Map<string, ModelSlot>;
+
+/** Scene state with each student's model mark (shape and hue of their model's slot). */
+function markedState(r: Runner | null | undefined, slots: Slots): SceneState | null {
+  if (!r) return null;
+  const st = r.sceneState(useGame.getState().selectedId);
+  const by = r.match.assignment?.byStudent;
+  if (by && slots.size)
+    for (const x of st.students) {
+      const slot = slots.get(by[x.id] ?? "");
+      if (slot) x.slot = slot;
+    }
+  return st;
+}
+
+const legendFor = (slots: Slots): LegendModel[] => [...slots].map(([id, slot]) => ({ slot, label: MODEL_BY_ID[id]?.label ?? id }));
+
+/** Stop match: freeze every island and save the session on this device as incomplete. */
+async function stopAndSave(): Promise<StopOutcome> {
+  const input = liveSessionInput(false); // before stopping: the session forgets its islands once stopped
+  runtime.runner?.stop();
+  currentSession()?.stop();
+  useGame.setState({ phase: "ended", winnerId: null, stats: null, reviewing: false });
+  if (!input) return "failed";
+  if (!historyAvailable()) return "noHistory";
+  try {
+    await saveSession(buildSession(input));
+    return "saved";
+  } catch {
+    return "failed";
+  }
+}
 
 function InGame() {
   const settings = useGame((s) => s.settings)!;
@@ -286,15 +310,27 @@ function InGame() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Model marks: every student's model as a shape and hue, the same on every island.
+  const slots = useMemo(() => assignModelSlots(matchModels(settings)), [settings]);
+  const slotsRef = useRef(slots);
+  slotsRef.current = slots;
+  const legendModels = useMemo(() => legendFor(slots), [slots]);
+
+  // A scene belongs to the runner it was attached to; a view that unmounts only detaches its own.
   const [sceneReady, setSceneReady] = useState(false);
-  const getState = useCallback(() => runtime.runner?.sceneState(useGame.getState().selectedId) ?? null, []);
+  const mainScene = useRef<IslandScene | null>(null);
+  const getState = useCallback(() => markedState(runtime.runner, slotsRef.current), []);
   const onScene = useCallback((scene: IslandScene | null) => {
-    if (runtime.runner) runtime.runner.scene = scene;
+    const r = runtime.runner;
+    if (scene) {
+      if (r) r.scene = scene;
+    } else if (r && r.scene === mainScene.current) r.scene = null;
+    mainScene.current = scene;
     setSceneReady(!!scene);
   }, []);
-  const labelFor = useCallback(
-    (p: { kind: "student" | "death"; id: string }): PickLabel | null => {
-      const s = runtime.runner?.match.byId.get(p.id);
+  const labelOn = useCallback(
+    (r: Runner | null | undefined, p: { kind: "student" | "death"; id: string }): PickLabel | null => {
+      const s = r?.match.byId.get(p.id);
       if (!s) return null;
       if (p.kind === "death" || !s.alive) {
         const time = formatClock(s.deathMs ?? 0);
@@ -310,6 +346,42 @@ function InGame() {
     },
     [nameOf, t],
   );
+  const labelFor = useCallback((p: { kind: "student" | "death"; id: string }) => labelOn(runtime.runner, p), [labelOn]);
+
+  // Two islands: the selector, and Both (one live scene per island).
+  const session = useSession((s) => s.session);
+  const view = session?.view ?? 1;
+  const both = view === "both";
+  const bothScenes = useRef<Partial<Record<1 | 2, IslandScene | null>>>({});
+  const bothIslands = useMemo(() => {
+    const isl = (island: 1 | 2) => ({
+      getState: () => markedState(currentSession()?.runner(island), slotsRef.current),
+      onScene: (scene: IslandScene | null) => {
+        const r = currentSession()?.runner(island);
+        if (r) {
+          if (scene) r.scene = scene;
+          else if (r.scene === bothScenes.current[island]) r.scene = null;
+        }
+        bothScenes.current[island] = scene;
+      },
+      labelFor: (p: { kind: "student" | "death"; id: string }) => labelOn(currentSession()?.runner(island), p),
+    });
+    return { 1: isl(1), 2: isl(2) } as const;
+  }, [labelOn]);
+  const liveSession: Session | null = session ? currentSession() : null;
+  const aliveOn = (island: 1 | 2) => liveSession?.runner(island).match.aliveCount() ?? 0;
+  const islands: TopBarIslands | null = session
+    ? {
+        view,
+        items: session.islands.map((i) => ({ island: i.island, alive: aliveOn(i.island), unseenDeaths: i.unseenDeaths })),
+        onView: (v) => currentSession()?.setView(v),
+      }
+    : null;
+
+  // Stop match: an in-page dialog; once confirmed the session is frozen and saved as incomplete.
+  const [stop, setStop] = useState<StopState | null>(null);
+  const stopped = stop !== null && stop !== "confirm";
+  const router = useRouter();
 
   const winner = winnerId ? students.find((s) => s.id === winnerId) ?? null : null;
   const departingName = hud?.departing ? nameOf(hud.departing) : undefined;
@@ -327,6 +399,20 @@ function InGame() {
 
   // One-time onboarding slip (remembered in localStorage).
   const selectedId = useGame((s) => s.selectedId);
+  const bothSelection: BothSelection | null =
+    both && liveSession && selectedId
+      ? {
+          id: selectedId,
+          name: nameOf(selectedId),
+          gender: liveSession.runner(1).match.byId.get(selectedId)?.gender ?? "boy",
+          islands: ([1, 2] as const).map((island) => {
+            const m = liveSession.runner(island).match;
+            const st = m.byId.get(selectedId);
+            const model = m.assignment?.byStudent[selectedId] ?? null;
+            return { island, slot: (model && slots.get(model)) || null, model: model ? (MODEL_BY_ID[model]?.label ?? model) : null, alive: !!st?.alive, kills: st?.kills ?? 0 };
+          }),
+        }
+      : null;
   const [onboard, setOnboard] = useState(false);
   useEffect(() => {
     if (hud?.phase !== "departure" && hud?.phase !== "play") return;
@@ -350,8 +436,8 @@ function InGame() {
   useEffect(() => {
     const sc = runtime.runner?.scene;
     if (phase === "ended" && reviewing) sc?.resetBeats();
-    else sc?.record(phase === "ended");
-  }, [phase, reviewing, sceneReady]);
+    else sc?.record(phase === "ended" && !stopped);
+  }, [phase, reviewing, sceneReady, stopped]);
 
   const photo = useUi((s) => s.photoMode);
   const bootSkipped = useUi((s) => s.bootSkipped);
@@ -359,7 +445,20 @@ function InGame() {
 
   return (
     <div className="flex h-full flex-col">
-      {hud && !photo && <TopBar hud={hud} model={settings.model} effort={settings.effort} aiEnabled={settings.aiEnabled} spendCap={settings.spendCapUsd} departingName={departingName} />}
+      {hud && (!photo || both) && (
+        <TopBar hud={hud} aiEnabled={settings.aiEnabled} departingName={departingName} islands={islands} onStop={() => setStop("confirm")} stopped={stopped} />
+      )}
+      {both ? (
+        <div className="min-h-0 flex-1">
+          <BothView
+            islands={([1, 2] as const).map((island) => ({ island, alive: aliveOn(island), legendModels, ...bothIslands[island] }))}
+            selection={bothSelection}
+            onPick={(id) => selectStudent(id)}
+            onOpen={(island) => currentSession()?.setView(island)}
+            onClear={() => selectStudent(null)}
+          />
+        </div>
+      ) : (
       <div className={photo ? "grid min-h-0 flex-1 grid-cols-1" : "grid min-h-0 flex-1 grid-cols-2"}>
         {/* Island */}
         <section className="relative min-h-0 border-r border-chalk/10 bg-room-950">
@@ -372,6 +471,7 @@ function InGame() {
             fit={{ padX: 80, padY: 100 }}
             keys
             boot={phase !== "opening" && !bootSkipped}
+            legendModels={legendModels}
             captionTop={
               <div className="flex w-full items-center justify-between whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.2em] text-chalk-mute">
                 <span>{t("game.chartTitle")}</span>
@@ -426,6 +526,7 @@ function InGame() {
           </section>
         )}
       </div>
+      )}
 
       <AnimatePresence>
         {phase === "ended" && stats && !reviewing && (
@@ -439,15 +540,29 @@ function InGame() {
             onRerun={() => rerun(settings)}
             onSelect={(id) => useGame.setState({ reviewing: true, selectedId: id })}
             onReview={() => useGame.setState({ reviewing: true })}
-            onNew={() => {
-              runtime.runner?.stop();
-              runtime.runner = null;
-              useGame.setState({ phase: "pregame", settings: null, hud: null, students: [], zones: [], stats: null, winnerId: null, reviewing: false });
-            }}
+            onNew={leaveMatch}
           />
         )}
       </AnimatePresence>
       {devOpen && <DevConsole />}
+      {stop && (
+        <StopDialog
+          state={stop}
+          onKeep={() => setStop(null)}
+          onConfirm={async () => {
+            setStop("saving");
+            setStop(await stopAndSave());
+          }}
+          onNew={() => {
+            setStop(null);
+            leaveMatch();
+          }}
+          onHome={() => {
+            leaveMatch();
+            router.push("/");
+          }}
+        />
+      )}
     </div>
   );
 }
