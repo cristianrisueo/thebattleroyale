@@ -2,10 +2,18 @@
  * Visual QA loop. Opens /playground and the live game (Watch without AI) at
  * 1440×900 and 1920×1080 and saves PNGs to shots/ (gitignored).
  *
- *   npx tsx scripts/shots.ts [--base http://localhost:3100] [--only playground|game] [--sections a,b]
+ *   npx tsx scripts/shots.ts [--base http://localhost:3100] [--only playground|game|parity] [--sections a,b]
+ *
+ * --only parity: every screen of docs/ux/prototype.html next to the app's
+ * version, as shots/<vp>/parity/<screen>-proto.png and <screen>-app.png. A bot
+ * match covers landing, paper, setup, opening, game and end; the lab, the
+ * character file and the Both view need model turns, so pass
+ * --replay <local:id|archive:id> to take them from a replayed session
+ * (without it they are shot from the bot match and named *-app-bots.png).
  */
 import { GAME } from "../src/config/game";
 import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
 import { chromium, type Page } from "playwright";
 
 const args = process.argv.slice(2);
@@ -16,6 +24,8 @@ const arg = (k: string, d: string) => {
 const BASE = arg("--base", "http://localhost:3100");
 const ONLY = arg("--only", "all");
 const SECTIONS = arg("--sections", "");
+const REPLAY = arg("--replay", "");
+const SCREENS = ["landing", "paper", "setup", "opening", "game", "both", "lab", "file", "archive", "end"] as const;
 const VIEWPORTS = arg("--vp", "1440x900,1920x1080")
   .split(",")
   .map((v) => v.split("x").map(Number) as [number, number]);
@@ -147,6 +157,83 @@ async function game(page: Page, dir: string) {
   }
 }
 
+
+async function parity(page: Page, base: string) {
+  const dir = `${base}/parity`;
+  mkdirSync(dir, { recursive: true });
+  const saved: string[] = [];
+  const shot = async (name: string) => {
+    await settle(page, 400);
+    await page.screenshot({ path: `${dir}/${name}.png` });
+    saved.push(name);
+  };
+  // The prototype, one anchor per screen.
+  const proto = `file://${resolve("docs/ux/prototype.html")}`;
+  for (const id of SCREENS) {
+    await page.goto(`${proto}#${id}`);
+    await settle(page, 700);
+    await page.screenshot({ path: `${dir}/${id}-proto.png` });
+  }
+  // Static routes.
+  for (const [id, path] of [["landing", "/"], ["paper", "/paper"], ["archive", "/archive"], ["setup", "/?play"]] as const) {
+    const res = await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
+    if (!res || res.status() >= 400) {
+      console.log(`  ${id}: ${path} answered ${res?.status() ?? "nothing"}, skipped`);
+      continue;
+    }
+    await settle(page, 1500);
+    await shot(`${id}-app`);
+  }
+  // A bot match: opening, game, end (and the model-only screens when no replay is given).
+  type BR = { seek: (ms: number) => void };
+  const seek = (ms: number) => page.evaluate((t) => (window as unknown as { __br: BR }).__br.seek(t), ms);
+  const click = async (name: RegExp, what: string) => {
+    const b = page.getByRole("button", { name }).first();
+    if (!(await b.count())) {
+      console.log(`  ${what}: no button ${name}, skipped`);
+      return false;
+    }
+    await b.click();
+    await page.waitForTimeout(900);
+    return true;
+  };
+  const modelScreens = async (suffix: string) => {
+    if (await click(/^lab$/i, "lab")) await shot(`lab-${suffix}`);
+    const student = page.locator("button[title$='open file']:visible").first();
+    if (await student.count()) {
+      await student.click();
+      await page.waitForTimeout(900);
+      await shot(`file-${suffix}`);
+      await page.keyboard.press("Escape");
+    } else console.log("  file: no student to open, skipped");
+    if (await click(/^game$/i, "game mode") && (await click(/^both$/i, "both"))) await shot(`both-${suffix}`);
+  };
+  await page.goto(`${BASE}/?play&shots=1`, { waitUntil: "networkidle" });
+  await settle(page, 1200);
+  if (await click(/watch without ai/i, "bot match")) {
+    await page.waitForTimeout(1300);
+    await shot("opening-app");
+    await page.keyboard.press("Escape");
+    await seek(75_000);
+    await page.waitForTimeout(1600);
+    await shot("game-app");
+    if (!REPLAY) await modelScreens("app-bots");
+    await click(/^game$/i, "game mode");
+    await seek(GAME.MATCH_MS + 10_000);
+    await page.waitForTimeout(6000);
+    await shot("end-app");
+  }
+  // Model screens from a replayed session.
+  if (REPLAY) {
+    await page.goto(`${BASE}/?play&replay=${encodeURIComponent(REPLAY)}`, { waitUntil: "networkidle" });
+    await settle(page, 1200);
+    await click(/check and replay|replay/i, "replay gate");
+    await page.waitForTimeout(12_000);
+    await modelScreens("app");
+  }
+  console.log(`  ${dir}: ${saved.length} app shots next to ${SCREENS.length} prototype screens (${saved.join(", ")})`);
+}
+
 async function main() {
   const browser = await chromium.launch();
   for (const [w, h] of VIEWPORTS) {
@@ -160,6 +247,7 @@ async function main() {
     });
     if (ONLY === "all" || ONLY === "playground") await playground(page, dir);
     if (ONLY === "all" || ONLY === "game") await game(page, dir);
+    if (ONLY === "parity") await parity(page, dir);
     await ctx.close();
   }
   await browser.close();
