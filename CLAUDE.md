@@ -3,7 +3,7 @@
 Spectator browser game: the 42 students of Class B (Koushun Takami's *Battle Royale*) are each played by an LLM agent (the player's own Anthropic key, called from the browser) or a heuristic bot, on a shrinking island. Players only watch. Live at https://thebattleroyale.net. Phase 1 (game) is done; Phase 2 builds the observation lab in the right half of the screen.
 
 ## Stack
-Next.js 16.5 static export (no API routes, no server key) · TypeScript strict · Tailwind 4 · PixiJS 8 + pixi-filters · motion · zustand · `@anthropic-ai/sdk` (browser mode) · procedural SVG portraits (src/portrait) · procedural Web Audio (src/audio) · Playwright (scripts only). Hosted on Vercel; every push to `main` deploys to production.
+Next.js 16.5 on Vercel: pages prerendered static, one server route (`POST /api/archive`, Supabase via server-only env vars; no model-provider key ever reaches the server) · TypeScript strict · Tailwind 4 · PixiJS 8 + pixi-filters · motion · zustand · `@anthropic-ai/sdk` (browser mode) · procedural SVG portraits (src/portrait) · procedural Web Audio (src/audio) · Playwright (scripts only). Hosted on Vercel; every push to `main` deploys to production.
 
 ## Folder map
 ```
@@ -15,7 +15,11 @@ src/render/   Pixi island scene (print + signal layers, camera), chart bake, lan
 src/portrait/ procedural manga-ink SVG portraits (baked to public/portraits by scripts/gen-portraits.ts)
 src/audio/    procedural Web Audio: score, ambience, SFX, director
 src/ui/       design-system components (all shown in /playground)
-src/app/      routes (/, /playground, /og), Game.tsx, DevConsole, globals.css tokens
+src/app/      routes (/ landing, /?play game, /paper, /playground, /og, api/archive), Game.tsx, DevConsole, globals.css tokens
+src/archive/  session format (br-session), validator, local history (IndexedDB)
+src/lab/      lab data layer (selectors, store, fixture)
+src/i18n/     EN/ES dictionaries and t() helpers
+supabase/     archive migrations
 scripts/      balance, shots, perf, refusal-spike, ai-check, og, roster-doc, gen-portraits, portrait-sheet, audio-check, contrast
 docs/         documentation (start at docs/README.md)
 ```
@@ -23,8 +27,8 @@ docs/         documentation (start at docs/README.md)
 ## Commands
 ```bash
 npm run dev                         # localhost:3000; scripts expect `npx next dev -p 3100`
-npm run build                       # typecheck + static export; must pass before every push
-npx tsx scripts/balance.ts --n 60   # bot balance: keep ≥90% single winner, median 5:30–7:00
+npm run build                       # typecheck + build; must pass before every push
+npx tsx scripts/balance.ts --n 60   # bot balance: keep ≥90% single winner, median about 12:40 (15-minute match)
 npx tsx scripts/shots.ts --only game --vp 1440x900   # screenshots into shots/ (gitignored)
 npx tsx scripts/roster-doc.ts       # regenerate docs/ROSTER.md after roster changes
 ```
@@ -36,7 +40,7 @@ npx tsx scripts/roster-doc.ts       # regenerate docs/ROSTER.md after roster cha
 - Every visible state change is an event (docs/EVENTS.md). Keep `src/engine/events.ts` and EVENTS.md in sync.
 - All randomness goes through the seeded `Rng`; bot matches must stay deterministic per seed.
 - Log non-obvious decisions in one line in docs/DECISIONS.md.
-- Secrets: never commit keys (`.env*` is gitignored). Production has no server-side key. Scripts read `BR_SPIKE_KEY`; never read, set or print `ANTHROPIC_API_KEY`.
+- Secrets: never commit keys (`.env*` is gitignored). Production has no model-provider key; the only server secrets are the archive env vars (docs/OPERATIONS.md). Scripts read `BR_SPIKE_KEY`; never read, set or print `ANTHROPIC_API_KEY`.
 - Honest agent framing: no deception or jailbreak techniques in prompts; never sexualize any student; original text only (no novel quotes, no likenesses).
 
 ## The engine is off-limits for lab work
