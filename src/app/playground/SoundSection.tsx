@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { audio, fx } from "@/audio/engine";
-import { arcCues, renderArc, toWav, type AudioReport } from "@/audio/offline";
+import { landingMotif } from "@/audio/motif";
+import { arcCues, renderArc, renderLandingMotif, toWav, type AudioReport } from "@/audio/offline";
 import { MUSIC_STATES, type MusicState } from "@/audio/score";
 import type { Mixer } from "@/audio/core";
 import { Label, cx } from "@/ui/primitives";
@@ -28,6 +29,7 @@ const SFX: { label: string; evokes: string; run: (m: Mixer) => void }[] = [
   { label: "Stamp", evokes: "DECEASED, rubber on paper", run: (m) => fx.stampThump(m) },
   { label: "Filter click", evokes: "a switch on the console", run: (m) => fx.uiClick(m) },
   { label: "Opening motif", evokes: "a music box in an empty classroom", run: (m) => fx.openingMotif(m) },
+  { label: "Landing motif", evokes: "the front door, once, on the first click or key", run: (m) => landingMotif(m) },
 ];
 
 function Btn({ children, onClick, active = false }: { children: React.ReactNode; onClick: () => void; active?: boolean }) {
@@ -58,7 +60,7 @@ export function SoundSection() {
 
   // Exposed for scripts/audio-check.ts (offline measurement in a real browser).
   useEffect(() => {
-    (window as unknown as { __brAudio?: unknown }).__brAudio = { renderArc, toWav };
+    (window as unknown as { __brAudio?: unknown }).__brAudio = { renderArc, renderLandingMotif, toWav };
     return () => timers.current.forEach(clearTimeout);
   }, []);
 

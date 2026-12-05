@@ -11,7 +11,7 @@ import { Wordmark } from "../TopBar";
 import { Label, Stamp, cx } from "../primitives";
 import { ButtonLink } from "./ButtonLink";
 import { ClassWall } from "./ClassWall";
-import { ARCHIVE_HREF, PLAY_HREF } from "./Landing";
+import { ARCHIVE_HREF, PLAY_HREF } from "./links";
 
 type Block = { p: TKey } | { figure: true } | { results: true };
 

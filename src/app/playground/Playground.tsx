@@ -540,7 +540,7 @@ export default function Playground() {
         <LanguageAndModels />
       </Section>
 
-      <Section id="landing" title="Landing & paper" note="the front door at / (switch, two sides, three facts, BEGIN THE PROGRAM, archive, paper link) · the paper at /paper: dilemma figure and the Results, live empty state (archive not wired yet)">
+      <Section id="landing" title="Landing & paper" note="the front door at / (switch, two sides, three facts, BEGIN THE PROGRAM, archive, paper link) · the paper at /paper: dilemma figure and the Results, live empty state (archive not wired yet) · top bar speaker: pending pulse until the first gesture (only the real / listens for it and plays the landing motif; the motif is in Sound below)">
         <div className="flex flex-col gap-6">
           <div className="h-[860px] overflow-hidden border border-chalk/10">
             <Landing />

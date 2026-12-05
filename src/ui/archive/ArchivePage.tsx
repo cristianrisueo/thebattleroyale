@@ -20,7 +20,7 @@ import { assignModelSlots, type ModelSlot } from "@/render/modelShapes";
 import { modelLabel } from "../lab/LabPanel";
 import { ClassWall } from "../landing/ClassWall";
 import { ButtonLink } from "../landing/ButtonLink";
-import { PLAY_HREF } from "../landing/Landing";
+import { PLAY_HREF } from "../landing/links";
 import { LangSwitch } from "../LangSwitch";
 import { ModelGlyph } from "../ModelGlyph";
 import { Label, cx } from "../primitives";

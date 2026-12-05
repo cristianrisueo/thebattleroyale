@@ -4,6 +4,7 @@
 
 import { Ambience } from "./ambience";
 import { Mixer } from "./core";
+import { landingMotif } from "./motif";
 import { Score, type MusicState } from "./score";
 import * as fx from "./sfx";
 
@@ -143,6 +144,56 @@ export async function renderArc(seconds = 60, ending: "winner" | "none" = "winne
     nans,
     tailRmsDb: db(tailRms),
     tailDecays: tailRms < 0.001,
+  };
+  return { report, buffer };
+}
+
+export interface MotifReport {
+  peakDb: number;
+  /** RMS over the audible part. */
+  rmsDb: number;
+  /** Seconds from the start until the last sample above −60 dBFS. */
+  audibleSeconds: number;
+  dcOffset: [number, number];
+  nans: number;
+  tailDecays: boolean;
+}
+
+/** Render the landing motif alone at the default volume and measure it. Browser only. */
+export async function renderLandingMotif(sampleRate = 44100): Promise<{ report: MotifReport; buffer: AudioBuffer }> {
+  const total = 6;
+  const ctx = new OfflineAudioContext(2, Math.ceil(total * sampleRate), sampleRate);
+  const m = new Mixer(ctx);
+  m.virtualNow = 0;
+  m.bus.master.gain.value = 0.6 * 0.6 * 1.25; // the default volume (0.6, squared curve), as in renderArc
+  landingMotif(m, { at: 0 });
+  const buffer = await ctx.startRendering();
+  const L = buffer.getChannelData(0), R = buffer.getChannelData(1);
+  let peak = 0, nans = 0, dcL = 0, dcR = 0, last = 0;
+  for (let i = 0; i < L.length; i++) {
+    const a = L[i], b = R[i];
+    if (!Number.isFinite(a) || !Number.isFinite(b)) {
+      nans++;
+      continue;
+    }
+    const x = Math.max(Math.abs(a), Math.abs(b));
+    peak = Math.max(peak, x);
+    if (x > 0.001) last = i;
+    dcL += a;
+    dcR += b;
+  }
+  let sum = 0;
+  for (let i = 0; i <= last; i++) sum += (L[i] * L[i] + R[i] * R[i]) / 2;
+  let tsum = 0;
+  const tailStart = Math.floor((total - 1) * buffer.sampleRate);
+  for (let i = tailStart; i < L.length; i++) tsum += (L[i] * L[i] + R[i] * R[i]) / 2;
+  const report: MotifReport = {
+    peakDb: db(peak),
+    rmsDb: db(Math.sqrt(sum / Math.max(1, last + 1))),
+    audibleSeconds: last / buffer.sampleRate,
+    dcOffset: [dcL / L.length, dcR / L.length],
+    nans,
+    tailDecays: Math.sqrt(tsum / Math.max(1, L.length - tailStart)) < 0.001,
   };
   return { report, buffer };
 }

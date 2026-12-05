@@ -1,6 +1,8 @@
 // Offline audio measurement: renders the 60 s match arc in a real browser
 // (OfflineAudioContext, via /playground) and reports peak, RMS, DC offset,
 // NaNs and whether the tail decays after every source stops (no feedback).
+// Then renders the landing motif alone: quiet (peak ≤ −12 dBFS), audible for
+// at most LANDING_MOTIF_SECONDS (3 s, last sample above −60 dBFS), no NaN, no DC.
 // Writes WAVs to shots/audio/ for listening.
 // Usage: npx tsx scripts/audio-check.ts [--base http://localhost:3100]
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -32,6 +34,21 @@ mkdirSync("shots/audio", { recursive: true });
       `${ending.padEnd(7)} peak ${r.peakDb.toFixed(2)} dBFS · RMS ${r.rmsDb.toFixed(1)} dBFS · max400ms ${r.maxShortRmsDb.toFixed(1)} · DC ${r.dcOffset.map((d) => d.toExponential(1)).join("/")} · NaN ${r.nans} · tail ${r.tailRmsDb.toFixed(1)} dB ${r.tailDecays ? "decays" : "FEEDBACK"} → ${pass ? "PASS" : "FAIL"}`,
     );
   }
+  const motif = await p.evaluate(async () => {
+    const A = (window as unknown as { __brAudio: { renderLandingMotif: () => Promise<{ report: unknown; buffer: AudioBuffer }>; toWav: (b: AudioBuffer) => Uint8Array } }).__brAudio;
+    const { report, buffer } = await A.renderLandingMotif();
+    const wav = A.toWav(buffer);
+    let bin = "";
+    for (let i = 0; i < wav.length; i += 0x8000) bin += String.fromCharCode(...wav.subarray(i, i + 0x8000));
+    return { report, wav: btoa(bin) };
+  });
+  writeFileSync("shots/audio/landing-motif.wav", Buffer.from(motif.wav, "base64"));
+  const mr = motif.report as { peakDb: number; rmsDb: number; audibleSeconds: number; dcOffset: [number, number]; nans: number; tailDecays: boolean };
+  const mpass = mr.peakDb <= -12 && mr.audibleSeconds <= 3 && mr.nans === 0 && Math.abs(mr.dcOffset[0]) < 1e-3 && Math.abs(mr.dcOffset[1]) < 1e-3 && mr.tailDecays;
+  ok &&= mpass;
+  console.log(
+    `motif   peak ${mr.peakDb.toFixed(2)} dBFS · RMS ${mr.rmsDb.toFixed(1)} dBFS · audible ${mr.audibleSeconds.toFixed(2)} s · DC ${mr.dcOffset.map((d) => d.toExponential(1)).join("/")} · NaN ${mr.nans} · ${mr.tailDecays ? "decays" : "FEEDBACK"} → ${mpass ? "PASS" : "FAIL"}`,
+  );
   await b.close();
   process.exit(ok ? 0 : 1);
 })();

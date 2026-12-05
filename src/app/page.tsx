@@ -6,8 +6,8 @@ import Game from "./Game";
 // "/" is the landing page; BEGIN THE PROGRAM opens the game at "/?play".
 export default function Home() {
   return (
-    <Suspense fallback={<Landing />}>
-      <Front landing={<Landing />} game={<Game />} />
+    <Suspense fallback={<Landing liveSound />}>
+      <Front landing={<Landing liveSound />} game={<Game />} />
     </Suspense>
   );
 }

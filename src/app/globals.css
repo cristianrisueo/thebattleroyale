@@ -243,6 +243,15 @@ select.field {
   .pa-flicker, .on-air-dot { animation: none; }
 }
 
+/* Landing speaker: sound is on but waits for the first gesture; a slow, faint breath. */
+@keyframes sound-pending {
+  50% { opacity: 0.45; }
+}
+.sound-pending { animation: sound-pending 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .sound-pending { animation: none; }
+}
+
 /* Volume slider: a thin chalk rule with a square thumb. */
 .sound-slider { appearance: none; height: 14px; background: transparent; cursor: pointer; }
 .sound-slider::-webkit-slider-runnable-track {

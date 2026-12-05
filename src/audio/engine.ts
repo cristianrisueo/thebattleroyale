@@ -1,5 +1,6 @@
 // The live audio engine: one AudioContext for the page, created on the first
-// BEGIN / WATCH click (browsers only allow audio after a gesture). Owns the
+// BEGIN / WATCH click, or on the landing's first gesture for its motif
+// (browsers only allow audio after a gesture). Owns the
 // mixer, the ambience and the score, the user's sound settings (localStorage),
 // ducking for the PA, and fading on tab visibility changes.
 
@@ -77,8 +78,11 @@ class AudioEngine {
 
   // ───────── lifecycle ─────────
 
-  /** Create/resume the context. Must be called from a user gesture (BEGIN / WATCH, the speaker toggle). */
-  unlock() {
+  /**
+   * Create/resume the context. Must be called from a user gesture (BEGIN / WATCH, the speaker toggle).
+   * `ambience: false` (the landing motif) leaves the island ambience off; a later plain unlock starts it.
+   */
+  unlock({ ambience = true }: { ambience?: boolean } = {}) {
     if (typeof window === "undefined") return;
     if (!this.ctx) {
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -86,13 +90,29 @@ class AudioEngine {
       this.ctx = new Ctor({ latencyHint: "playback" });
       this.mixer = new Mixer(this.ctx);
       this.mixer.bus.master.gain.value = 0.0001;
-      this.amb = new Ambience(this.mixer);
-      this.amb.start(this.ctx.currentTime + 0.05, 4);
       document.addEventListener("visibilitychange", this.onVisibility);
       this.timer = setInterval(() => this.tick(), 100);
     }
+    if (ambience && !this.amb && this.mixer) {
+      this.amb = new Ambience(this.mixer);
+      this.amb.start(this.ctx.currentTime + 0.05, 4);
+    }
     if (this.ctx.state === "suspended") void this.ctx.resume();
-    this.applyVolume(0.6);
+    this.applyVolume(this.amb ? 0.6 : 0.05);
+  }
+
+  /** Resolves true once the context runs (after unlock), false if it does not within `ms`. */
+  async whenRunning(ms = 2000): Promise<boolean> {
+    const c = this.ctx;
+    if (!c) return false;
+    if (c.state !== "running") {
+      try {
+        await Promise.race([c.resume(), new Promise((r) => setTimeout(r, ms))]);
+      } catch {
+        /* not allowed yet */
+      }
+    }
+    return c.state === "running";
   }
 
   get ready() {
