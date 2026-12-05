@@ -1,15 +1,14 @@
 "use client";
 
-// The landing's speaker and its one short motif. Browsers allow audio only
+// The landing's one short motif (no speaker here: mute lives in the game's top bar). Browsers allow audio only
 // after a real gesture (click, key, touch; not mouse movement or scroll), so
 // nothing touches Web Audio until the first pointerdown or keydown. Then: if
 // that gesture was on the speaker, it only toggles mute; if sound is off,
 // nothing plays; otherwise the context is unlocked inside the gesture and the
 // motif module is loaded on demand and played once.
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { audio } from "@/audio/engine";
-import { SoundControls } from "../SoundControls";
 
 /** The first gesture has happened. Module scope: at most once per page load. */
 let gestured = false;
@@ -18,7 +17,6 @@ let gestured = false;
 const NAV_KEYS = new Set(["Tab", "Shift", "Escape"]);
 
 export function LandingSound({ live = false }: { live?: boolean }) {
-  const [pending, setPending] = useState(!gestured);
 
   useEffect(() => {
     if (!live || gestured) return;
@@ -32,7 +30,6 @@ export function LandingSound({ live = false }: { live?: boolean }) {
       if (gestured) return;
       gestured = true;
       stop();
-      setPending(false);
       if (target instanceof Element && target.closest("[data-sound-controls]")) return; // the speaker: toggle only
       const s = audio.get();
       if (!s.enabled || s.volume <= 0) return;
@@ -60,5 +57,5 @@ export function LandingSound({ live = false }: { live?: boolean }) {
     return stop;
   }, [live]);
 
-  return <SoundControls compact pending={pending} unlockOnToggle={false} />;
+  return null;
 }

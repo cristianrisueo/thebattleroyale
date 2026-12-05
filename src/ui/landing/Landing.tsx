@@ -25,12 +25,10 @@ export function Landing({ className, liveSound = false }: { className?: string; 
       <ClassWall className="absolute inset-0" />
       <div className="no-scrollbar relative h-full overflow-y-auto">
         <header className="flex items-center justify-between gap-3 px-[max(16px,4vw)] py-4">
-          {/* Below 560px the kanji gives way so the speaker and the language switch fit on one row. */}
+          {/* Below 560px the kanji gives way so the language switch stays inside the viewport. */}
           <Wordmark className="min-w-0 max-[560px]:[&>:last-child]:hidden" />
-          <div className="flex shrink-0 items-center gap-2.5">
-            <LandingSound live={liveSound} />
-            <LangSwitch size="md" />
-          </div>
+          <LangSwitch size="md" />
+          <LandingSound live={liveSound} />
         </header>
 
         <div className="mx-auto max-w-[860px] px-4 pb-10 pt-[clamp(16px,4vh,56px)] text-center">
