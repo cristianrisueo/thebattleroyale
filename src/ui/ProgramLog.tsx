@@ -152,6 +152,7 @@ export function ProgramLog({
   h,
   initialFilter = "all",
   animateNew = true,
+  island,
 }: {
   log: MatchLog;
   version: number;
@@ -163,6 +164,8 @@ export function ProgramLog({
   h: SegHandlers;
   initialFilter?: LogFilter;
   animateNew?: boolean;
+  /** Two-island sessions: the title names the island ("Program Log · Island 2"). */
+  island?: 1 | 2;
 }) {
   const [filter, setFilter] = useState<LogFilter>(initialFilter);
   const listRef = useRef<HTMLDivElement>(null);
@@ -172,7 +175,7 @@ export function ProgramLog({
   const [baseline] = useState(() => (animateNew ? log.lastKey : Infinity));
   const [unseen, setUnseen] = useState(0);
   const t = useT();
-  const title = t("log.title");
+  const title = island ? `${t("log.title")} · ${t("topbar.island", { n: island })}` : t("log.title");
 
   const shown = useMemo(() => {
     const out: LogEntry[] = [];

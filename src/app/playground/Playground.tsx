@@ -72,7 +72,7 @@ function ClientOnly({ children, h = 780 }: { children: ReactNode; h?: number }) 
 
 const pgHandlers = (): SegHandlers => ({ nameOf: (id) => displayName(id), onSelect: () => {}, onSector: () => {} });
 
-function LogFrame({ at, filter = "all", label, coalesced = false }: { at: number; filter?: LogFilter; label: string; coalesced?: boolean }) {
+function LogFrame({ at, filter = "all", label, coalesced = false, island }: { at: number; filter?: LogFilter; label: string; coalesced?: boolean; island?: 1 | 2 }) {
   const sim = useMemo(() => simulate(at, coalesced), [at, coalesced]);
   const { m, log } = sim;
   return (
@@ -90,6 +90,7 @@ function LogFrame({ at, filter = "all", label, coalesced = false }: { at: number
           h={pgHandlers()}
           initialFilter={filter}
           animateNew={false}
+          island={island}
         />
       </div>
     </div>
@@ -684,6 +685,9 @@ export default function Playground() {
           </ClientOnly>
           <ClientOnly>
             <LogFrame at={360_000} label="Busy mid-game · 6:00" />
+          </ClientOnly>
+          <ClientOnly>
+            <LogFrame at={360_000} island={2} label="Two islands · the title names the island" />
           </ClientOnly>
           <ClientOnly>
             <LogFrame at={420_000} filter="deaths" coalesced label="Coalesced deaths · 9 collars in E5 within 1 s · click + to list the names" />
