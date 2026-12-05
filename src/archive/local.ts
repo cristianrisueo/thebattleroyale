@@ -20,7 +20,9 @@ export type ArchiveState =
   | { status: "local_only" }
   /** Complete and not uploaded yet (or the upload failed and can be retried). */
   | { status: "pending"; error?: string }
-  | { status: "uploaded"; archiveId: string; at: string };
+  | { status: "uploaded"; archiveId: string; at: string }
+  /** The archive refused it for good (invalid, does not replay): kept here, never retried. */
+  | { status: "rejected"; reason: string };
 
 export interface SessionSummary {
   id: string;

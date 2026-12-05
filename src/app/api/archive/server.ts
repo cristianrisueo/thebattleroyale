@@ -1,8 +1,13 @@
-// Server-only helpers for the archive API: env, IP hashing and the Supabase
-// REST call. Never logs or returns a key, the IP or the request body.
+// Server-only helpers for the archive API: env, IP hashing, upload checks and
+// the Supabase REST calls. Never logs or returns a key, the IP or a request body.
 import "server-only";
-import { createHash, createHmac } from "node:crypto";
+import { createHmac } from "node:crypto";
+import type { ArchiveEntry, ArchiveList, ArchiveListItem } from "@/archive/api";
+import { summarizeSession, type AggregateInput, type ArchiveSummary, type StoredFinding } from "@/archive/aggregate";
+import { sessionId } from "@/archive/format";
 import type { ArchiveSession } from "@/archive/schema";
+import { ENGINE_VERSION } from "@/engine/version";
+import { replayLog } from "@/engine/replay";
 
 /** Accepted uploads per IP hash. A match lasts about 15 minutes, so this leaves room for retries. */
 export const RATE_LIMIT = { perHour: 6, perDay: 24 } as const;
@@ -34,13 +39,30 @@ export function hashIp(ip: string, salt: string): string {
   return createHmac("sha256", salt).update(ip).digest("hex");
 }
 
-export function contentHash(json: string): string {
-  return createHash("sha256").update(json).digest("hex");
-}
-
 function authHeaders(key: string): Record<string, string> {
   // New-style secret keys (sb_secret_…) go only in `apikey`; legacy JWT keys also as a bearer token.
   return key.startsWith("sb_") ? { apikey: key } : { apikey: key, Authorization: `Bearer ${key}` };
+}
+
+// ───────── Upload ─────────
+
+export type Verification = { verified: true } | { verified: false; reason: "other_engine" } | { rejected: string };
+
+/**
+ * Replays every island from seed + recorded decisions and requires the same
+ * log back, event for event. A forged or edited log does not replay, so this
+ * is the archive's guard against fabricated sessions. A session from another
+ * engine version cannot be checked: it is stored unverified and left out of the
+ * aggregates.
+ */
+export function verifyByReplay(session: ArchiveSession): Verification {
+  const v = session.engineVersion ?? null;
+  if (v !== null && v !== ENGINE_VERSION) return { verified: false, reason: "other_engine" };
+  for (let i = 0; i < session.islands.length; i++) {
+    const r = replayLog(session.islands[i].events);
+    if (!r.exact) return { rejected: `islands[${i}]: the log does not replay from its seed and decisions (first difference at event ${r.divergence?.index ?? "?"})` };
+  }
+  return { verified: true };
 }
 
 export type InsertResult =
@@ -49,7 +71,11 @@ export type InsertResult =
   | { kind: "rate_limited" }
   | { kind: "error"; status: number };
 
-export async function insertSession(env: ArchiveEnv, ipHash: string, session: ArchiveSession, normalizedJson: string): Promise<InsertResult> {
+export async function insertSession(env: ArchiveEnv, ipHash: string, session: ArchiveSession, verified: boolean): Promise<InsertResult & { summary?: ArchiveSummary }> {
+  const summary = summarizeSession(session);
+  const { quality: _q, ...stored } = session;
+  void _q;
+  const json = JSON.stringify(stored);
   const row = {
     schema_version: session.schemaVersion,
     seed: session.seed,
@@ -58,8 +84,19 @@ export async function insertSession(env: ArchiveEnv, ipHash: string, session: Ar
     config: session.config,
     assignment: session.islands.map((i) => i.assignment),
     events: session.islands.map((i) => i.events),
-    content_hash: contentHash(normalizedJson),
-    size_bytes: Buffer.byteLength(normalizedJson),
+    // Same id as the local history (src/archive/format.ts): content without createdAt or quality.
+    content_hash: await sessionId(session),
+    size_bytes: Buffer.byteLength(json),
+    metrics: summary,
+    metrics_version: summary.metricsVersion,
+    engine_version: session.engineVersion ?? null,
+    profile_version: summary.profileVersion,
+    main_finding: summary.mainFinding,
+    cost_usd: summary.costUsd,
+    duration_ms: summary.durationsMs,
+    winners: summary.winners,
+    quality_share: summary.quality.share,
+    replay_verified: verified,
   };
   const res = await fetch(`${env.url}/rest/v1/rpc/archive_insert_session`, {
     method: "POST",
@@ -73,5 +110,137 @@ export async function insertSession(env: ArchiveEnv, ipHash: string, session: Ar
   if (!r) return { kind: "error", status: 502 };
   if (r.rate_limited) return { kind: "rate_limited" };
   if (!r.session_id) return { kind: "error", status: 502 };
-  return r.created ? { kind: "created", id: r.session_id } : { kind: "duplicate", id: r.session_id };
+  return r.created ? { kind: "created", id: r.session_id, summary } : { kind: "duplicate", id: r.session_id, summary };
+}
+
+// ───────── Read ─────────
+
+async function rest<T>(env: ArchiveEnv, path: string): Promise<{ ok: true; data: T } | { ok: false; status: number }> {
+  const res = await fetch(`${env.url}/rest/v1/${path}`, { headers: { ...authHeaders(env.serviceKey), Accept: "application/json" }, cache: "no-store" });
+  if (!res.ok) return { ok: false, status: res.status };
+  return { ok: true, data: (await res.json()) as T };
+}
+
+const LIST_COLUMNS = "id,created_at,seed,models,island_count,cost_usd,main_finding,quality_share,duration_ms,winners,engine_version,metrics_version,profile_version,replay_verified";
+
+interface ListRow {
+  id: string;
+  created_at: string;
+  seed: string;
+  models: string[];
+  island_count: number;
+  cost_usd: number | string | null;
+  main_finding: StoredFinding | null;
+  quality_share: number | null;
+  duration_ms: number[] | null;
+  winners: string[] | null;
+  engine_version: number | null;
+  metrics_version: number | null;
+  profile_version: number | null;
+  replay_verified: boolean;
+}
+
+const num = (x: number | string | null) => (x === null ? null : Number(x));
+
+function listItem(r: ListRow): ArchiveListItem {
+  return {
+    id: r.id,
+    createdAt: r.created_at,
+    seed: r.seed,
+    models: r.models,
+    islandCount: r.island_count,
+    costUsd: num(r.cost_usd),
+    mainFinding: r.main_finding,
+    qualityShare: r.quality_share,
+    durationsMs: r.duration_ms ?? [],
+    // Stored as "" for "no winner" (text[] has no nulls from JSON here).
+    winners: (r.winners ?? []).map((w) => w || null),
+    engineVersion: r.engine_version,
+    metricsVersion: r.metrics_version,
+    profileVersion: r.profile_version,
+    replayVerified: r.replay_verified,
+  };
+}
+
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** A cursor is only ever a timestamp and a uuid, so it cannot inject PostgREST syntax. */
+export function parseCursor(c: string): { t: string; id: string } | null {
+  const [t, id] = c.split("|");
+  if (!t || !id || !UUID.test(id) || !/^[0-9T:.+\- ]{10,40}$/.test(t) || Number.isNaN(Date.parse(t))) return null;
+  return { t, id };
+}
+
+/** Cursor: "<created_at>|<id>" of the last row of the previous page. */
+export async function listSessions(env: ArchiveEnv, opts: { model?: string; limit: number; before?: string }): Promise<ArchiveList | null> {
+  const q = new URLSearchParams({ select: LIST_COLUMNS, order: "created_at.desc,id.desc", limit: String(opts.limit + 1) });
+  if (opts.model) q.set("models", `cs.{${opts.model}}`);
+  if (opts.before) {
+    const c = parseCursor(opts.before);
+    if (!c) return null;
+    q.set("or", `(created_at.lt."${c.t}",and(created_at.eq."${c.t}",id.lt.${c.id}))`);
+  }
+  const r = await rest<ListRow[]>(env, `archive_sessions?${q}`);
+  if (!r.ok) return null;
+  const rows = r.data.slice(0, opts.limit);
+  const last = rows.at(-1);
+  return { items: rows.map(listItem), next: r.data.length > opts.limit && last ? `${last.created_at}|${last.id}` : null };
+}
+
+interface EntryRow extends ListRow {
+  schema_version: number;
+  config: ArchiveSession["config"];
+  assignment: ArchiveSession["islands"][number]["assignment"][];
+  events: ArchiveSession["islands"][number]["events"][];
+  metrics: ArchiveSummary | null;
+}
+
+export async function getSession(env: ArchiveEnv, id: string): Promise<ArchiveEntry | null | "error"> {
+  const q = new URLSearchParams({ select: `${LIST_COLUMNS},schema_version,config,assignment,events,metrics`, id: `eq.${id}`, limit: "1" });
+  const r = await rest<EntryRow[]>(env, `archive_sessions?${q}`);
+  if (!r.ok) return "error";
+  const row = r.data[0];
+  if (!row) return null;
+  const item = listItem(row);
+  return {
+    id: item.id,
+    createdAt: item.createdAt,
+    engineVersion: item.engineVersion,
+    metricsVersion: item.metricsVersion,
+    profileVersion: item.profileVersion,
+    replayVerified: item.replayVerified,
+    quality: row.metrics?.quality ?? null,
+    mainFinding: item.mainFinding,
+    costUsd: item.costUsd,
+    session: {
+      format: "br-session",
+      schemaVersion: 1,
+      seed: row.seed,
+      config: row.config,
+      islands: row.events.map((events, k) => ({ assignment: row.assignment[k], events })),
+      createdAt: row.created_at,
+      engineVersion: row.engine_version,
+    },
+  };
+}
+
+/** Summaries of replay-verified sessions of one metrics and profile version. */
+export async function aggregateRows(env: ArchiveEnv, metricsVersion: number, profileVersion: number): Promise<AggregateInput[] | null> {
+  const out: AggregateInput[] = [];
+  const page = 500;
+  for (let offset = 0; ; offset += page) {
+    const q = new URLSearchParams({
+      select: "metrics",
+      replay_verified: "is.true",
+      metrics_version: `eq.${metricsVersion}`,
+      profile_version: `eq.${profileVersion}`,
+      order: "created_at.asc,id.asc",
+      limit: String(page),
+      offset: String(offset),
+    });
+    const r = await rest<{ metrics: ArchiveSummary | null }[]>(env, `archive_sessions?${q}`);
+    if (!r.ok) return null;
+    for (const x of r.data) if (x.metrics) out.push(x.metrics);
+    if (r.data.length < page) return out;
+  }
 }
