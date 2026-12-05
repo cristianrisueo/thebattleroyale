@@ -7,7 +7,7 @@ Requirements: Node.js 20.9+ (Next.js 16 minimum; developed on 22) and npm.
 ```bash
 npm install
 npm run dev               # http://localhost:3000
-npm run build             # typecheck + static export to out/ (must pass before every push)
+npm run build             # typecheck + production build (pages prerendered, /api/archive on demand); must pass before every push
 npm run lint              # eslint
 ```
 
@@ -36,6 +36,8 @@ Run with `npx tsx <script> [flags]`.
 | `scripts/perf.ts` | Frame-rate probe: live no-AI match in Chromium with the GPU, average fps and 1% low over 10 s windows at 2:00 and 5:30, plus scene CPU per frame (results in [RETRO.md](RETRO.md)). | `[viewports] [photo\|nopost\|nopanel]` · `DPR=1` · `BASE=` | dev server |
 | `scripts/profile.ts` | Renderer profiler: CDP tracing and JS sampling of the live match, draw calls and texture uploads per frame, with ablations (`base res1 res15 noaa nopost nopanel photo nofog nosea noprint nozones nosignal notext empty stopped …`). Findings in [RETRO.md](RETRO.md). | ablations as args · `DPR=` `WAIT=` `TOPN=` `NOREBAKE=1` `CHANNEL=` `BASE=` `JS=1` | dev server |
 | `scripts/build-worker.mjs` | Bundles the chart-bake worker (`src/render/bake.worker.ts`) with esbuild into `public/workers/bake.js` (gitignored). Runs automatically as `predev` and `prebuild`. | — | nothing |
+| `scripts/archive-check.ts` | Builds fixture sessions from real headless bot matches (1 island and 2 islands), runs the shared validator (`src/archive/schema.ts`) on them and on 12 malformed variants. With `--base` it also posts them to `POST /api/archive`: valid ones expect 201 (and 200 `duplicate` on a repeat), malformed ones 400. Each run uses a fresh seed. | `--base https://<deployment>` · `--seed S` | nothing; `--base` needs a deployment with the archive env vars, and `VERCEL_AUTOMATION_BYPASS_SECRET` in your shell for protected previews |
+| `scripts/archive-provision.ts` | Idempotent archive provisioning: finds or creates the Supabase project, applies `supabase/migrations/*.sql`, checks RLS and that the public key cannot read or write, and sets the three Vercel env vars. See [Global archive](#global-archive-supabase). | `--skip-vercel` · `--org <slug>` | `SUPABASE_ACCESS_TOKEN`, logged-in Vercel CLI |
 | `scripts/contrast.ts` | Checks the map signal color against every chart fill (≥ 4.5:1 directly or through the ink keyline). | — | nothing |
 
 ## Environment variables
@@ -44,15 +46,39 @@ Run with `npx tsx <script> [flags]`.
 |---|---|---|
 | `BR_SPIKE_KEY` | your shell only | Anthropic key for `refusal-spike.ts` and `ai-check.ts`. Never printed, logged or written to a file. |
 | `ANTHROPIC_API_KEY` | — | Not used by this project. Reserved for Claude Code; scripts must never read, set or print it. |
+| `SUPABASE_URL` | Vercel (Production, Preview), sensitive | Base URL of the Supabase project that holds the global archive. Server only. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Vercel (Production, Preview), sensitive | Supabase secret API key (`vercel_archive_api`, a new-style secret key) used only by `POST /api/archive`. Server only; never `NEXT_PUBLIC_`. |
+| `ARCHIVE_IP_SALT` | Vercel (Production, Preview), sensitive | 32 random bytes (hex). HMAC salt for the uploader IP hash used by the rate limit. |
+| `SUPABASE_ACCESS_TOKEN` | your shell only | Supabase personal access token for `archive-provision.ts` (Management API). Never printed. |
+| `VERCEL_AUTOMATION_BYPASS_SECRET` | your shell only | Vercel "Protection Bypass for Automation" secret, so `archive-check.ts` can reach protected preview deployments. Never printed. |
 
-Production has **no** environment variables and no server-side key: players paste their own key in the browser. `.env*` is gitignored; never commit a key.
+There is still no model-provider key on the server: players paste their own keys in the browser. The only server secrets are the three archive variables above. `.env*` is gitignored; never commit a key. Sensitive Vercel variables cannot be read back (`vercel env ls` shows names only) and are not available to `vercel dev`/Development, so locally `POST /api/archive` validates and then answers 503 `archive_unavailable`.
 
 ## Deploy (Vercel)
 
 - Project `cristianrisueo/thebattleroyale` on Vercel, connected to GitHub `cristianrisueo/thebattleroyale`. **Every push to `main` deploys to production**; there is no CI and no test suite, so run `npm run build` before pushing.
-- `vercel.json` pins `framework: "nextjs"` (without it the first deploy failed with "Output Directory public is empty"). `next.config.ts` sets `output: "export"`, unoptimized images, `devIndicators: false`.
+- `vercel.json` pins `framework: "nextjs"` (without it the first deploy failed with "Output Directory public is empty") and `regions: ["fra1"]`, so the archive function runs next to the Supabase database in Frankfurt. `next.config.ts` sets unoptimized images and `devIndicators: false`. Since the Lab (BRLAB-4) the app is no longer a static export: pages are still prerendered, and `/api/archive` is a Node.js function.
 - Check deployments: `npx vercel@latest ls thebattleroyale` (the CLI is not installed globally). Roll back by promoting an earlier deployment in the Vercel dashboard or with `npx vercel@latest promote <url>`.
 - After a deploy, verify: `curl -I https://thebattleroyale.net` (200), `curl -I https://www.thebattleroyale.net` (308 → apex), `/og.png` and `/icon.svg` (200), then `npx tsx scripts/shots.ts --base https://thebattleroyale.net --only game` for a full no-AI match.
+
+## Global archive (Supabase)
+
+Finished sessions go to `POST /api/archive` (`src/app/api/archive/route.ts`), which validates them with `src/archive/schema.ts` and stores them in Supabase.
+
+- **Project:** `thebattleroyale`, region `eu-central-1` (Frankfurt), created by `scripts/archive-provision.ts` through the Management API. The database password was generated at creation, never printed and not stored anywhere: nothing needs it. If you ever need direct Postgres access, reset it in the dashboard (Project Settings, Database).
+- **Schema:** `supabase/migrations/*.sql`, written to be idempotent and applied in order by the provisioning script (Management API `database/query`). Tables `archive_sessions` (one row per session: config, seed, models, assignment and event log per island, schema version, metrics filled later, content hash, size, `created_at`) and `archive_submissions` (salted IP hash + time, purged after 3 days by the pg_cron job `archive-purge-ip-hashes` and on every insert). Function `archive_insert_session()` does the rate check and insert atomically.
+- **Access:** RLS on for both tables, no policies, and no grants for `anon`/`authenticated`: the public key can neither read nor write. Only the service (secret) key can call `archive_insert_session()`. The provisioning script checks this every run.
+- **API contract:** body is the session JSON (`format: "br-session"`, `schemaVersion: 1`), plain or `Content-Encoding: gzip`. Max 4 MB as sent and 24 MB after gunzip, 60 000 events per island, 4 000 characters per string. Checks: format and version, catalog models (1 to 4, one island for 1–2 models, two for 3–4), 42 students in every assignment, `match_start` and `match_end`, contiguous `seq`, non-decreasing `t`, departures and deaths at most once per student, no action after death, end reason consistent with the death count, island 2 rotated, and no string that looks like an API key. Responses: 201 `{id}`, 200 `{id, duplicate: true}` for identical content, 400 `{error, details}`, 413, 415, 429 (6 per hour and 24 per day per IP), 502, 503.
+- **Provision or re-check:** `SUPABASE_ACCESS_TOKEN=… npx tsx scripts/archive-provision.ts` from the repo root, with the Vercel CLI logged in and the project linked. Every step is safe to run again: it reuses the project and the key, re-applies the idempotent migrations, overwrites `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` with the same values and keeps an existing `ARCHIVE_IP_SALT`.
+- **Verify a deployment:** `npx tsx scripts/archive-check.ts --base <deployment url>` (all PASS). For a protected preview, export `VERCEL_AUTOMATION_BYPASS_SECRET` first.
+
+### Rotating keys
+
+- **`SUPABASE_SERVICE_ROLE_KEY`:** in the Supabase dashboard (Project Settings, API Keys) create a new secret key, set it with `npx vercel@latest env add SUPABASE_SERVICE_ROLE_KEY --environment production --sensitive --force` (and again for `preview`), paste the value at the prompt, redeploy, then delete the old key. Or delete the `vercel_archive_api` key and rerun `archive-provision.ts`, which creates a new one and updates Vercel; uploads fail with 502 until the redeploy.
+- **`ARCHIVE_IP_SALT`:** `openssl rand -hex 32 | npx vercel@latest env add ARCHIVE_IP_SALT --environment production --sensitive --force` (and `preview`), then redeploy. Existing IP hashes stop matching, so rate-limit counters effectively reset; they expire after 3 days anyway.
+- **`SUPABASE_URL`:** changes only if the project moves; rerun `archive-provision.ts`.
+- **`SUPABASE_ACCESS_TOKEN`:** personal token at supabase.com/dashboard/account/tokens; revoke it there and create a new one. It lives only in the shell of whoever provisions.
+- **Database password:** reset in the dashboard; nothing in the app uses it.
 
 ## Domains
 
