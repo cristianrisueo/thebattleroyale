@@ -34,6 +34,8 @@ import type { SegHandlers } from "@/ui/Segs";
 import { TopBar } from "@/ui/TopBar";
 import { BothView } from "@/ui/BothView";
 import { StopDialog } from "@/ui/StopDialog";
+import { SetupScreen } from "@/ui/setup/SetupScreen";
+import { SETUP_STATES } from "./setup/fixtures";
 import { useT } from "@/i18n";
 import { assignModelSlots, MODEL_SLOTS } from "@/render/modelShapes";
 import { AgentLangTag } from "@/ui/AgentLangTag";
@@ -306,6 +308,23 @@ function ConfigDemo({ initial }: { initial: Partial<{ apiKey: string; keyStatus:
       onBegin={() => {}}
       onWatch={() => {}}
     />
+  );
+}
+
+/** Every validation state of the start form, each frozen from its own starting state (no storage, no network). */
+function SetupStates() {
+  const frames = SETUP_STATES;
+  return (
+    <div className="grid grid-cols-2 gap-6">
+      {frames.map((f) => (
+        <div key={f.label} className="flex flex-col gap-2">
+          <Label tone="faint">{f.label}</Label>
+          <div className="relative border border-chalk/10 bg-room-900">
+            <SetupScreen initial={f.initial} background={false} onBegin={() => {}} />
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -730,10 +749,20 @@ export default function Playground() {
         </div>
       </Section>
 
-      <Section id="opening" title="Opening sequence & loading" note="frozen at the stamp · loading">
+      <Section id="setup" title="Start form" note="keys per provider (empty · checking · verified · rejected · not checked · 'paste a key first') · models with relative cost, locked without a key · two cheap models ticked by default · 1 island · 2 islands about 2× cost · warnings: four models, one key · errors: no model, more than four · estimated cost · archive notice">
+        <SetupStates />
+      </Section>
+
+      <Section id="opening" title="Opening sequence & loading" note="frozen at the stamp: legacy, one island with two models, two islands with four · loading">
         <div className="grid grid-cols-2 gap-6">
           <div className="relative h-[520px] overflow-hidden border border-chalk/10">
             <OpeningSequence onDone={() => {}} frozenStep={3} />
+          </div>
+          <div className="relative h-[620px] overflow-hidden border border-chalk/10">
+            <OpeningSequence onDone={() => {}} frozenStep={4} session={{ islands: 1, models: ["claude-haiku-5-5", "gpt-6-luna"] }} />
+          </div>
+          <div className="relative h-[620px] overflow-hidden border border-chalk/10">
+            <OpeningSequence onDone={() => {}} frozenStep={4} session={{ islands: 2, models: ["claude-haiku-5-5", "gemini-3.8-flash", "gpt-6-luna", "grok-4.3"] }} />
           </div>
           <div className="relative h-[320px] overflow-hidden border border-chalk/10">
             <LoadingScreen progress={0.62} />
