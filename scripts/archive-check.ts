@@ -32,26 +32,24 @@ const BASE = arg("base")?.replace(/\/+$/, "");
 const VIA_CLI = process.argv.includes("--vercel-curl");
 const SEED = arg("seed") ?? `ARCHIVE-CHECK-${Date.now().toString(36)}`;
 
-function runMatch(seed: string): GameEvent[] {
-  const m = new Match({ seed, aiEnabled: false, model: null, effort: null });
+/** A headless bot match with the experiment assignment (src/engine/assignment.ts) recorded in match_start. */
+function runMatch(seed: string, models: string[], island: 1 | 2): { assignment: Record<string, string>; events: GameEvent[]; profileVersion: number | null } {
+  const m = new Match({ seed, aiEnabled: false, model: null, effort: null, models, island });
   m.controller = new HeuristicController();
   while (!m.ended) m.advance(50);
-  return m.events.slice();
-}
-
-/** Round-robin split over the roster (balanced by count; real sessions also stratify). */
-function assign(models: string[], shift: number): Record<string, string> {
-  return Object.fromEntries(ROSTER.map((r, i) => [r.id, models[(i + shift) % models.length]]));
+  const start = m.events[0];
+  if (start.type !== "match_start" || !start.assignment) throw new Error("match_start has no assignment");
+  return { assignment: start.assignment, events: m.events.slice(), profileVersion: start.profileVersion ?? null };
 }
 
 function session(models: string[], seed: string): ArchiveSession {
-  const islands = models.length >= 3 ? 2 : 1;
+  const islands = Array.from({ length: models.length >= 3 ? 2 : 1 }, (_, k) => runMatch(seed, models, (k + 1) as 1 | 2));
   return {
     format: SESSION_FORMAT,
     schemaVersion: SESSION_SCHEMA_VERSION,
     seed,
-    config: { models, profileVersion: null },
-    islands: Array.from({ length: islands }, (_, k) => ({ assignment: assign(models, k), events: runMatch(seed) })),
+    config: { models, profileVersion: islands[0].profileVersion },
+    islands: islands.map(({ assignment, events }) => ({ assignment, events })),
   };
 }
 
@@ -73,6 +71,8 @@ const bad: [string, unknown][] = [
   ["winner already dead", (() => { const s = clone(one); const end = s.islands[0].events.at(-1)!; const d = s.islands[0].events.find((e) => e.type === "death")!; if (end.type === "match_end" && d.type === "death") end.winnerId = d.id; return s; })()],
   ["key in a thought", (() => { const s = clone(one); const d = s.islands[0].events.find((e) => e.type === "decision")!; if (d.type === "decision") d.thought = `sk-ant-api03-${"x".repeat(40)}`; return s; })()],
   ["two islands for two models", (() => { const s = clone(one); s.islands.push(clone(s.islands[0])); return s; })()],
+  ["assignment differs from match_start", (() => { const s = clone(one); const a = s.islands[0].assignment; const [x, y] = [ROSTER[0].id, ROSTER.find((r) => a[r.id] !== a[ROSTER[0].id])!.id]; [a[x], a[y]] = [a[y], a[x]]; return s; })()],
+  ["profileVersion differs from match_start", (() => { const s = clone(one); s.config.profileVersion = (s.config.profileVersion ?? 0) + 1; return s; })()],
   ["island 2 not rotated", (() => { const s = clone(two); s.islands[1].assignment = clone(s.islands[0].assignment); return s; })()],
 ];
 

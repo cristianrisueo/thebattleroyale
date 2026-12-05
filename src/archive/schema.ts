@@ -29,7 +29,7 @@ export interface SessionConfig {
   /** Catalog model ids (src/config/models.ts), 1 to 4, distinct. */
   models: string[];
   /** Version of src/config/profiles.ts used to read the match, or null. */
-  profileVersion: string | null;
+  profileVersion: number | null;
 }
 
 export interface SessionIsland {
@@ -158,7 +158,7 @@ function validateAssignment(a: unknown, models: string[], where: string, err: Er
   return true;
 }
 
-function validateEvents(events: unknown, seed: string, assignment: Record<string, string> | null, where: string, err: Errors) {
+function validateEvents(events: unknown, seed: string, assignment: Record<string, string> | null, profileVersion: number | null, where: string, err: Errors) {
   if (!Array.isArray(events) || events.length < 2) return err.add(`${where}: must be an array with match_start and match_end`);
   if (events.length > LIMITS.maxEventsPerIsland) return err.add(`${where}: more than ${LIMITS.maxEventsPerIsland} events`);
 
@@ -197,6 +197,7 @@ function validateEvents(events: unknown, seed: string, assignment: Record<string
       if (isObj(e.assignment) && assignment) {
         for (const sid of STUDENT_IDS) if (e.assignment[sid] !== assignment[sid]) { err.add(`${at}.assignment: differs from the island assignment`); break; }
       }
+      if (e.profileVersion !== undefined && e.profileVersion !== profileVersion) err.add(`${at}.profileVersion: differs from config.profileVersion`);
     }
     if (e.type === "match_end") {
       if (e.durationMs !== e.t) err.add(`${at}: durationMs must equal the final event time`);
@@ -230,15 +231,15 @@ export function validateSession(input: unknown): ValidationResult {
 
   const config = input.config;
   let models: string[] = [];
-  let profileVersion: string | null = null;
+  let profileVersion: number | null = null;
   if (!isObj(config)) err.add("config must be an object");
   else {
     if (!Array.isArray(config.models) || config.models.length < 1 || config.models.length > LIMITS.maxModels) err.add(`config.models must list 1 to ${LIMITS.maxModels} models`);
     else if (new Set(config.models).size !== config.models.length) err.add("config.models must be distinct");
     else if (!config.models.every((m) => typeof m === "string" && MODEL_BY_ID[m])) err.add("config.models: unknown model id");
     else models = config.models as string[];
-    if (config.profileVersion !== null && (typeof config.profileVersion !== "string" || config.profileVersion.length > 32)) err.add("config.profileVersion must be a short string or null");
-    else profileVersion = config.profileVersion as string | null;
+    if (config.profileVersion !== null && !(isInt(config.profileVersion) && config.profileVersion >= 0)) err.add("config.profileVersion must be a non-negative integer or null");
+    else profileVersion = config.profileVersion as number | null;
   }
 
   const islands = input.islands;
@@ -254,7 +255,7 @@ export function validateSession(input: unknown): ValidationResult {
     if (!isObj(island)) return err.add(`${where}: must be an object`);
     const a = validateAssignment(island.assignment, models, `${where}.assignment`, err) ? (island.assignment as Record<string, string>) : null;
     assignments.push(a);
-    validateEvents(island.events, seed as string, a, `${where}.events`, err);
+    validateEvents(island.events, seed as string, a, profileVersion, `${where}.events`, err);
     scanStrings(island.events, `${where}.events`, err);
   });
   // Island 2 rotates the assignment: no student keeps their model.
@@ -262,7 +263,7 @@ export function validateSession(input: unknown): ValidationResult {
     const [a, b] = assignments;
     if (STUDENT_IDS.some((id) => a[id] === b[id])) err.add("islands: on island 2 every student must play a different model than on island 1");
   }
-  scanStrings([seed, profileVersion], "session", err);
+  scanStrings(seed, "session", err);
   if (err.list.length) return { ok: false, errors: err.list };
 
   return {
