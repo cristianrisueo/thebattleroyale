@@ -989,7 +989,14 @@ const es: Dict = {
     bondHow: { sought: "le buscó", allied: "se aliaron", protected: "le protegió" },
     network: "Red personal",
     networkNone: "Sin alianzas, mensajes ni traiciones con nadie.",
-    tie: { ally: "Aliados", betrayedBy: "Le traicionó", betrayed: "Traicionado", talked: "Hablaron" },
+    tie: {
+      ally: "Aliados",
+      betrayedBy: "Le traicionó",
+      betrayed: "Traicionó",
+      talked: "Hablaron",
+      backup: "Hueca: un turno de la IA de reserva, no del modelo (no cuenta en Vínculos)",
+      backupTitle: "Turno de la IA de reserva, no del modelo",
+    },
     timeline: "Línea social",
     timelineNone: "Todavía nada social.",
     strip: {

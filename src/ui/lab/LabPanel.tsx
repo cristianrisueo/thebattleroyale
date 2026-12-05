@@ -9,7 +9,7 @@
 // in as `LabData` (src/app/RightPanel.tsx binds it to the live match,
 // /playground to fixtures).
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MODEL_BY_ID } from "@/config/models";
 import type { GameEvent } from "@/engine/events";
 import type { StudentId } from "@/engine/types";
@@ -107,6 +107,17 @@ export function LabPanel({
   const [localTab, setLocalTab] = useState<LabTab>(tabProp ?? "overview");
   const [localIsland, setLocalIsland] = useState<IslandFilter>(islandProp ?? "all");
   const tab = onTab ? (tabProp ?? "overview") : localTab;
+  // A file opens at its top; closing it puts the tab back where it was scrolled.
+  const scroller = useRef<HTMLDivElement>(null);
+  const tabScroll = useRef(0);
+  const shownFile = useRef<StudentId | null>(null);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || shownFile.current === fileId) return;
+    if (!shownFile.current) tabScroll.current = el.scrollTop;
+    el.scrollTop = fileId ? 0 : tabScroll.current;
+    shownFile.current = fileId;
+  }, [fileId]);
   const setTabState = onTab ?? setLocalTab;
   const setTab = (k: LabTab) => {
     setTabState(k);
@@ -167,7 +178,7 @@ export function LabPanel({
         </nav>
         <p className="mt-2 font-mono text-[12px] italic text-ink-soft">{fileId ? t("labFile.question") : t(`lab.tabs.${tab}.q`)}</p>
 
-        <div className="no-scrollbar relative mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4 pr-1">
+        <div ref={scroller} className="no-scrollbar relative mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4 pr-1">
           {fileId ? (
             <CharacterFile key={fileId} id={fileId} data={data} ctx={ctx} backLabel={t(`lab.tabs.${tab}.name`)} onClose={() => onCloseFile?.()} />
           ) : tab !== "overview" && tab !== "models" && tab !== "characters" ? (

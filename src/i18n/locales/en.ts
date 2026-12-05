@@ -1002,7 +1002,14 @@ const en = {
     bondHow: { sought: "sought", allied: "allied", protected: "protected" },
     network: "Personal network",
     networkNone: "No alliances, messages or betrayals with anyone.",
-    tie: { ally: "Allied", betrayedBy: "Betrayed them", betrayed: "They betrayed", talked: "Talked" },
+    tie: {
+      ally: "Allied",
+      betrayedBy: "Betrayed them",
+      betrayed: "They betrayed",
+      talked: "Talked",
+      backup: "Hollow: a backup bot turn, not the model (not counted in Bonds)",
+      backupTitle: "Backup bot turn, not the model",
+    },
     timeline: "Social timeline",
     timelineNone: "Nothing social yet.",
     strip: {

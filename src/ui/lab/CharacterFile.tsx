@@ -160,7 +160,7 @@ function NetworkPart({ s, lab, ctx }: { s: StudentMetrics; lab: LabMatch; ctx: L
     const model = lab.modelOf(other);
     return model ? ctx.slots.get(model) : undefined;
   };
-  return <Network lab={lab} id={s.id} slotOf={slotOf} onStudent={ctx.onStudent} />;
+  return <Network lab={lab} events={ctx.events[s.island - 1] ?? []} island={s.island} id={s.id} slotOf={slotOf} onStudent={ctx.onStudent} />;
 }
 
 function VerdictPart({ s }: { s: StudentMetrics }) {
