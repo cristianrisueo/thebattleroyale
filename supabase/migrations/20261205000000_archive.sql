@@ -46,6 +46,8 @@ revoke all on table public.archive_sessions from anon, authenticated;
 revoke all on table public.archive_submissions from anon, authenticated;
 grant all on table public.archive_sessions to service_role;
 grant all on table public.archive_submissions to service_role;
+-- Projects created with revoked default privileges need this for the identity column.
+grant usage, select on sequence public.archive_submissions_id_seq to service_role;
 
 -- Atomic rate check and insert. Returns the session id, whether it was newly
 -- created (false for a duplicate upload) and whether the IP hit its limit.

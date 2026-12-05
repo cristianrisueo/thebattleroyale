@@ -13,9 +13,6 @@ const json = (status: number, body: Record<string, unknown>, headers?: Record<st
   Response.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
 
 export async function POST(request: Request): Promise<Response> {
-  const env = archiveEnv();
-  if (!env) return json(503, { error: "archive_unavailable" });
-
   const type = request.headers.get("content-type") ?? "";
   if (!type.toLowerCase().startsWith("application/json")) return json(415, { error: "content_type", detail: "send application/json" });
 
@@ -48,6 +45,9 @@ export async function POST(request: Request): Promise<Response> {
 
   const result = validateSession(body);
   if (!result.ok) return json(400, { error: "invalid_session", details: result.errors });
+
+  const env = archiveEnv();
+  if (!env) return json(503, { error: "archive_unavailable" });
 
   const normalized = JSON.stringify(result.session);
   const ipHash = hashIp(clientIp(request.headers), env.ipSalt);
