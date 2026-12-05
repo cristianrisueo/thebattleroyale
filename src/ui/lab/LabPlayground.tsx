@@ -10,7 +10,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { GameEvent } from "@/engine/events";
 import type { StudentId } from "@/engine/types";
-import { displayName } from "@/config/roster";
+import { ROSTER_BY_ID, displayName } from "@/config/roster";
+import { useT } from "@/i18n";
 import { LAB_FIXTURE_SEED, fixtureEvents } from "@/lab/fixture";
 import { computeLabMetrics } from "@/lab/metrics";
 import { fixtureSession } from "@/lab/metrics/fixture";
@@ -99,10 +100,14 @@ export function LabPlayground() {
 function Demo({ f }: { f: Frame }) {
   // Clicking a student opens their file over the tabs; Back returns to the tab.
   const [picked, setPicked] = useState<StudentId | null>(f.file ?? null);
+  const t = useT();
+  const r = picked ? ROSTER_BY_ID[picked] : null;
+  // Same frame label as the game's right sheet (RightPanel).
+  const fileLabel = r ? t("sheet.studentFile", { no: `${r.gender === "boy" ? "B" : "G"}-${String(r.number).padStart(2, "0")}` }) : t("sheet.labFile");
   return (
     <div className="h-[820px] w-[1000px]">
       <RightSheet
-        fileLabel="Doc 1997-B / observation lab"
+        fileLabel={fileLabel}
         log={null}
         lab={<LabPanel data={f.data} onStudent={setPicked} tab={f.tab} island={f.island} fileId={picked} onCloseFile={() => setPicked(null)} />}
         dossier={null}
