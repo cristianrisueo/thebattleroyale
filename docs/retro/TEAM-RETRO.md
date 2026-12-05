@@ -49,6 +49,8 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 - **Character profiles (BRLAB-22): fidelity to the novel is not checked.** There are no human gates in the epic (see `docs/DECISIONS.md`, 2026-12-05). The lead checks the profiles for consistency with `docs/ROSTER.md`, completeness (five behaviours, aggression tier, out-of-character rules, bonds) and mutual bonds, but nobody checks them against the novel. A profile can be internally consistent and still misread its character. Every fidelity metric is measured against these profiles, so such errors would show up as agents "breaking character" when they are in fact following the book.
 
 ### Harness changes to make next time
+- The shared task list has no Blocked state: a teammate blocked on a human marked BRLAB-4 completed (the code-only gates passed) to move to its next task; the lead had to reopen it. Add a `blocked` metadata flag the TaskCompleted hook respects, or have the hook check a per-task done-criteria marker.
+- Check required credentials (Supabase token, Vercel login) before kickoff.
 
 ---
 
@@ -59,10 +61,12 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 |---|---|---|---|---|---|---|---|
 | BRLAB-22 | lab-data | 2026-12-05 11:48 | 2026-12-05 11:57 | 2026-12-05 11:58 | 0 | 0 | Wave 0. ~9 min to complete. Lead review: independent script re-checked roster parity, completeness, mutual bonds (31) and roster friends/seeks: no errors. 10 students without bonds accepted (none have roster friends; each has noBondsReason, seeksBonds very low). Tiers 7/7/28. Frozen as PROFILE_VERSION 1. |
 | BRLAB-2 | lab-data | 2026-12-05 11:57 | 2026-12-05 12:04 | 2026-12-05 12:06 | 0 | 0 | Wave 0. ~7 min. Lead re-ran scripts/lab-fixture.ts on LAB-FIXTURE-1 and 8 new seeds: counters match MatchLog. Added src/lab/fixture.ts (owned glob, not on the Files line): accepted. Open for metrics (BRLAB-11): no separation event, alliances end only by betrayal or death. |
-| BRLAB-1 | engine | 2026-12-05 11:59 | | | | | Wave 1. Unblocked by BRLAB-22. MatchSettings change must stay backward compatible (game-ui owns the setup form, in BRLAB-3). |
+| BRLAB-1 | engine | 2026-12-05 11:59 | 2026-12-05 12:11 | 2026-12-05 12:13 | 0 (2 turn-end blocks while in progress) | 0 | Wave 1. ~12 min, 11 files. Lead re-ran determinism.ts (hashes identical to main) and assignment-check.ts (passes). Sizes 10/11/10/11 for 4 models (alternating so each model gets 21 across two islands): accepted. Open: catalog still Anthropic + Fable (BRLAB-6); CLAUDE.md balance median outdated (BRLAB-21). |
 | BRLAB-9 | platform | 2026-12-05 12:06 | | | | | Wave 1. Unblocked by BRLAB-2. Stacked on platform/BRLAB-4 (shares its br-session format) so platform is not idle while BRLAB-4 waits on the Supabase login; merges after BRLAB-4. |
+| BRLAB-8 | game-ui | 2026-12-05 12:10 | | | | | Wave 1. Unblocked by BRLAB-3. |
+| BRLAB-24 | lab-data | 2026-12-05 12:10 | | | | | Wave 1. Follow-up to BRLAB-3 (created by the lead). |
 | BRLAB-3 | game-ui | 2026-12-05 11:48 | 2026-12-05 12:07 | 2026-12-05 12:09 | 0 (1 turn-end block while still in progress, not a failure) | 0 | Wave 0. ~19 min, 26 files. Asked the lead once about out-of-ownership strings: split into BRLAB-23 (engine) and BRLAB-24 (lab-data). Lead compared route vs prototype #game at 1440x900 (ES): chrome translated; log rows, toasts, PA and dossier activity still EN by design (BRLAB-23/24). Open for BRLAB-21: chart landmark labels (SCHOOL, CLINIC…) are baked into the Pixi chart and stay EN; top bar may get tight with every badge. Lead added the model tokens to DESIGN.md. |
-| BRLAB-4 | platform | 2026-12-05 11:48 | | | | | Wave 0. Restarted. Provisioning approved by Cristian at kickoff (npx vercel@latest). Code done and checked on a preview at 2026-12-05 12:00; Blocked from 2026-12-05 12:00 on the Supabase credential (Cristian). `vercel curl` created a project Protection Bypass for Automation secret as a side effect. |
+| BRLAB-4 | platform | 2026-12-05 11:48 | | | | | Wave 0. Restarted. Provisioning approved by Cristian at kickoff (npx vercel@latest). Code done and checked on a preview at 2026-12-05 12:00; Blocked from 2026-12-05 12:00 on the Supabase credential (Cristian); unblocked 2026-12-05 12:11 after Cristian's `supabase login`. `vercel curl` created a project Protection Bypass for Automation secret as a side effect. |
 
 ### Restarts
 | Time | What happened | Effect |
@@ -78,7 +82,7 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 |---|---|---|---|
 | 2026-12-05 11:30 | Kickoff note: approved BRLAB-4 provisioning by the platform teammate (Supabase + Vercel via `npx vercel@latest`); restated only the lead pushes to main. | 1 | Partly: the hub already says "no human gates"; the CLI choice could live in the platform agent definition. |
 | 2026-12-05 11:47 | Restarted the lead session after the teammates never launched (launch command cut off); told the new lead to treat BRLAB-2/3/4/22 as not started. | 5 | Yes: the lead should verify each teammate actually started (worktree or first message) before logging a start time. |
-| 2026-12-05 11:51 | BRLAB-4: no Supabase credential on the machine (no SUPABASE_ACCESS_TOKEN, no `supabase login`); asked Cristian to log in the Supabase CLI. | | Yes: the hub says "no human steps, provisioned with the tokens it already has", but no Supabase token existed. A pre-flight check of required credentials before kickoff would have caught it. |
+| 2026-12-05 11:51 | BRLAB-4: no Supabase credential on the machine (no SUPABASE_ACCESS_TOKEN, no `supabase login`); asked Cristian to log in the Supabase CLI. Login done at 2026-12-05 12:11. | ~3 (wait ~20 min) | Yes: the hub says "no human steps, provisioned with the tokens it already has", but no Supabase token existed. A pre-flight check of required credentials before kickoff would have caught it. |
 
 ### Tokens and cost
 | Time | Source (/cost, teammate) | Tokens | USD | Notes |
