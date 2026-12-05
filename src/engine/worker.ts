@@ -17,7 +17,7 @@
 import { GAME } from "@/config/game";
 import type { WeaponId } from "@/config/weapons";
 import { LLMController } from "@/agents/controller";
-import { makeClient } from "@/agents/client";
+import type { ProviderKeys } from "@/agents/client";
 import type { GameEvent } from "./events";
 import { HeuristicController } from "./heuristics";
 import { Match, type Controller, type Intent, type ZoneState } from "./match";
@@ -34,8 +34,10 @@ export interface IslandInit {
   /** Match-wide model for match_start.model (one-model matches only). */
   model: string | null;
   effort: Effort | null;
-  /** AI sessions only. Kept in the worker's memory. */
+  /** AI sessions only: the Anthropic key (Phase 1 field). Kept in the worker's memory. */
   apiKey?: string;
+  /** AI sessions only: one key per provider, each sent only to its own provider. Kept in the worker's memory. */
+  keys?: ProviderKeys;
   spendCapUsd: number;
 }
 
@@ -181,7 +183,8 @@ export class IslandHost {
     private readonly now: () => number = () => performance.now(),
   ) {
     this.match = new Match({ seed: init.seed, aiEnabled: init.aiEnabled, model: init.model, effort: init.effort, models: init.models, island: init.island });
-    if (init.aiEnabled && init.apiKey) {
+    const keys: ProviderKeys = { ...init.keys, ...(init.apiKey && !init.keys?.anthropic ? { anthropic: init.apiKey } : {}) };
+    if (init.aiEnabled && Object.values(keys).some(Boolean)) {
       // The controller's "runner": usage, cap and scheduler figures stay here and travel in frames.
       const host = this;
       const runner = {
@@ -207,7 +210,7 @@ export class IslandHost {
         },
       };
       this.llm = new LLMController({
-        client: makeClient(init.apiKey, true),
+        keys,
         model: init.model,
         effort: init.effort,
         spendCapUsd: init.spendCapUsd,

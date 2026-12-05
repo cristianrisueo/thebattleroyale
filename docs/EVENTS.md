@@ -91,7 +91,7 @@ Added for the Lab's Threat response metric (LAB-SPEC addition 3). A new event ty
   - `fallback_error`: network, rate limit, server or auth error; the heuristic decided. This value extends the outcomes in the spec.
   - `zone_override`: the engine's safety net. The student was in an announced or forbidden sector with less than 1.3× its walking time to safety left, and its plan did not take it out in time, so the engine sent it to the nearest safe sector. Always `trigger: "zone_threat"`, `action: "move_to"`, `sector` = the safe sector, `source: "heuristic"`, `detail` "N s left, M s to D5".
 - `source`: `llm` when `outcome` is `ok`, otherwise `heuristic`.
-- `usage`: `{input, output, cacheRead, cacheWrite}` tokens; `costUsd` is computed from the prices in `src/config/models.ts`.
+- `usage`: `{input, output, cacheRead, cacheWrite}` tokens; `costUsd` is computed from the prices in `src/config/models.ts`. Since BRLAB-6 the models may come from four providers (Anthropic, OpenAI, Google, xAI). Each adapter normalizes its provider's usage to this shape: `input` is uncached input, `output` includes reasoning or thinking tokens, and `cacheRead` and `cacheWrite` are prompt-cache tokens. The fields and their meaning are unchanged (docs/AGENTS.md, "Providers and the closed catalog"). A student whose provider has no key decides with `outcome: "heuristic"`.
 
 ## Determinism
 

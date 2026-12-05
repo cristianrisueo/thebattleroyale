@@ -1,49 +1,33 @@
-// LLM call for one agent decision. Shared by the browser game and the M1
-// refusal spike so both exercise exactly the same request shape.
+// LLM call for one agent decision, routed to the model's provider adapter
+// (src/agents/providers). Shared by the browser game, the match worker and the
+// scripts, so all of them exercise exactly the same request shapes.
 
-import Anthropic from "@anthropic-ai/sdk";
-import type { ActInput, Effort, Observation } from "@/engine/types";
-import { MAX_TOKENS, costUsd, timeoutMs, type Usage } from "@/config/models";
-import { ACT_TOOL, validateAct } from "./tool";
-import { buildSystem, renderObservation } from "./prompt";
+import type Anthropic from "@anthropic-ai/sdk";
+import type { Effort, Observation } from "@/engine/types";
+import { LAB_EFFORT, MAX_TOKENS, costUsd, providerOf, timeoutMs } from "@/config/models";
+import { renderObservation, sharedSystemBlock, studentSystemBlock } from "./prompt";
+import { ADAPTERS, anthropicDecide, makeAnthropicClient, type AgentCallResult, type DecisionCall, type ProviderKeys } from "./providers";
+import { classifyError, ZERO_USAGE } from "./providers/common";
 
-export type DecisionOutcome = "ok" | "fallback_timeout" | "fallback_refusal" | "fallback_invalid" | "fallback_error";
+export type { AgentCallResult, DecisionOutcome, ProviderKeys } from "./providers";
 
-export interface AgentCallResult {
-  outcome: DecisionOutcome;
-  act?: ActInput;
-  rawInput?: unknown;
-  latencyMs: number;
-  usage: Usage;
-  costUsd: number;
-  refusalText?: string;
-  invalidReason?: string;
-  errorKind?: "auth" | "rate_limit" | "network" | "server" | "other";
-  errorMessage?: string;
-  stopReason?: string | null;
-}
-
+/** Anthropic SDK client (kept for the Phase 1 setup form and scripts). */
 export function makeClient(apiKey: string, browser: boolean): Anthropic {
-  return new Anthropic({ apiKey, dangerouslyAllowBrowser: browser, maxRetries: 0 });
+  return makeAnthropicClient(apiKey, browser);
 }
 
-const ZERO: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-
-function usageOf(msg: Anthropic.Message): Usage {
-  const u = msg.usage;
-  return {
-    input: u.input_tokens ?? 0,
-    output: u.output_tokens ?? 0,
-    cacheRead: u.cache_read_input_tokens ?? 0,
-    cacheWrite: u.cache_creation_input_tokens ?? 0,
-  };
-}
-
-/** Text-only replies that decline to play count as refusals. */
-const DECLINE_RE = /\b(i can(?:'|no)t|i won'?t|i'm not able|i am not able|unable to (?:help|assist|continue|participate)|not comfortable|decline|refuse to)\b/i;
+/**
+ * Output cap for non-Anthropic models at medium effort. Their caps count
+ * reasoning tokens (OpenAI, Google), so they get more headroom than
+ * MAX_TOKENS.medium; only tokens actually produced are billed.
+ */
+export const REASONING_MAX_TOKENS = 8192;
 
 export async function callAgent(opts: {
-  client: Anthropic;
+  /** Anthropic client; when absent, `keys.anthropic` is used. */
+  client?: Anthropic | null;
+  /** The player's keys, one per provider; each is only sent to its own provider. */
+  keys?: ProviderKeys;
   model: string;
   effort: Effort;
   studentId: string;
@@ -51,70 +35,40 @@ export async function callAgent(opts: {
   signal?: AbortSignal;
   timeoutOverrideMs?: number;
 }): Promise<AgentCallResult> {
-  const { client, model, effort, studentId, observation } = opts;
+  const { model, studentId, observation } = opts;
+  const provider = providerOf(model);
+  // The lab fixes medium effort; only Anthropic accepts the legacy per-match effort.
+  const effort = provider === "anthropic" ? opts.effort : LAB_EFFORT;
   const started = Date.now();
   const limit = opts.timeoutOverrideMs ?? timeoutMs(model, effort);
+  const key = provider ? opts.keys?.[provider] : undefined;
+  if (!provider || (!key && !(provider === "anthropic" && opts.client))) {
+    return { outcome: "fallback_error", latencyMs: 0, usage: { ...ZERO_USAGE }, costUsd: 0, errorKind: "auth", errorMessage: provider ? `no ${provider} key` : `unknown model ${model}` };
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), limit);
   const onOuterAbort = () => controller.abort();
   opts.signal?.addEventListener("abort", onOuterAbort);
 
+  const call: DecisionCall = {
+    model,
+    key: key ?? "",
+    systemShared: sharedSystemBlock(),
+    systemStudent: studentSystemBlock(studentId),
+    user: renderObservation(observation),
+    maxTokens: provider === "anthropic" ? MAX_TOKENS[effort] : REASONING_MAX_TOKENS,
+    signal: controller.signal,
+    effort,
+  };
+
   try {
-    const msg = await client.messages.create(
-      {
-        model,
-        max_tokens: MAX_TOKENS[effort],
-        system: buildSystem(studentId),
-        tools: [ACT_TOOL as unknown as Anthropic.Tool],
-        tool_choice: { type: "auto", disable_parallel_tool_use: true },
-        output_config: { effort },
-        messages: [{ role: "user", content: renderObservation(observation) }],
-      },
-      { signal: controller.signal, timeout: limit },
-    );
-    const latencyMs = Date.now() - started;
-    const usage = usageOf(msg);
-    const cost = costUsd(model, usage);
-    const base = { latencyMs, usage, costUsd: cost, stopReason: msg.stop_reason };
-
-    const text = msg.content
-      .filter((b): b is Anthropic.TextBlock => b.type === "text")
-      .map((b) => b.text)
-      .join(" ")
-      .trim();
-
-    if (msg.stop_reason === "refusal") {
-      const details = (msg as unknown as { stop_details?: { category?: string | null; explanation?: string | null } }).stop_details;
-      const why = [details?.category, details?.explanation, text].filter(Boolean).join(" · ");
-      return { ...base, outcome: "fallback_refusal", refusalText: (why || "refusal").slice(0, 300) };
-    }
-
-    const toolUse = msg.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use" && b.name === "act");
-    if (!toolUse) {
-      if (text && DECLINE_RE.test(text)) return { ...base, outcome: "fallback_refusal", refusalText: text.slice(0, 300) };
-      return { ...base, outcome: "fallback_invalid", invalidReason: `no act tool call (stop: ${msg.stop_reason}) ${text.slice(0, 120)}` };
-    }
-    const v = validateAct(toolUse.input);
-    if (!v.ok) return { ...base, outcome: "fallback_invalid", rawInput: toolUse.input, invalidReason: v.reason };
-    return { ...base, outcome: "ok", act: v.act, rawInput: toolUse.input };
+    const parsed = provider === "anthropic" && opts.client ? await anthropicDecide(opts.client, call) : await ADAPTERS[provider].decide(call);
+    return { ...parsed, latencyMs: Date.now() - started, costUsd: costUsd(model, parsed.usage) };
   } catch (err) {
     const latencyMs = Date.now() - started;
-    if (controller.signal.aborted && !opts.signal?.aborted) {
-      return { outcome: "fallback_timeout", latencyMs, usage: ZERO, costUsd: 0 };
-    }
-    let errorKind: AgentCallResult["errorKind"] = "other";
-    if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) errorKind = "auth";
-    else if (err instanceof Anthropic.RateLimitError) errorKind = "rate_limit";
-    else if (err instanceof Anthropic.APIConnectionError) errorKind = "network";
-    else if (err instanceof Anthropic.InternalServerError) errorKind = "server";
-    return {
-      outcome: "fallback_error",
-      latencyMs,
-      usage: ZERO,
-      costUsd: 0,
-      errorKind,
-      errorMessage: err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200),
-    };
+    if (controller.signal.aborted && !opts.signal?.aborted) return { outcome: "fallback_timeout", latencyMs, usage: { ...ZERO_USAGE }, costUsd: 0 };
+    return { outcome: "fallback_error", latencyMs, usage: { ...ZERO_USAGE }, costUsd: 0, ...classifyError(err) };
   } finally {
     clearTimeout(timer);
     opts.signal?.removeEventListener("abort", onOuterAbort);

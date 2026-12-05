@@ -22,7 +22,25 @@ const LATENCY_S: Record<string, Record<Effort, number>> = {
   "claude-sonnet-5-5": { low: 2.1, medium: 2.7, high: 3.3, xhigh: 9, max: 15.9 },
   "claude-opus-5-5": { low: 3.4, medium: 3.9, high: 4.3, xhigh: 9, max: 15.3 },
   "claude-fable-5-2": { low: 2.6, medium: 3.0, high: 3.5, xhigh: 5.5, max: 7.5 },
+  // First estimates at medium effort until scripts/provider-check.ts measures them (its per-model median latency).
+  "gemini-3.5-flash-lite": flat(2.2),
+  "gemini-3.8-flash": flat(3),
+  "gemini-4-argon": flat(4.5),
+  "gpt-6-luna": flat(2.5),
+  "gpt-6.2-sol": flat(3.5),
+  "gpt-6.2-astra": flat(5),
+  "grok-4.3": flat(3.5),
+  "grok-4.7": flat(5),
 };
+
+function flat(s: number): Record<Effort, number> {
+  return { low: s, medium: s, high: s, xhigh: s, max: s };
+}
+
+/** Median seconds per call (the scheduler and estimate use it). */
+export function latencyS(model: string, effort: Effort = LAB_EFFORT): number {
+  return LATENCY_S[model]?.[effort] ?? 4;
+}
 
 export function perCallUsd(model: string, effort: Effort): number {
   const p = TOKEN_PROFILE[model];
@@ -59,4 +77,23 @@ export function estimateMatchModels(models: readonly string[], effort: Effort = 
   const call = ms.reduce((s, m, i) => s + perCallUsd(m, effort) * sizes[i], 0) / 42;
   const extras = ms.reduce((s, m) => s + (2 * 2700 * MODEL_BY_ID[m].price.cacheWrite5m) / 1e6, 0) + 10 * perCallUsd("claude-haiku-5-5", "low");
   return { low: n * 0.75 * call * 0.85 + extras, high: n * call * 1.3 + extras };
+}
+
+/**
+ * The same estimate split by model (one island): each model's share of the
+ * decisions and its range in USD. The per-model ranges add up to the
+ * estimateMatchModels range minus the announcer extras.
+ */
+export function estimateByModel(models: readonly string[], effort: Effort = LAB_EFFORT): { model: string; students: number; perCallUsd: number; low: number; high: number }[] {
+  const ms = models.filter((m) => MODEL_BY_ID[m]);
+  if (!ms.length) return [];
+  const sizes = slotSizes(42, ms.length);
+  const lat = ms.reduce((s, m, i) => s + latencyS(m, effort) * sizes[i], 0) / 42;
+  const n = Math.min(MAX_DECISIONS, Math.round((CONCURRENCY * MATCH_SECONDS) / lat));
+  return ms.map((m, i) => {
+    const call = perCallUsd(m, effort);
+    const share = (n * sizes[i]) / 42;
+    const writes = (2 * 2700 * MODEL_BY_ID[m].price.cacheWrite5m) / 1e6;
+    return { model: m, students: sizes[i], perCallUsd: call, low: share * 0.75 * call * 0.85 + writes, high: share * call * 1.3 + writes };
+  });
 }

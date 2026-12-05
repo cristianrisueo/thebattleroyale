@@ -25,7 +25,7 @@ import { create } from "zustand";
 import { GAME } from "@/config/game";
 import { PROFILE_VERSION } from "@/config/profiles";
 import { LLMController } from "@/agents/controller";
-import { makeClient } from "@/agents/client";
+import { makeClient, type ProviderKeys } from "@/agents/client";
 import { rewriteAnnouncement } from "@/agents/announcer";
 import type { GameEvent } from "@/engine/events";
 import { Match, type StudentState, type ZoneState } from "@/engine/match";
@@ -336,7 +336,8 @@ export class Session {
   private stopped = false;
   private offs: (() => void)[] = [];
 
-  constructor(settings: MatchSettings, opts: { apiKey?: string } = {}) {
+  constructor(settings: MatchSettings, opts: SessionKeys = {}) {
+    const keys = keysOf(opts);
     this.settings = settings;
     this.models = matchModels(settings);
     this.id = `S${++sessionSeq}-${settings.seed}`;
@@ -352,7 +353,7 @@ export class Session {
         models: o.models ?? [],
         model: o.model ?? null,
         effort: (o.effort ?? null) as IslandInit["effort"],
-        apiKey: settings.aiEnabled ? opts.apiKey : undefined,
+        keys: settings.aiEnabled ? keys : undefined,
         spendCapUsd: settings.spendCapUsd,
       };
       return new IslandBridge(init, mirrors[i], () => this.onFrame(i));
@@ -378,7 +379,8 @@ export class Session {
         }
       }),
     );
-    if (settings.aiEnabled && opts.apiKey) this.attachAnnouncer(opts.apiKey);
+    // The announcer is an Anthropic model: PA rewrites need the Anthropic key.
+    if (settings.aiEnabled && keys.anthropic) this.attachAnnouncer(keys.anthropic);
   }
 
   /** The runner of an island. */
@@ -530,12 +532,27 @@ export function currentSession(): Session | null {
   return current;
 }
 
+export interface SessionKeys {
+  /** Phase 1 field: the Anthropic key. */
+  apiKey?: string;
+  /** One key per provider; each is only sent to its own provider. */
+  keys?: ProviderKeys;
+}
+
+/** Non-empty keys, with the Phase 1 Anthropic key folded in. */
+function keysOf(opts: SessionKeys): ProviderKeys {
+  const out: ProviderKeys = {};
+  for (const [p, k] of Object.entries({ ...opts.keys, ...(opts.apiKey && !opts.keys?.anthropic ? { anthropic: opts.apiKey } : {}) })) if (k) out[p as keyof ProviderKeys] = k;
+  return out;
+}
+
 /**
  * Start a session: a single battle with 1 or 2 models (or none: bots), two
- * islands with 3 or 4. `apiKey` is the player's key for AI sessions (memory only).
+ * islands with 3 or 4. `keys` are the player's keys for AI sessions, one per
+ * provider (`apiKey` is the Phase 1 Anthropic key); memory only.
  * The opening sequence then calls `runtime.runner.start()`, which starts both islands.
  */
-export function startSession(settings: MatchSettings, opts: { apiKey?: string } = {}): { runner: GameRunner; session: Session | null } {
+export function startSession(settings: MatchSettings, opts: SessionKeys = {}): { runner: GameRunner; session: Session | null } {
   runtime.runner?.stop();
   current?.stop();
   const models = matchModels(settings);
@@ -543,9 +560,10 @@ export function startSession(settings: MatchSettings, opts: { apiKey?: string } 
     useSession.setState({ session: null });
     let controller: LLMController | undefined;
     let client: ReturnType<typeof makeClient> | null = null;
-    if (settings.aiEnabled && opts.apiKey) {
-      client = makeClient(opts.apiKey, true);
-      controller = new LLMController({ client, model: models.length === 1 ? models[0] : settings.model, effort: settings.models ? null : settings.effort, spendCapUsd: settings.spendCapUsd, runner: () => runtime.runner });
+    const keys = keysOf(opts);
+    if (settings.aiEnabled && Object.values(keys).some(Boolean)) {
+      client = keys.anthropic ? makeClient(keys.anthropic, true) : null;
+      controller = new LLMController({ client: client ?? undefined, keys, model: models.length === 1 ? models[0] : settings.model, effort: settings.models ? null : settings.effort, spendCapUsd: settings.spendCapUsd, runner: () => runtime.runner });
     }
     const runner = new GameRunner(settings, controller);
     if (controller) runner.onStop = () => controller!.stop();

@@ -1,13 +1,65 @@
 # LLM agents
 
-How the 42 students are played by Claude models from the browser. Code: `src/agents/`, plus `src/config/models.ts` (catalogue, prices, timeouts, token profile).
+How the 42 students are played by language models from the browser. Code: `src/agents/` (prompt, act tool, controller, one adapter per provider in `src/agents/providers/`), plus `src/config/models.ts` (closed catalog, prices, timeouts, token profile).
 
 ## Overview
 
-- One model and one effort level for all 42 students, chosen in the pre-game form (default: Haiku 5.5, `low`). Supported models: `claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-2`, each with efforts `low`, `medium`, `high`, `xhigh`, `max`. The list shown is `models.ts` intersected with the key's Models API list.
-- Every decision is one stateless Messages API call: system prompt + one user message (the observation) + the `act` tool. No conversation history; continuity comes from the observation's "last moves" memory.
-- Calls go straight from the browser through `@anthropic-ai/sdk` (`dangerouslyAllowBrowser: true`, `maxRetries: 0`) with the player's key.
-- Thinking is left at the API default for each model; effort (`output_config.effort`) is the only knob. Reasoning is never shown, only the `thought` field.
+- A match runs 1 to 4 models from the closed catalog (see "Providers and the closed catalog"). Each student is played by the model the experiment assigns it (`match.modelOf(id)`, BRLAB-1). Every lab model runs at **medium** effort. The Phase 1 single-model form (Anthropic only, any effort) still works.
+- Every decision is one stateless call: system prompt + one user message (the observation) + the `act` tool. There is no conversation history; continuity comes from the observation's "last moves" memory.
+- Calls go straight from the browser (page or match worker) to the student's provider, with the player's key for that provider. Anthropic calls go through `@anthropic-ai/sdk` (`dangerouslyAllowBrowser: true`, `maxRetries: 0`); OpenAI, Google and xAI calls go through `fetch`. No key reaches our server.
+- Reasoning is never shown, only the `thought` field.
+
+## Providers and the closed catalog
+
+Code: `src/agents/providers/` has one adapter per provider. `callAgent` in `src/agents/client.ts` routes each call by the model's `provider` in `src/config/models.ts`. Every adapter uses `fetch` only (no DOM), so it runs both in the page and in the match worker. IDs, prices and effort controls were checked on each provider's own docs on **2026-12-05**.
+
+| Provider | Small | Medium | Large | API and effort |
+|---|---|---|---|---|
+| Anthropic | Haiku 5.5 `claude-haiku-5-5` | Sonnet 5.5 `claude-sonnet-5-5` | Opus 5.5 `claude-opus-5-5` | Messages API, `output_config.effort: "medium"` |
+| Google | Gemini 3.5 Flash-Lite `gemini-3.5-flash-lite` | Gemini 3.8 Flash `gemini-3.8-flash` | Gemini 4 Argon `gemini-4-argon` | `generateContent`, `thinkingConfig.thinkingLevel: "medium"` |
+| OpenAI | GPT-6 Luna `gpt-6-luna` | GPT-6.2 Sol `gpt-6.2-sol` | GPT-6.2 Astra `gpt-6.2-astra` | Responses API, `reasoning.effort: "medium"`, `store: false` |
+| xAI | none | Grok 4.3 `grok-4.3` | Grok 4.7 `grok-4.7` | Responses API, `reasoning.effort: "medium"`. This is the reasoning variant: Grok 4.3 defaults to low and Grok 4.7 to high, and neither has a separate `-reasoning` ID. |
+
+Google deprecated Gemini 4 Argon: from 2026-12-15 its requests route to `gemini-4-carbon` at the same price (see "Updating the catalog").
+
+What each adapter translates:
+
+| | Anthropic | OpenAI / xAI (Responses) | Google |
+|---|---|---|---|
+| Act tool | `tools: [ACT_TOOL]`, `tool_choice: auto`, `disable_parallel_tool_use` | `{type: "function", name, parameters, strict: false}`, `tool_choice: "auto"`, `parallel_tool_calls: false`. The answer is the `function_call` item; `arguments` is a JSON string. | `functionDeclarations` (schema without `additionalProperties`), `mode: AUTO`. The answer is the `functionCall` part; thought parts are skipped. |
+| System prompt | Two system blocks, with the cache breakpoint on the shared rules | `instructions` = shared rules + student block (automatic prefix cache) | `systemInstruction` parts: shared rules, then student block (implicit cache) |
+| Refusal | `stop_reason: "refusal"` | A `refusal` content part, or `incomplete_details.reason: "content_filter"` | `promptFeedback.blockReason`, or a finishReason of `SAFETY`, `PROHIBITED_CONTENT`, `BLOCKLIST`, `SPII` or `RECITATION` |
+| Usage mapped to `Usage` | One to one | input = `input_tokens` minus `cached_tokens` minus `cache_write_tokens`; output = `total_tokens` minus `input_tokens` (reasoning included on both providers) | input = `promptTokenCount` minus `cachedContentTokenCount`; output = `candidatesTokenCount` + `thoughtsTokenCount` |
+| Output cap | `MAX_TOKENS[effort]` (4,096 at medium) | 8,192 (`REASONING_MAX_TOKENS`; OpenAI counts reasoning in the cap) | 8,192 (thinking counts in the cap) |
+| Key check | `GET /v1/models` (SDK) | `GET /v1/models` | `GET /v1beta/models` |
+
+All providers share the text-decline rule (a text-only reply matching "I can't", "I won't", "decline", and similar) and `validateAct`. These are `fallback_invalid`: a text-only reply that is not a decline, a cut-off answer, or unparsable arguments.
+
+**Keys** (`src/agents/keys.ts`):
+- One key per provider, kept in `sessionStorage`, or in `localStorage` with "Remember on this device". The Anthropic slot keeps its Phase 1 name.
+- A key is used only to list which catalog models it can reach (`verifyProviderKey`: the provider's model list intersected with the catalog) and to play those models.
+- Each adapter sends the key only to its own host; `provider-check.ts` checks this with a stubbed `fetch`.
+- The controller takes `keys`. A student whose provider has no key is played by the heuristic. A 401/403 stops calls to **that provider only**.
+- PA rewrites need the Anthropic key, because the announcer is Haiku 5.5.
+
+**Check script**: `npx tsx scripts/provider-check.ts` runs the offline shape and routing checks. It then runs 3 real decisions per reachable model for each provider whose env var is set: `BR_SPIKE_KEY`, `BR_OPENAI_KEY`, `BR_GOOGLE_KEY`, `BR_XAI_KEY`. It never reads `ANTHROPIC_API_KEY` and never prints a key. Flags: `--offline` skips the live part, `--only openai,google` limits the providers, and `--cap 1` sets the USD budget.
+
+### Updating the catalog
+
+The catalog is closed so archived matches stay comparable. When a provider ships, renames or deprecates a model:
+
+1. Check the provider's own docs (model page, pricing page, reasoning or thinking guide). Find the exact API ID, the prices (input, output, cache read, cache write, long-context tier, dated changes) and how medium effort is sent. Note the date.
+2. Edit `MODELS` in `src/config/models.ts`: `id`, `provider`, `size`, `label`, `badge`, `price`, `longContext` and `priceFrom` when they apply, `effortParam`, `speed`. Update the check date in the file header and in this section.
+3. A model that leaves the catalog moves to `RETIRED_MODELS`, so archived sessions that used it still validate and keep their label and price. Never delete it.
+4. Add the model to `TOKEN_PROFILE` (`models.ts`) and `LATENCY_S` (`src/agents/cost.ts`). Start from a sibling model's values, then replace them with the medians `provider-check.ts` prints.
+5. If the provider changed its request or response shape, update its adapter in `src/agents/providers/` and the recorded shapes in `provider-check.ts`.
+6. Run `npx tsx scripts/provider-check.ts` with the provider's key, then `npm run build`. Log the change in `docs/DECISIONS.md`.
+
+A new provider needs:
+- an adapter (`ProviderAdapter`: `decide`, `listModels`) and an entry in `ADAPTERS`;
+- a `Provider` value;
+- a key slot in `keys.ts`;
+- an env var in `provider-check.ts` and in docs/OPERATIONS.md.
 
 ## Prompt structure
 
@@ -107,7 +159,7 @@ No student idles without an intent: if a student with no intent of its own (arri
 | xhigh | 55 s | 16,000 |
 | max | 80 s | 32,000 |
 
-Speed factors: Haiku 0.7, Sonnet 1.0, Opus 1.3, Fable 1.6. The call is aborted with an `AbortController`.
+Speed factors (`speed` in the catalog): small models 0.7 to 0.8, medium models 1.0, large models 1.3. Non-Anthropic models always use the medium row (20 s base), with an 8,192-token output cap. The call is aborted with an `AbortController`.
 
 ## Fallbacks and refusals
 
@@ -117,27 +169,37 @@ Every outcome lands on the `decision` event (`outcome`, `source`, `detail`, `lat
 |---|---|---|
 | `ok` | Valid `act` call. | Applied as is (`source: "llm"`). |
 | `fallback_timeout` | No answer within the timeout. | Heuristic decides for this one decision. |
-| `fallback_refusal` | `stop_reason: "refusal"` (with `stop_details` category/explanation when present), or a text-only reply matching a decline pattern ("I can't", "I won't", "decline", …). | A `refusal` event is logged first, then the heuristic decides. |
+| `fallback_refusal` | The provider's refusal signal (Anthropic: `stop_reason: "refusal"` with `stop_details`; others: see the adapter table above), or a text-only reply matching a decline pattern ("I can't", "I won't", "decline", …). | A `refusal` event is logged first, then the heuristic decides. |
 | `fallback_invalid` | No `act` call, or `validateAct` rejects the input. | Heuristic decides. |
-| `fallback_error` | API error. `auth` (401/403) → the rest of the match uses heuristics. `rate_limit` → 4 s dispatch backoff + amber "Rate limited" badge for 15 s. `network`/`server` → 2 s backoff + "Network trouble" badge. | Heuristic decides. |
-| `heuristic` | No-AI mode, after the spend cap, or after an auth failure. | Heuristic decides. |
+| `fallback_error` | API error. `auth` (401/403) → that provider's students use heuristics for the rest of the match. `rate_limit` → 4 s dispatch backoff + amber "Rate limited" badge for 15 s. `network`/`server` → 2 s backoff + "Network trouble" badge. | Heuristic decides. |
+| `heuristic` | No-AI mode, after the spend cap, after an auth failure, or when the student's provider has no key. | Heuristic decides. |
 
 Server-side refusal fallbacks (switching model) stay off: mixing models in a match is out of scope, and refusals are data for the lab.
 
 ## Prompt caching
 
-The `cache_control: { type: "ephemeral" }` breakpoint sits on the shared rules block, so `tools` + shared rules (≈2,700 tokens) are cached and shared by all 42 students. Per call, only the student block and observation (≈560 tokens in the spike, padded to 800 in the estimate) are uncached. The spike confirmed ≈2.7K cache-read tokens per call after the first.
+Anthropic: the `cache_control: { type: "ephemeral" }` breakpoint sits on the shared rules block, so `tools` + shared rules (≈2,700 tokens) are cached and shared by all 42 students. Per call, only the student block and observation (≈560 tokens in the spike, padded to 800 in the estimate) are uncached. The spike confirmed ≈2.7K cache-read tokens per call after the first.
+
+OpenAI, xAI and Google cache the same prefix automatically, because the shared rules come first in every request. Their cache reads and writes come back in usage and are priced.
 
 ## Cost
 
-- **Actual cost** (`costUsd` in `models.ts`): `(input × in + output × out + cacheRead × read + cacheWrite × write5m) / 1e6` per model price (USD per million tokens). Haiku 5.5 has a long-context tier above 100K prompt tokens (never reached).
+- **Actual cost** (`costUsd` in `models.ts`): `(input × in + output × out + cacheRead × read + cacheWrite × write) / 1e6` per model price (USD per million tokens). It uses the price in force on the day (`priceFrom`), and the long-context tier when the prompt passes its threshold. The tier is never reached: prompts are ≈3.5K tokens.
 
-| Model | Input | Output | Cache write (5 m) | Cache read |
-|---|---|---|---|---|
-| Haiku 5.5 | 0.10 | 0.50 | 0.125 | 0.01 |
-| Sonnet 5.5 | 2 | 10 | 2.5 | 0.10 |
-| Opus 5.5 | 4 | 20 | 5 | 0.20 |
-| Fable 5.2 | 8 | 40 | 10 | 0.20 |
+| Model | Input | Output | Cache write | Cache read | Notes |
+|---|---|---|---|---|---|
+| Haiku 5.5 | 0.10 | 0.50 | 0.125 | 0.01 | ×5 above 100K prompt tokens |
+| Sonnet 5.5 | 2 | 10 | 2.5 | 0.10 | |
+| Opus 5.5 | 4 | 20 | 5 | 0.20 | |
+| Gemini 3.5 Flash-Lite | 0.30 | 2.50 | none | 0.03 | |
+| Gemini 3.8 Flash | 0.75 | 3.75 | none | 0.075 | 1.50 / 7.50 / 0.15 from 2027-01-01 |
+| Gemini 4 Argon | 4 | 20 | none | 0.20 | Deprecated: routes to Gemini 4 Carbon from 2026-12-15 |
+| GPT-6 Luna | 0.10 | 0.50 | 0.125 | 0.01 | Input ×2 and output ×1.5 above 272K |
+| GPT-6.2 Sol | 2 | 10 | 2.5 | 0.10 | Same long-context rule as Luna |
+| GPT-6.2 Astra | 8 | 40 | 10 | 0.40 | Same long-context rule as Luna |
+| Grok 4.3 | 1.25 | 2.50 | none | 0.20 | ×2 at 200K prompt tokens and above |
+| Grok 4.7 | 2 | 6 | none | 0.50 | Same long-context rule as Grok 4.3 |
+| Fable 5.2 (retired) | 8 | 40 | 10 | 0.20 | Archive only |
 
 - Every call's usage and cost go to `GameRunner.addUsage`; the top bar shows the running total against the cap; the end screen shows tokens and cost vs the estimate.
 - **Estimate** (`src/agents/cost.ts`, shown in the form for a valid key):
@@ -146,6 +208,7 @@ The `cache_control: { type: "ephemeral" }` breakpoint sits on the shared rules b
   - extras = 2 cache writes of the 2,700-token prefix + 10 Haiku announcer calls;
   - range = [decisions × 0.75 × per call × 0.85 + extras, decisions × per call × 1.3 + extras].
   - The M4 verification match (Haiku low) projected ≈ $0.25 for a full match against an estimate of $0.16–$0.32.
+  - Multi-model matches use `estimateMatchModels` (one island). `estimateByModel` gives the same estimate split per model: students, per-call cost and range. The token profiles and latencies of the OpenAI, Google and xAI models are first estimates until `provider-check.ts` measures them.
 
 ## Spend cap
 

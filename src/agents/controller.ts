@@ -22,11 +22,11 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Effort, Observation } from "@/engine/types";
-import { LAB_EFFORT, timeoutMs } from "@/config/models";
+import { LAB_EFFORT, providerOf, timeoutMs, type Provider } from "@/config/models";
 import { heuristicDecide } from "@/engine/heuristics";
 import { TRIGGER_PRIORITY, type Controller, type DecisionRequest, type Match } from "@/engine/match";
 import type { GameRunner } from "@/store/game";
-import { callAgent, type AgentCallResult } from "./client";
+import { callAgent, type AgentCallResult, type ProviderKeys } from "./client";
 import { CONCURRENCY, CONCURRENCY_MAX, CONCURRENCY_MIN, perCallUsd } from "./cost";
 
 /** One agent call; injectable so the balance script can mock latency and timeouts. */
@@ -51,7 +51,8 @@ export class LLMController implements Controller {
   private inflight = 0;
   private aborts = new Set<AbortController>();
   private capReached = false;
-  private authFailed = false;
+  /** Providers whose key was rejected: their students play heuristics for the rest of the match. */
+  private authFailed = new Set<Provider | "unknown">();
   private backoffUntilT = 0;
   private degradedTimer: ReturnType<typeof setTimeout> | null = null;
   private match: Match | null = null;
@@ -65,6 +66,8 @@ export class LLMController implements Controller {
   constructor(
     private opts: {
       client?: Anthropic;
+      /** One key per provider (browser only); each is sent only to its own provider. */
+      keys?: ProviderKeys;
       /** Model for students without an assignment (legacy single-model matches). */
       model?: string | null;
       /** Defaults to LAB_EFFORT (medium): the lab compares models, not efforts. */
@@ -77,7 +80,7 @@ export class LLMController implements Controller {
     this.effort = opts.effort ?? LAB_EFFORT;
     this.call =
       opts.call ??
-      ((o) => callAgent({ client: opts.client!, model: o.model, effort: o.effort, studentId: o.studentId, observation: o.observation, signal: o.signal, timeoutOverrideMs: o.timeoutMs }));
+      ((o) => callAgent({ client: opts.client, keys: opts.keys, model: o.model, effort: o.effort, studentId: o.studentId, observation: o.observation, signal: o.signal, timeoutOverrideMs: o.timeoutMs }));
   }
 
   /** The model that plays this student (its assignment, else the match-wide model). */
@@ -95,9 +98,19 @@ export class LLMController implements Controller {
     return m ? perCallUsd(m, this.effort) : 0;
   }
 
+  /** A model can be called when its provider has a key (or a custom call is injected) and that key was not rejected. */
+  canCall(model: string): boolean {
+    const p = providerOf(model) ?? "unknown";
+    if (this.authFailed.has(p)) return false;
+    if (this.opts.call) return true;
+    if (p === "unknown") return false;
+    return !!this.opts.keys?.[p] || (p === "anthropic" && !!this.opts.client);
+  }
+
   request(match: Match, req: DecisionRequest): void {
     this.match = match;
-    if (this.capReached || this.authFailed || !this.modelFor(match, req.id)) return this.heuristic(match, req, "heuristic", undefined);
+    const model = this.modelFor(match, req.id);
+    if (this.capReached || !model || !this.canCall(model)) return this.heuristic(match, req, "heuristic", undefined);
     this.queue.push({ ...req, enqueuedAt: match.t });
     this.pump();
   }
@@ -200,6 +213,11 @@ export class LLMController implements Controller {
         if (s) s.pending = false;
         continue;
       }
+      if (!this.canCall(this.modelFor(match, req.id) ?? "")) {
+        // Its provider's key was rejected while this request waited.
+        this.heuristic(match, req, "heuristic", undefined);
+        continue;
+      }
       const left = this.timeoutFor(match, req.id) - (match.t - req.enqueuedAt);
       if (left < MIN_SEND_MS) {
         this.stats.queueTimeouts++;
@@ -251,7 +269,7 @@ export class LLMController implements Controller {
         } else if (res.outcome === "fallback_invalid") {
           this.heuristic(match, req, "fallback_invalid", res.invalidReason, extra);
         } else {
-          if (res.errorKind === "auth") this.authFailed = true;
+          if (res.errorKind === "auth") this.authFailed.add(providerOf(model) ?? "unknown");
           if (res.errorKind === "rate_limit" || res.errorKind === "server") {
             // 429 or overload: back off and halve the concurrency.
             this.healthy = 0;
