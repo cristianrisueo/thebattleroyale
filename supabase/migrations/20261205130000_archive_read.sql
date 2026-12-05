@@ -10,8 +10,10 @@ alter table public.archive_sessions add column if not exists cost_usd numeric(12
 alter table public.archive_sessions add column if not exists duration_ms integer[];
 alter table public.archive_sessions add column if not exists winners text[];
 alter table public.archive_sessions add column if not exists quality_share real;
--- True when the server replayed every island from seed + recorded decisions and
--- got the same log back, event for event. Aggregates use verified sessions only.
+-- "Consistent on replay": the server replayed every island from seed + recorded
+-- decisions and got the same log back, event for event. Not proof that a model
+-- made the decisions (uploads are self-reported). False for sessions recorded by
+-- an older engine. The default list and the aggregates use true rows only.
 alter table public.archive_sessions add column if not exists replay_verified boolean not null default false;
 
 create index if not exists archive_sessions_versions_idx

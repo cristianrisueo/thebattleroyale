@@ -2,14 +2,18 @@
 //
 // POST: one finished session (one or two islands), plain JSON or gzip
 // (Content-Encoding: gzip), in the br-session format (src/archive/schema.ts).
-// Validated, replayed from seed + recorded decisions (forged logs do not
-// replay), scored on the server with the lab's code (src/archive/aggregate.ts),
-// then stored. Nothing the browser computed is kept: quality and metrics are
-// recomputed. Idempotent on the session id (content hash).
+// Validated, replayed from seed + recorded decisions (a consistency check:
+// edited or inconsistent logs are refused, but replay cannot authenticate that
+// a model made the decisions; uploads are self-reported), scored on the server
+// with the lab's code (src/archive/aggregate.ts), then stored. Nothing the
+// browser computed is kept: quality and metrics are recomputed. Idempotent on
+// the session id (content hash). The abuse guards are the size limits and the
+// per-IP rate limit.
 //   201 {id, sessionId} created · 200 {id, sessionId, duplicate} · 400 invalid,
-//   unfinished, bot-only (no model-decided turn) or not replaying · 413 too large · 415 not JSON · 429 rate limited · 502 · 503
+//   unfinished, bot-only (no model-decided turn), newer engine or not replaying · 413 too large · 415 not JSON · 429 rate limited · 502 · 503
 //
 // GET: the archive list, newest first: ?model=<catalog id>&limit=1..100&before=<cursor>.
+// Sessions consistent on replay only; ?all=1 adds unverified ones (older engine).
 
 import { gunzipSync } from "node:zlib";
 import { sessionId, sessionQuality } from "@/archive/format";
@@ -65,7 +69,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!env) return json(503, { error: "archive_unavailable" });
 
   const check = verifyByReplay(result.session);
-  if ("rejected" in check) return json(400, { error: "replay_mismatch", details: [check.rejected] });
+  if ("rejected" in check) return json(400, { error: check.rejected, details: [check.detail] });
 
   const ipHash = hashIp(clientIp(request.headers), env.ipSalt);
   let stored;
@@ -98,7 +102,8 @@ export async function GET(request: Request): Promise<Response> {
 
   const env = archiveEnv();
   if (!env) return json(503, { error: "archive_unavailable" });
-  const list = await listSessions(env, { model, limit, before });
+  const all = url.searchParams.get("all") === "1";
+  const list = await listSessions(env, { model, limit, before, all });
   if (!list) return json(before ? 400 : 502, { error: before ? "bad_cursor" : "archive_error" });
   return Response.json(list, { headers: { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=300" } });
 }

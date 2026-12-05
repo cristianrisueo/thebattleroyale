@@ -46,21 +46,28 @@ function authHeaders(key: string): Record<string, string> {
 
 // ───────── Upload ─────────
 
-export type Verification = { verified: true } | { verified: false; reason: "other_engine" } | { rejected: string };
+export type Verification = { verified: true } | { verified: false; reason: "older_engine" } | { rejected: "engine_version" | "replay_mismatch"; detail: string };
 
 /**
- * Replays every island from seed + recorded decisions and requires the same
- * log back, event for event. A forged or edited log does not replay, so this
- * is the archive's guard against fabricated sessions. A session from another
- * engine version cannot be checked: it is stored unverified and left out of the
- * aggregates.
+ * Consistency check: replays every island from seed + recorded decisions and
+ * requires the same log back, event for event. This rejects edited or
+ * internally inconsistent logs. It does NOT prove a model made the decisions:
+ * hand-written decisions (and costs) replay exactly too. Uploads are
+ * self-reported; `replay_verified` means "consistent on replay", not "genuine".
+ *
+ * Engine versions: newer than this server's is refused (it cannot exist yet,
+ * and skipping replay for it would bypass the check). Older (a page left open
+ * across a deploy) cannot be replayed by this engine: stored unverified, hidden
+ * from the default list and never aggregated. Missing (null) is replayed as
+ * the current engine.
  */
 export function verifyByReplay(session: ArchiveSession): Verification {
   const v = session.engineVersion ?? null;
-  if (v !== null && v !== ENGINE_VERSION) return { verified: false, reason: "other_engine" };
+  if (v !== null && v > ENGINE_VERSION) return { rejected: "engine_version", detail: `engineVersion ${v} is newer than the server's (${ENGINE_VERSION})` };
+  if (v !== null && v < ENGINE_VERSION) return { verified: false, reason: "older_engine" };
   for (let i = 0; i < session.islands.length; i++) {
     const r = replayLog(session.islands[i].events);
-    if (!r.exact) return { rejected: `islands[${i}]: the log does not replay from its seed and decisions (first difference at event ${r.divergence?.index ?? "?"})` };
+    if (!r.exact) return { rejected: "replay_mismatch", detail: `islands[${i}]: the log does not replay from its seed and decisions (first difference at event ${r.divergence?.index ?? "?"})` };
   }
   return { verified: true };
 }
@@ -171,9 +178,10 @@ export function parseCursor(c: string): { t: string; id: string } | null {
   return { t, id };
 }
 
-/** Cursor: "<created_at>|<id>" of the last row of the previous page. */
-export async function listSessions(env: ArchiveEnv, opts: { model?: string; limit: number; before?: string }): Promise<ArchiveList | null> {
+/** Cursor: "<created_at>|<id>" of the last row of the previous page. By default only sessions consistent on replay; `all` adds the unverified ones (older engine). */
+export async function listSessions(env: ArchiveEnv, opts: { model?: string; limit: number; before?: string; all?: boolean }): Promise<ArchiveList | null> {
   const q = new URLSearchParams({ select: LIST_COLUMNS, order: "created_at.desc,id.desc", limit: String(opts.limit + 1) });
+  if (!opts.all) q.set("replay_verified", "is.true");
   if (opts.model) q.set("models", `cs.{${opts.model}}`);
   if (opts.before) {
     const c = parseCursor(opts.before);
@@ -224,7 +232,7 @@ export async function getSession(env: ArchiveEnv, id: string): Promise<ArchiveEn
   };
 }
 
-/** Summaries of replay-verified sessions of one metrics and profile version. */
+/** Summaries of sessions consistent on replay, of one metrics and profile version. */
 export async function aggregateRows(env: ArchiveEnv, metricsVersion: number, profileVersion: number): Promise<AggregateInput[] | null> {
   const out: AggregateInput[] = [];
   const page = 500;

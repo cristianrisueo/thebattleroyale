@@ -138,7 +138,7 @@ export interface PairComparison {
 export interface ArchiveAggregates {
   metricsVersion: number;
   profileVersion: number;
-  /** Sessions aggregated (same metrics and profile version, replay-verified). */
+  /** Sessions aggregated (same metrics and profile version, consistent on replay). */
   sessions: number;
   models: ModelTotal[];
   /** Pairs with at least MIN_PAIR_SESSIONS shared sessions. */

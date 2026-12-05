@@ -5,8 +5,11 @@
 // replays, summaries, and aggregates ("A versus B" after three shared sessions,
 // pending pairs, per-model totals, no mixing of profile versions). With --base
 // it then uploads them to a deployment (201, duplicates, 400s including an
-// edited log), lists them, fetches one for replay and checks it replays event
-// for event, reads the aggregates, and deletes what it uploaded.
+// edited log and a newer engine version; an older engine version is stored
+// unverified and hidden from the default list), lists them, fetches one for
+// replay and checks it replays event for event, reads the aggregates, and
+// deletes what it uploaded. Replay checks consistency only: it cannot prove a
+// model made the decisions (these synthetic ones are hand-made and replay).
 //
 //   npx tsx scripts/archive-check.ts                       # local checks, no network
 //   npx tsx scripts/archive-check.ts --base https://<preview>.vercel.app [--vercel-curl]
@@ -158,6 +161,8 @@ const sameEvents = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.string
 
   check("a bot-only run (?shots, no key) is a valid file but has no model turns", validateSession(bots).ok && sessionQuality(bots).total.model === 0 && sessionQuality(s1).total.model > 0);
 
+  check("other engine versions are valid files (the server decides: newer refused, older stored unverified)", validateSession({ ...clone(s1), engineVersion: ENGINE_VERSION + 1 }).ok && validateSession({ ...clone(s1), engineVersion: ENGINE_VERSION - 1 }).ok);
+
   // ── Server-side analysis, locally ──
   check("replay rebuilds each synthetic island event for event", [s1, s2, s3].every((s) => s.islands.every((i) => replayLog(i.events).exact)));
   const fake = forged(s1);
@@ -177,7 +182,7 @@ const sameEvents = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.string
     console.log("");
     // ── Upload ──
     const a = await post(s1);
-    check("POST synthetic 1-island session (plain JSON) returns 201, replay-verified", a.status === 201 && a.json.replayVerified === true, `status ${a.status} ${a.json.error ?? ""}`);
+    check("POST synthetic 1-island session (plain JSON) returns 201, consistent on replay", a.status === 201 && a.json.replayVerified === true, `status ${a.status} ${a.json.error ?? ""}`);
     const again = await post(s1);
     check("POST same session again returns 200 duplicate", again.status === 200 && again.json.duplicate === true && again.json.id === a.json.id, `status ${again.status}`);
     const restamped = await post({ ...clone(s1), createdAt: new Date(Date.now() + 60_000).toISOString() });
@@ -186,6 +191,10 @@ const sameEvents = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.string
     check("POST synthetic 2-island session (gzip) returns 201", b.status === 201, `status ${b.status} ${b.json.error ?? ""}`);
     const c = await post(s3, true);
     check("POST a third A+B session returns 201", c.status === 201, `status ${c.status} ${c.json.error ?? ""}`);
+    const newer = await post({ ...clone(s1), engineVersion: ENGINE_VERSION + 1 }, true);
+    check("POST a session from a newer engine returns 400 engine_version (no replay bypass)", newer.status === 400 && newer.json.error === "engine_version", `status ${newer.status} ${newer.json.error ?? ""}`);
+    const older = await post({ ...clone(s3), engineVersion: ENGINE_VERSION - 1 }, true);
+    check("POST a session from an older engine returns 201, stored unverified", older.status === 201 && older.json.replayVerified === false, `status ${older.status} ${older.json.error ?? ""}`);
     const nb = await post(bots, true);
     check("POST a bot-only session returns 400 no_model_turns", nb.status === 400 && nb.json.error === "no_model_turns", `status ${nb.status} ${nb.json.error ?? ""}`);
     const f = await post(fake, true);
@@ -203,6 +212,10 @@ const sameEvents = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.string
     const items = (list.json.items ?? []) as { id: string; models: string[]; costUsd: number | null; seed: string; createdAt: string; mainFinding: unknown; replayVerified: boolean; engineVersion: number | null }[];
     const ours = items.filter((x) => mine.has(x.id));
     check("GET /api/archive lists the uploaded sessions with models, cost, seed, date and main finding", list.status === 200 && ours.length === 3 && ours.every((x) => x.models.length >= 2 && (x.costUsd ?? 0) > 0 && x.seed.startsWith("ARCHIVE-CHECK-") && !!x.createdAt && "mainFinding" in x && x.replayVerified && x.engineVersion === ENGINE_VERSION), `status ${list.status}, ${ours.length}/3 found`);
+    check("GET /api/archive hides the older-engine session by default", !items.some((x) => x.id === older.json.id));
+    const withAll = await request("GET", "/api/archive?limit=50&all=1");
+    const oldRow = ((withAll.json.items ?? []) as { id: string; replayVerified: boolean }[]).find((x) => x.id === older.json.id);
+    check("GET /api/archive?all=1 shows it, marked unverified", withAll.status === 200 && !!oldRow && oldRow.replayVerified === false, `status ${withAll.status}`);
     const byC = await request("GET", `/api/archive?model=${C}&limit=50`);
     const cItems = ((byC.json.items ?? []) as { id: string }[]).filter((x) => mine.has(x.id));
     check(`GET /api/archive?model=${C} filters by model`, byC.status === 200 && cItems.length === 1 && cItems[0].id === b.json.id, `${cItems.length} of ours`);
