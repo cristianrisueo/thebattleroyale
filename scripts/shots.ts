@@ -9,7 +9,8 @@
  * match covers landing, paper, setup, opening, game and end; the lab, the
  * character file and the Both view need model turns, so pass
  * --replay <local:id|archive:id> to take them from a replayed session
- * (without it they are shot from the bot match and named *-app-bots.png).
+ * (without it they are shot from bot matches and named *-app-bots.png; Both
+ * comes from a two-island bot session started through window.__br.botSession).
  */
 import { GAME } from "../src/config/game";
 import { mkdirSync } from "node:fs";
@@ -149,7 +150,7 @@ async function game(page: Page, dir: string) {
     await page.waitForTimeout(name === "end" ? 6000 : 1600);
     await shot(name);
   }
-  const review = page.getByRole("button", { name: /review the full record/i });
+  const review = page.getByRole("button", { name: /review the (full )?record/i });
   if (await review.count()) {
     await review.click();
     await page.waitForTimeout(1200);
@@ -222,6 +223,19 @@ async function parity(page: Page, base: string) {
     await seek(GAME.MATCH_MS + 10_000);
     await page.waitForTimeout(6000);
     await shot("end-app");
+  }
+  // Both: a two-island session played by bots (the dev hook; no keys, no spending).
+  if (!REPLAY) {
+    await page.goto(`${BASE}/?play&shots=1`, { waitUntil: "networkidle" });
+    await settle(page, 1000);
+    await page.evaluate(() => (window as unknown as { __br: { botSession: (m: string[]) => void } }).__br.botSession(["claude-haiku-5-5", "claude-sonnet-5-5", "gpt-6-luna"]));
+    await page.waitForTimeout(1500);
+    await page.keyboard.press("Escape");
+    if (await click(/^both$/i, "both")) {
+      await seek(110_000);
+      await page.waitForTimeout(1600);
+      await shot("both-app-bots");
+    }
   }
   // Model screens from a replayed session.
   if (REPLAY) {

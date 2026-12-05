@@ -66,6 +66,8 @@ export default function Game() {
         if (s) useGame.setState({ selectedId: s.id });
       },
       runner: () => runtime.runner,
+      // A two-island session played by bots (3 or 4 model ids, no keys): the Both view and the end screen without spending.
+      botSession: (models: string[], seed = "SHOTS-S") => begin({ seed, aiEnabled: false, model: null, effort: null, models, spendCapUsd: 0, estimate: null }),
     };
   }, []);
 
@@ -375,6 +377,20 @@ function InGame() {
   const bootSkipped = useUi((s) => s.bootSkipped);
   const ended = phase === "ended";
 
+  // The PA band and the toasts of the primary island (the store follows it): over its map, in one island or in Both.
+  const feed = (
+    <>
+      <div className="absolute inset-x-0 top-0 z-20">
+        <PABanner a={paVisible !== null && announcement?.id === paVisible ? announcement : null} closing={ended} />
+      </div>
+      {!photo && (
+        <div className={toastAlign === "left" ? "absolute bottom-10 left-3 z-20 w-[360px] max-w-[calc(100%-24px)]" : "absolute bottom-10 right-3 z-20 w-[360px] max-w-[calc(100%-24px)]"}>
+          <Toasts toasts={allToasts} align={toastAlign} />
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div className="flex h-full flex-col">
       {hud && (!photo || both) && (
@@ -388,6 +404,7 @@ function InGame() {
             onPick={(id) => selectStudent(id)}
             onOpen={(island) => currentSession()?.setView(island)}
             onClear={() => selectStudent(null)}
+            overlay={(island) => (island === session?.primary ? feed : null)}
           />
         </div>
       ) : (
@@ -422,21 +439,8 @@ function InGame() {
                 )}
               </div>
             }
-            overlay={
-              // LAB keeps the map live but quiet: no PA band or toast slips over a third-width chart (prototype #lab).
-              lab ? null : (
-              <>
-                <div className="absolute inset-x-0 top-0 z-20">
-                  <PABanner a={paVisible !== null && announcement?.id === paVisible ? announcement : null} closing={ended} />
-                </div>
-                {!photo && (
-                  <div className={toastAlign === "left" ? "absolute bottom-10 left-3 z-20 w-[360px] max-w-[calc(100%-24px)]" : "absolute bottom-10 right-3 z-20 w-[360px] max-w-[calc(100%-24px)]"}>
-                    <Toasts toasts={allToasts} align={toastAlign} />
-                  </div>
-                )}
-              </>
-              )
-            }
+            // LAB keeps the map live but quiet: no PA band or toast slips over a third-width chart (prototype #lab).
+            overlay={lab ? null : feed}
           />
           {ended && reviewing && (
             <div className="absolute bottom-4 left-1/2 z-30 -translate-x-1/2">
