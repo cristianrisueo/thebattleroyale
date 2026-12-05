@@ -76,6 +76,11 @@ export interface ArchiveSession {
   complete?: boolean;
   /** When the session was saved, ISO 8601. Informational; the archive keeps its own time. */
   createdAt?: string;
+  /**
+   * Engine version that recorded the logs (src/archive/engine-version.ts). A
+   * replay is exact only on the same engine version; null when unknown.
+   */
+  engineVersion?: number | null;
   /** Derived (src/archive/format.ts). The archive drops it and recomputes. */
   quality?: SessionQuality;
 }
@@ -285,6 +290,11 @@ export function validateSession(input: unknown, opts: ValidateOptions = {}): Val
   if (input.complete !== undefined && typeof input.complete !== "boolean") err.add("complete must be a boolean");
   const complete = input.complete !== false;
   if (!complete && !opts.allowIncomplete) err.add("incomplete session: stopped matches stay in the local history and are not archived");
+  let engineVersion: number | null | undefined;
+  if (input.engineVersion !== undefined) {
+    if (input.engineVersion !== null && !(isInt(input.engineVersion) && input.engineVersion >= 0)) err.add("engineVersion must be a non-negative integer or null");
+    else engineVersion = input.engineVersion as number | null;
+  }
   let createdAt: string | undefined;
   if (input.createdAt !== undefined) {
     if (typeof input.createdAt !== "string" || input.createdAt.length > 40 || Number.isNaN(Date.parse(input.createdAt))) err.add("createdAt must be an ISO 8601 date");
@@ -328,6 +338,7 @@ export function validateSession(input: unknown, opts: ValidateOptions = {}): Val
       }),
       ...(complete ? {} : { complete: false }),
       ...(createdAt ? { createdAt } : {}),
+      ...(engineVersion !== undefined ? { engineVersion } : {}),
     },
   };
 }

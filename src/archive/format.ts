@@ -14,6 +14,7 @@ import {
   type QualityCounts,
   type SessionQuality,
 } from "./schema";
+import { RECORDING_ENGINE_VERSION } from "./engine-version";
 
 export interface SessionInput {
   seed: string;
@@ -24,6 +25,8 @@ export interface SessionInput {
   complete: boolean;
   /** Defaults to now. */
   createdAt?: Date;
+  /** Defaults to the running engine's version (src/archive/engine-version.ts). */
+  engineVersion?: number | null;
 }
 
 /** Builds a session from the live matches (or fixtures), with its data quality. */
@@ -36,6 +39,7 @@ export function buildSession(input: SessionInput): ArchiveSession {
     islands: input.islands.map((i) => ({ assignment: { ...i.assignment }, events: [...i.events] })),
     ...(input.complete ? {} : { complete: false }),
     createdAt: (input.createdAt ?? new Date()).toISOString(),
+    engineVersion: input.engineVersion === undefined ? RECORDING_ENGINE_VERSION : input.engineVersion,
   };
   return withQuality(session);
 }
