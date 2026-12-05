@@ -4,6 +4,7 @@
 
 import type { WeaponId } from "@/config/weapons";
 import type { ActionKind, DecisionTrigger, StudentId } from "./types";
+import type { Stratification } from "./assignment";
 
 export type DecisionOutcome = "ok" | "heuristic" | "fallback_timeout" | "fallback_refusal" | "fallback_invalid" | "fallback_error" | "zone_override";
 export type DeathCause = "combat" | "zone" | "collar";
@@ -17,7 +18,25 @@ interface Base {
 }
 
 export type GameEventBody =
-  | { type: "match_start"; seed: string; aiEnabled: boolean; model: string | null; effort: string | null; weapons: Record<StudentId, WeaponId>; departureOrder: StudentId[] }
+  | {
+      type: "match_start";
+      seed: string;
+      aiEnabled: boolean;
+      /** The single model of a one-model match (null with several: read `assignment`). */
+      model: string | null;
+      effort: string | null;
+      weapons: Record<StudentId, WeaponId>;
+      departureOrder: StudentId[];
+      // Experiment assignment (LAB-SPEC addition 1). Present only when the match runs models.
+      /** The match's models in wheel order. */
+      models?: string[];
+      /** Model of each student. Agents never see it. */
+      assignment?: Record<StudentId, string>;
+      /** PROFILE_VERSION of src/config/profiles.ts used to balance the aggression tiers. */
+      profileVersion?: number;
+      /** Criteria used, in priority order, the island and students per model. */
+      stratification?: Stratification;
+    }
   | { type: "depart"; id: StudentId; weapon: WeaponId }
   | {
       type: "decision";

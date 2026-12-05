@@ -9,6 +9,7 @@ import { ROSTER, ROSTER_BY_ID, displayName } from "@/config/roster";
 import { SCHOOL, SECTOR_BY_NAME, isWalkable, playableSectors, sectorAt, terrainAt, walkablePointIn, type SectorInfo } from "./map";
 import { exitDestination, heuristicDecide } from "./heuristics";
 import { Rng } from "./rng";
+import { assignModels, normalizeModels, type Assignment } from "./assignment";
 import type { DeathCause, DecisionOutcome, GameEvent, GameEventBody, ZoneReason } from "./events";
 import type { ActInput, DecisionTrigger, Gender, HpBand, Observation, StudentId, VisibleStudent } from "./types";
 
@@ -128,6 +129,14 @@ export interface MatchOptions {
   model?: string | null;
   effort?: string | null;
   speaker?: string;
+  /**
+   * Experiment models (1–4, wheel order). When set, every student gets its own
+   * model by the stratified assignment (src/engine/assignment.ts) and
+   * match_start records it. Omit for bot matches.
+   */
+  models?: string[] | null;
+  /** Two islands in parallel: island 2 rotates the assignment one model along the wheel. */
+  island?: 1 | 2;
 }
 
 /** Scheduler priority: zone threats first, heartbeats last. Shared with the LLM controller. */
@@ -181,6 +190,8 @@ export class Match {
   readonly students: StudentState[];
   readonly byId: Map<StudentId, StudentState>;
   readonly departureOrder: StudentId[];
+  /** Experiment assignment (null for bot or legacy matches without `models`). */
+  readonly assignment: Assignment | null;
   readonly zones = new Map<string, ZoneState>();
   readonly events: GameEvent[] = [];
   t = 0;
@@ -222,6 +233,10 @@ export class Match {
 
     // Departure order: seeded shuffle.
     this.departureOrder = this.rng.shuffle(ROSTER.map((r) => r.id));
+    // Experiment assignment: its own Rng stream, so the engine's draws never move.
+    const models = normalizeModels(opts.models ?? []);
+    this.assignment = models.length ? assignModels({ seed: opts.seed, models, ids: ROSTER.map((r) => r.id), weapons, island: opts.island }) : null;
+
     const departIdx = new Map(this.departureOrder.map((id, i) => [id, i]));
     this.lastDepartureAt = GAME.LAST_DEPARTURE_MS;
 
@@ -278,10 +293,18 @@ export class Match {
       type: "match_start",
       seed: this.seed,
       aiEnabled: this.aiEnabled,
-      model: opts.model ?? null,
+      model: opts.model ?? (this.assignment?.models.length === 1 ? this.assignment.models[0] : null),
       effort: opts.effort ?? null,
       weapons,
       departureOrder: this.departureOrder,
+      ...(this.assignment
+        ? {
+            models: this.assignment.models,
+            assignment: this.assignment.byStudent,
+            profileVersion: this.assignment.profileVersion,
+            stratification: this.assignment.stratification,
+          }
+        : {}),
     });
   }
 
@@ -1273,6 +1296,11 @@ export class Match {
     });
     this.latestAnnouncement = { atMs: Math.round(this.t), text };
     this.emit({ type: "announcement", text, speaker: this.speaker, source: "template", dead, sectors: [...sectors].sort() });
+  }
+
+  /** The model that plays a student in this match (null without an experiment assignment). */
+  modelOf(id: StudentId): string | null {
+    return this.assignment?.byStudent[id] ?? null;
   }
 
   /** Logged by the LLM controller when a model refuses (the heuristic then decides). */

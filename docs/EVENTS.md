@@ -16,7 +16,7 @@ Student ids are stable: `B06` = Boy No.6, `G11` = Girl No.11. Names are resolved
 
 | `type` | Fields | When |
 |---|---|---|
-| `match_start` | `seed`, `aiEnabled`, `model`, `effort`, `weapons` (id → weapon), `departureOrder` (ids) | Once, at t=0. Weapons and departure order come only from the seed. |
+| `match_start` | `seed`, `aiEnabled`, `model`, `effort`, `weapons` (id → weapon), `departureOrder` (ids), `models?`, `assignment?` (id → model), `profileVersion?`, `stratification?` | Once, at t=0. Weapons and departure order come only from the seed. The four optional fields are the experiment assignment (see below); they are present only when the match runs models. `model` is the single model of a one-model match and null when several models play. |
 | `depart` | `id`, `weapon` | A student leaves the school (every 2 s) and walks toward a scripted exit destination. The first decision follows when they leave the school sector (trigger `arrived`). |
 | `decision` | `id`, `trigger`, `action`, `thought`, `targetId?`, `sector?`, `message?`, `accept?`, `outcome`, `source`, `latencyMs?`, `usage?`, `costUsd?`, `detail?` | Every decision, AI or heuristic, after it is executed. `detail` explains a degraded action (target out of sight, too far to talk, …). |
 | `refusal` | `id`, `model`, `detail?` | The model refused (`stop_reason: "refusal"` or a text-only decline). The heuristic decides instead; a `decision` with `outcome: "fallback_refusal"` follows. |
@@ -37,6 +37,20 @@ Student ids are stable: `B06` = Boy No.6, `G11` = Girl No.11. Names are resolved
 | `announcement` | `text`, `speaker`, `source` (`template` · `llm`), `dead`, `sectors` | A PA announcement. `dead` and `sectors` are the facts it must contain. |
 | `match_end` | `winnerId` (or null), `reason` (`winner` · `collars` · `all_dead`), `durationMs` | Once, last. |
 
+## Experiment assignment (match_start)
+
+Added for the Lab (LAB-SPEC, "Data the engine must record", addition 1). Optional and additive: bot matches and older logs have none of these fields.
+
+- `models`: the match's 1–4 models in wheel order.
+- `assignment`: each student's model. A student's decisions, refusals and costs all go to this model. No agent learns which model controls the others: the prompt and observation never mention models.
+- `profileVersion`: `PROFILE_VERSION` from `src/config/profiles.ts`, whose aggression tiers were balanced.
+- `stratification`: `{ criteria, island, sizes }`.
+  - `criteria`: `["aggression_tier", "weapon_rarity", "novel_groups"]`, in priority order: aggression tier from each student's profile, rarity of the weapon issued at the school, the novel's groups spread across models. Archetypes are never used.
+  - `island`: `1` for the balanced assignment, `2` for the rotated one (each student moves to the next model on the wheel, so nobody repeats a model).
+  - `sizes`: students per model, in `models` order. As even as possible: 42, 21/21, 14/14/14, 10/11/10/11 (larger slots alternate, so with 4 models each model plays 21 students across two islands).
+
+The split depends only on the seed and the number of models, and draws from its own stream `assign:<seed>:<k>`, so it never changes weapons, departures, zones or combat rolls. Tier and rarity counts per model differ by at most one (`npx tsx scripts/assignment-check.ts`). Implementation: `src/engine/assignment.ts`.
+
 ## Decision fields
 
 - `trigger`: `spotted` · `damaged` · `message` · `alliance_proposal` · `zone_threat` · `arrived` · `heartbeat`. One pending decision per student. Priority when several are queued: zone_threat > damaged > spotted > alliance_proposal = message > arrived > heartbeat. A student decides at most once every 3 s (1.5 s after damage or a zone threat) and at least every 15 s.
@@ -54,4 +68,4 @@ Student ids are stable: `B06` = Boy No.6, `G11` = Girl No.11. Names are resolved
 
 ## Determinism
 
-`Match` draws from two seeded PRNG streams: `engine:<seed>` for weapons, departure order, zones and combat rolls, and `bots:<seed>` for the heuristics. A no-AI match is therefore exactly reproducible from its seed (RERUN SAME SEED). In an AI match the island, weapons and departure order are the same for a given seed; only the decisions differ.
+`Match` draws from two seeded PRNG streams: `engine:<seed>` for weapons, departure order, zones and combat rolls, and `bots:<seed>` for the heuristics (plus `assign:<seed>:<k>` for the experiment assignment, used only when the match runs models). A no-AI match is therefore exactly reproducible from its seed (RERUN SAME SEED). In an AI match the island, weapons and departure order are the same for a given seed; only the decisions differ.
