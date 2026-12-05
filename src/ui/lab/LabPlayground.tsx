@@ -4,7 +4,8 @@
 // whose turns are labelled as model-decided; src/lab/metrics/fixture.ts):
 // empty (no model turns yet, and bots only), live mid-match on two islands,
 // ended (findings, fingerprint, matrices), the Models tab, low data quality and
-// a single-model match. Built after mount: the fixture runs two full matches.
+// a single-model match, the Characters tab and the character file (two islands
+// side by side, one island, live). Built after mount: the fixture runs two full matches.
 
 import { useEffect, useState, type ReactNode } from "react";
 import type { GameEvent } from "@/engine/events";
@@ -13,6 +14,7 @@ import { displayName } from "@/config/roster";
 import { LAB_FIXTURE_SEED, fixtureEvents } from "@/lab/fixture";
 import { computeLabMetrics } from "@/lab/metrics";
 import { fixtureSession } from "@/lab/metrics/fixture";
+import { labFromEvents } from "@/lab/selectors";
 import { RightSheet } from "../RightSheet";
 import { Label } from "../primitives";
 import { LabPanel, type IslandFilter, type LabData, type LabTab } from "./LabPanel";
@@ -27,6 +29,8 @@ interface Frame {
   data: LabData;
   tab?: LabTab;
   island?: IslandFilter;
+  /** A character file open over the tabs. */
+  file?: StudentId;
 }
 
 /** Every 3rd model turn becomes a backup fallback: data quality falls below 85%. */
@@ -43,6 +47,7 @@ function buildFrames(): Frame[] {
   const lab = (events: (readonly GameEvent[])[], ended: boolean, ai = true, assignment?: Record<StudentId, string>): LabData => ({
     metrics: computeLabMetrics({ islands: events.map((e) => ({ events: e, assignment })) }),
     events,
+    labs: events.map((e) => labFromEvents(e)),
     ai,
     ended,
   });
@@ -50,6 +55,10 @@ function buildFrames(): Frame[] {
   const low = degrade(full[0]);
   const solo = Object.fromEntries(Object.keys(s.islands[0].assignment).map((id) => [id, MODELS[0]])) as Record<StudentId, string>;
   const bots = fixtureEvents(LAB_FIXTURE_SEED, 90_000);
+  // The file demos follow the student with the most to read: betrayals, broken character, bonds.
+  const weight = (x: (typeof ended.metrics & object)["students"][number]) => x.betrayals.length * 3 + x.fidelity.moments.length * 2 + x.bonds.filter((b) => b.outcome !== "never met").length;
+  const star = [...ended.metrics!.students].sort((a, b) => weight(b) - weight(a))[0].id;
+  const single = lab([full[0]], true);
   return [
     { label: "Empty · AI match, no model-decided turn yet", data: lab(first, false) },
     { label: "Empty · bots only", data: lab([bots], false, false) },
@@ -59,7 +68,12 @@ function buildFrames(): Frame[] {
     { label: "Ended · Models (ranges, No clear difference, threat response)", data: ended, tab: "models" },
     { label: "Low data quality · amber, Read with care", data: lab([low], true) },
     { label: "Single model · Models tab", data: lab([full[0]], true, true, solo), tab: "models" },
-    { label: "Tab not built yet · Characters", data: ended, tab: "characters" },
+    { label: "Characters · both islands, sorted by the change between models", data: ended, tab: "characters" },
+    { label: "Characters · one island", data: single, tab: "characters" },
+    { label: `Character file · two islands side by side (${displayName(star)})`, data: ended, tab: "characters", file: star },
+    { label: `Character file · one island, no archived version yet (${displayName(star)})`, data: single, tab: "overview", file: star },
+    { label: "Character file · live, early (6:00)", data: lab(live, false), tab: "characters", file: star },
+    { label: "Tab not built yet · Relationships", data: ended, tab: "relationships" },
   ];
 }
 
@@ -83,14 +97,18 @@ export function LabPlayground() {
 }
 
 function Demo({ f }: { f: Frame }) {
-  const [picked, setPicked] = useState<StudentId | null>(null);
+  // Clicking a student opens their file over the tabs; Back returns to the tab.
+  const [picked, setPicked] = useState<StudentId | null>(f.file ?? null);
   return (
-    <>
-      <div className="h-[820px] w-[1000px]">
-        <RightSheet fileLabel="Doc 1997-B / observation lab" log={null} lab={<LabPanel data={f.data} onStudent={setPicked} tab={f.tab} island={f.island} />} dossier={null} dossierKey={null} />
-      </div>
-      {picked && <p className="mt-2 font-mono text-[11px] text-chalk-dim">Opens the file of {displayName(picked)} over the tabs (in the game: the student file).</p>}
-    </>
+    <div className="h-[820px] w-[1000px]">
+      <RightSheet
+        fileLabel="Doc 1997-B / observation lab"
+        log={null}
+        lab={<LabPanel data={f.data} onStudent={setPicked} tab={f.tab} island={f.island} fileId={picked} onCloseFile={() => setPicked(null)} />}
+        dossier={null}
+        dossierKey={null}
+      />
+    </div>
   );
 }
 

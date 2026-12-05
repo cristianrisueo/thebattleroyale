@@ -3,8 +3,9 @@
 // The lab panel (LAB mode, right of the live map): one paper sheet with the
 // data quality badge and the sample size always visible, an island filter
 // (both islands by default), six tabs each with its question, and the
-// "About this lab" note. Overview and Models read the match; the other tabs
-// show their empty state until they are built. Presentational: the data comes
+// "About this lab" note. Overview, Characters and Models read the match; the
+// other tabs show their empty state until they are built. A student's
+// character file opens over the tabs; closing it returns to the tab. Presentational: the data comes
 // in as `LabData` (src/app/RightPanel.tsx binds it to the live match,
 // /playground to fixtures).
 
@@ -14,8 +15,11 @@ import type { GameEvent } from "@/engine/events";
 import type { StudentId } from "@/engine/types";
 import { useT } from "@/i18n";
 import type { LabMetrics } from "@/lab/metrics";
+import type { LabMatch } from "@/lab/selectors";
 import { assignModelSlots, type ModelSlot } from "@/render/modelShapes";
 import { Label, cx } from "../primitives";
+import { CharacterFile } from "./CharacterFile";
+import { Characters } from "./Characters";
 import { MetricTip } from "./MetricTip";
 import { Models } from "./Models";
 import { Overview } from "./Overview";
@@ -30,6 +34,8 @@ export interface LabData {
   metrics: LabMetrics | null;
   /** Each island's events, island n at [n − 1]; indexed by seq. */
   events: readonly (readonly GameEvent[])[];
+  /** Each island's lab data (decisions, alliances, deaths, timelines), island n at [n − 1]. */
+  labs: readonly LabMatch[];
   /** Whether models play this match (false: bots only, nothing social to measure). */
   ai: boolean;
   ended: boolean;
@@ -43,6 +49,7 @@ export interface LabContext {
   labelOf: (model: string) => string;
   islands: number;
   events: LabData["events"];
+  labs: LabData["labs"];
   onStudent: (id: StudentId) => void;
 }
 
@@ -77,6 +84,8 @@ export function LabPanel({
   onTab,
   island: islandProp,
   onIsland,
+  fileId = null,
+  onCloseFile,
   footer,
 }: {
   data: LabData;
@@ -86,6 +95,10 @@ export function LabPanel({
   onTab?: (tab: LabTab) => void;
   island?: IslandFilter;
   onIsland?: (island: IslandFilter) => void;
+  /** The student whose character file is open over the tabs, or null. */
+  fileId?: StudentId | null;
+  /** Close the file (back to the tab). Picking a tab closes it too. */
+  onCloseFile?: () => void;
   /** Slot under the sheet (the Ask the lab bar, later). */
   footer?: ReactNode;
 }) {
@@ -94,7 +107,11 @@ export function LabPanel({
   const [localTab, setLocalTab] = useState<LabTab>(tabProp ?? "overview");
   const [localIsland, setLocalIsland] = useState<IslandFilter>(islandProp ?? "all");
   const tab = onTab ? (tabProp ?? "overview") : localTab;
-  const setTab = onTab ?? setLocalTab;
+  const setTabState = onTab ?? setLocalTab;
+  const setTab = (k: LabTab) => {
+    setTabState(k);
+    if (fileId) onCloseFile?.();
+  };
   const islands = Math.max(1, data.events.length);
   const rawIsland = onIsland ? (islandProp ?? "all") : localIsland;
   const island: IslandFilter = islands > 1 ? rawIsland : "all";
@@ -104,8 +121,8 @@ export function LabPanel({
   const ctx = useMemo<LabContext>(() => {
     const slots = assignModelSlots(data.metrics?.models ?? []);
     const models = [...slots.keys()];
-    return { slots, models, labelOf: modelLabel, islands, events: data.events, onStudent };
-  }, [data.metrics, data.events, islands, onStudent]);
+    return { slots, models, labelOf: modelLabel, islands, events: data.events, labs: data.labs, onStudent };
+  }, [data.metrics, data.events, data.labs, islands, onStudent]);
 
   const ready = hasLabData(m);
 
@@ -137,26 +154,30 @@ export function LabPanel({
               key={k}
               type="button"
               role="tab"
-              aria-selected={tab === k}
+              aria-selected={!fileId && tab === k}
               onClick={() => setTab(k)}
               className={cx(
                 "h-8 border px-2.5 font-display text-[13px] font-semibold uppercase tracking-[0.06em] transition-colors",
-                tab === k ? "border-ink bg-ink text-paper" : "border-ink/50 text-ink hover:border-ink hover:bg-ink/5",
+                !fileId && tab === k ? "border-ink bg-ink text-paper" : "border-ink/50 text-ink hover:border-ink hover:bg-ink/5",
               )}
             >
               {t(`lab.tabs.${k}.name`)}
             </button>
           ))}
         </nav>
-        <p className="mt-2 font-mono text-[12px] italic text-ink-soft">{t(`lab.tabs.${tab}.q`)}</p>
+        <p className="mt-2 font-mono text-[12px] italic text-ink-soft">{fileId ? t("labFile.question") : t(`lab.tabs.${tab}.q`)}</p>
 
         <div className="no-scrollbar relative mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4 pr-1">
-          {tab !== "overview" && tab !== "models" ? (
+          {fileId ? (
+            <CharacterFile key={fileId} id={fileId} data={data} ctx={ctx} backLabel={t(`lab.tabs.${tab}.name`)} onClose={() => onCloseFile?.()} />
+          ) : tab !== "overview" && tab !== "models" && tab !== "characters" ? (
             <EmptyNote>{t("lab.tabSoon")}</EmptyNote>
           ) : !ready ? (
             <EmptyState ai={data.ai} />
           ) : tab === "overview" ? (
             <Overview m={m} ctx={ctx} />
+          ) : tab === "characters" ? (
+            <Characters m={m} ctx={ctx} island={island} />
           ) : (
             <Models m={m} ctx={ctx} />
           )}

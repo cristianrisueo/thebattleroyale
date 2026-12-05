@@ -1,7 +1,8 @@
 "use client";
 
-// Store-bound right panel: the Program Log (GAME) or the lab panel (LAB), and
-// the selected student's live dossier over either.
+// Store-bound right panel: the Program Log (GAME) or the lab panel (LAB). A
+// selected student opens their live dossier over the log in GAME, and their
+// character file over the lab tabs in LAB.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
@@ -11,6 +12,7 @@ import type { GameEvent } from "@/engine/events";
 import type { StudentId } from "@/engine/types";
 import { useT } from "@/i18n";
 import { computeLabMetrics } from "@/lab/metrics";
+import { LabMatch } from "@/lab/selectors";
 import { runtime, useGame } from "@/store/game";
 import { currentSession, useSession } from "@/store/session";
 import { Dossier } from "@/ui/Dossier";
@@ -44,7 +46,7 @@ function liveIslands(): (readonly GameEvent[])[] | null {
   return r ? [r.match.events] : null;
 }
 
-const NO_DATA: LabData = { metrics: null, events: [], ai: false, ended: false };
+const NO_DATA: LabData = { metrics: null, events: [], labs: [], ai: false, ended: false };
 
 /** The lab data of the live session, recomputed (throttled) while the panel is open. */
 function useLiveLab(active: boolean): LabData {
@@ -58,13 +60,19 @@ function useLiveLab(active: boolean): LabData {
   useEffect(() => {
     if (!active || !settings) return;
     let seen = -1;
+    // One LabMatch per island for the character file, fed incrementally (only new events each pass).
+    const labs: LabMatch[] = [];
     const run = () => {
       const islands = liveIslands();
       if (!islands) return;
       const count = islands.reduce((a, e) => a + e.length, 0);
       if (count === seen) return;
       seen = count;
-      setData({ metrics: computeLabMetrics({ islands: islands.map((events) => ({ events })) }), events: islands, ai, ended });
+      islands.forEach((ev, i) => {
+        const lab = (labs[i] ??= new LabMatch(`lab-ui:island-${i + 1}`));
+        for (let k = lab.events; k < ev.length; k++) lab.ingest(ev[k]);
+      });
+      setData({ metrics: computeLabMetrics({ islands: islands.map((events) => ({ events })) }), events: islands, labs: [...labs], ai, ended });
     };
     run();
     if (ended) return;
@@ -118,7 +126,7 @@ export function RightPanel({ mode = "game" }: { mode?: RightMode }) {
   return (
     <RightSheet
       fileLabel={fileLabel}
-      dossierKey={selected?.id ?? null}
+      dossierKey={lab ? null : (selected?.id ?? null)}
       log={
         <ProgramLog
           key={runner.id}
@@ -142,11 +150,13 @@ export function RightPanel({ mode = "game" }: { mode?: RightMode }) {
             onTab={(tab) => useLabView.setState({ tab })}
             island={labIsland}
             onIsland={(island) => useLabView.setState({ island })}
+            fileId={(selectedId as StudentId | null) ?? null}
+            onCloseFile={() => selectStudent(null)}
           />
         ) : null
       }
       dossier={
-        selected ? (
+        selected && !lab ? (
           <Dossier
             s={selected}
             activity={log.activity.get(selected.id) ?? []}
