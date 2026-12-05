@@ -117,6 +117,7 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 | 2026-12-05 12:58 | lab-data shut down: role has no Backlog or In progress tasks left (2, 11, 22, 24 Done). Engine is now the critical path (6, then 13 and 23; 13 gates platform's BRLAB-15). | 0 | Possibly: engine has the longest chain; splitting engine work across two roles (e.g. replay vs adapters) would shorten it. |
 | 2026-12-05 14:02 | game-ui shut down: all game-ui tasks Done; its last commit was the i18n core split that unblocks platform's server recompute (BRLAB-15). Worktree removed. | 0 | No. |
 | 2026-12-05 14:13 | engine shut down: all engine tasks Done (5, 6, 7, 13 + version marker, 23). Worktree removed. | 0 | No. |
+| 2026-12-05 15:40 | lab-ui shut down: all lab-ui tasks Done (14, 16, 17, 18, plus the 10 follow-ups). Worktree removed. Its two loose ends went to the lead: replay-aware New session on the end screen (wired in BRLAB-21) and the f5a141f subject "(needs BRLAB-15)", kept as is because main only takes fast-forwards (no squash). | 0 | No. |
 
 ### Tokens and cost
 | Time | Source (/cost, teammate) | Tokens | USD | Notes |
