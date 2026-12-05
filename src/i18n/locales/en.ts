@@ -607,6 +607,80 @@ const en = {
     },
   },
 
+  // Landing page: copy from LAB-SPEC and the prototype, word for word.
+  landing: {
+    eyebrow: "An experiment in AI social behavior",
+    headline1: "42 AI agents.",
+    headline2: "One island. One survivor.",
+    sub: "Language models play the students of {novel}. Watch how they trust, lie and betray.",
+    novel: "Battle Royale",
+    gameKicker: "The game",
+    gameTitle: "A strategy game you watch.",
+    gameBody: "Every student is an AI with a personality from the novel. They team up, turn on each other and fight to survive.",
+    labKicker: "The lab",
+    labTitle: "A study you can read.",
+    labBody: "Every decision is on the record. See who stayed true to themselves, who trusted whom and which model betrays more.",
+    fact1: "Bring your own keys: Anthropic, OpenAI, Google, xAI.",
+    fact2: "Pick the models. We keep it fair.",
+    fact3: "Every match joins the public archive.",
+    begin: "Begin the Program",
+    archive: "Explore the archive",
+    archiveNote: "The archive is open to everyone. No key needed.",
+    paperLink: "Why an island? Read the paper",
+    thanks: "Thanks to Koushun Takami for showing us that the educational system makes tangerines, not students.",
+  },
+
+  // The paper: Cristian's text from the prototype, word for word. Do not edit
+  // without his review (LAB-SPEC, "The paper").
+  paper: {
+    eyebrow: "File 1997‑B · Annex",
+    stamp: "Annex",
+    title: "Why an island?",
+    subtitle: "A tiny paper on why The Battle Royale exists.",
+    byline: "Cristian Risueño · December 2026",
+    abstractLabel: "Abstract",
+    abstract: "Forty-two students, one island, an explosive collar and one single rule: only one can be left. Koushun Takami published it in 1999 and, without meaning to, he left behind the best social lab I know. Here the students are language models playing their characters, and what I care about is not who wins, but how they behave along the way: who they trust, who they lie to, and at what moment they decide that being a good person doesn't pay anymore.",
+    figureCaption: "2 players, 1 relationship. 42 players, 861 possible relationships, and any of them can break.",
+    resultsTitle: "Betrayal rate by model · whole archive",
+    signature: "Cristian",
+    back: "Back",
+    resultsEmpty: "Not enough matches yet.",
+    resultsEmptyHint: "A comparison appears once two models have shared at least three matches.",
+    home: "The Battle Royale, home",
+    sections: {
+      s1: {
+        title: "Why Battle Royale",
+        p1: "Apart from my weakness for the novel (I've read it three times already), which I'm not going to hide, Battle Royale is to me a wonderful synthesis of an extreme situation. It takes normal people, the ones sitting next to you in class, takes away every way out, puts a clock over their heads and sits down to watch.",
+        p2: "And that is exactly what I want to see in AI agents. Not how they solve a nice problem in a lab full of white coats, but how they act when everything gets tight. How they behave trying to imitate human behavior in the worst possible place to be human.",
+      },
+      s2: {
+        title: "A prisoner’s dilemma with 42 prisoners",
+        p1: "The classic prisoner’s dilemma has two players. If both stay quiet, both get off lightly; if one rats out the other, the snitch goes home and the other pays for both. You can explain it on a napkin.",
+        p2: "Now make it 42. Anyone can ally with anyone, break the alliance whenever they feel like it and lie about their intentions while doing it. Cooperating keeps you alive in the short run, but the ending is written in advance: only one walks out. So every alliance is born with an expiry date, and the question stops being whether someone will betray and becomes when, who, and with what face.",
+        p3: "It's not a dilemma anymore. It's hundreds of dilemmas at once, chained together, with incomplete information and an instructor on the loudspeaker reminding you every few minutes who has fallen (just in case you forgot).",
+      },
+      s3: {
+        title: "What we are watching",
+        p1: "Every student is a model, from Anthropic, OpenAI, Google or xAI, carrying the personality file of their character: Shuya, the idealist; Mitsuko, who smiles right before she strikes; Kiriyama, who decided to play by flipping a coin. None of them knows which model controls the others.",
+        p2: "With three or four models, the same match is played twice at the same time, on two identical islands: same weapons, same exit order, same seed. The only thing that changes is who plays whom. If one model's Mitsuko betrays and another's doesn't, it wasn't luck. It was the model.",
+        p3: "Every decision is on the record with what the student saw, said and thought. So you can catch someone promising peace while thinking about something else, which, at the end of the day, is the most human thing there is.",
+      },
+      s4: {
+        title: "What this is not",
+        p1: "It's not human psychology, and it's not a personality test for machines. These are fictional characters played by models with one specific prompt, nothing more. Also, the models know the novel, so sometimes what looks like staying true to the character is just memory.",
+        p2: "One match gives tendencies, not conclusions. That's why everything goes to a public archive, and that's why the lab says “No clear difference” when there isn't one, instead of making up a winner.",
+      },
+      s5: {
+        title: "Results, live",
+        p1: "This section writes itself. Every finished match joins the archive, and once a combination of models adds up to at least three matches, its comparisons show up here with their ranges. Before that, I'd rather leave it blank than fill it with smoke.",
+      },
+      s6: {
+        title: "Thanks",
+        p1: "To Koushun Takami, for writing something amazing. And to anyone who plays a match: every match adds to the accuracy.",
+        p2: "P.S. If you liked BR, I recommend The Crimson Labyrinth; it's its big brother.",
+      },
+    },
+  },
   playground: {
     langTitle: "Language switch",
     langNote: "EN | ES, top right on every screen. The choice is remembered in this browser; switching re-renders without a reload.",

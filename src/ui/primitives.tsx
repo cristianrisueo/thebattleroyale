@@ -242,20 +242,25 @@ function PaperClip() {
   );
 }
 
-type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "ghost-chalk" | "primary-chalk"; size?: "md" | "lg" };
+type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "ghost-chalk" | "primary-chalk"; size?: "sm" | "md" | "lg" };
 
-export function Button({ variant = "primary", size = "md", className, children, ...rest }: BtnProps) {
+/** Classes of a Button, for elements that must look like one (links that navigate). */
+export function buttonClass(variant: NonNullable<BtnProps["variant"]> = "primary", size: NonNullable<BtnProps["size"]> = "md"): string {
   const base =
     "group relative inline-flex select-none items-center justify-center gap-2 font-display font-semibold uppercase transition-[background,color,border-color,transform] duration-150 ease-out active:translate-y-px disabled:cursor-not-allowed";
-  const sizes = { md: "h-10 px-4 text-[13px] tracking-[0.16em]", lg: "h-12 px-6 text-[15px] tracking-[0.2em]" }[size];
+  const sizes = { sm: "h-9 px-3 text-[12px] tracking-[0.14em]", md: "h-10 px-4 text-[13px] tracking-[0.16em]", lg: "h-12 px-6 text-[15px] tracking-[0.2em]" }[size];
   const variants = {
     primary: "bg-ink text-paper hover:bg-program disabled:bg-ink/25 disabled:text-paper/70",
     secondary: "border border-ink/70 text-ink hover:bg-ink hover:text-paper disabled:opacity-40",
     "primary-chalk": "bg-chalk text-room-900 hover:bg-program hover:text-paper disabled:opacity-40",
     "ghost-chalk": "border border-chalk/30 text-chalk hover:border-chalk hover:bg-chalk/5 disabled:opacity-40",
   }[variant];
+  return cx(base, sizes, variants);
+}
+
+export function Button({ variant = "primary", size = "md", className, children, ...rest }: BtnProps) {
   return (
-    <button className={cx(base, sizes, variants, className)} {...rest}>
+    <button className={cx(buttonClass(variant, size), className)} {...rest}>
       {children}
     </button>
   );

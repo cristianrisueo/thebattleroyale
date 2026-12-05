@@ -37,6 +37,8 @@ import { assignModelSlots, MODEL_SLOTS } from "@/render/modelShapes";
 import { AgentLangTag } from "@/ui/AgentLangTag";
 import { LangSwitch } from "@/ui/LangSwitch";
 import { ModelGlyph } from "@/ui/ModelGlyph";
+import { Landing } from "@/ui/landing/Landing";
+import { DilemmaFigure, PaperResults } from "@/ui/landing/Paper";
 
 // ───────── Real bot matches for the Program Log and dossier states ─────────
 
@@ -459,6 +461,22 @@ export default function Playground() {
 
       <Section id="i18n" title="Language & model encoding" note="EN | ES switch (dark, large, on paper) · translated samples with gender and plural · EN tag on agent words · five model slots: hue and shape on dark and on paper · reserved red and amber">
         <LanguageAndModels />
+      </Section>
+
+      <Section id="landing" title="Landing & paper" note="the front door at / (switch, two sides, three facts, BEGIN THE PROGRAM, archive, paper link) · the paper at /paper: dilemma figure and the Results, live empty state (archive not wired yet)">
+        <div className="flex flex-col gap-6">
+          <div className="h-[860px] overflow-hidden border border-chalk/10">
+            <Landing />
+          </div>
+          <div className="grid grid-cols-2 gap-6">
+            <div className="paper p-6 text-ink">
+              <DilemmaFigure label="2 vs 42" />
+            </div>
+            <div className="paper p-6 text-ink">
+              <PaperResults />
+            </div>
+          </div>
+        </div>
       </Section>
 
       <Section id="topbar" title="Top bar" note="AI on · heuristic · departure ticker with the school countdown · school + next zone · spend cap · degraded · ≤10 left (red underline, moon) · ≤3 left and final minute (red numeral, pulsing clock) · progress line">

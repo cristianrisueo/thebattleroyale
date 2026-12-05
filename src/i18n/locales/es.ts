@@ -596,6 +596,80 @@ const es: Dict = {
     },
   },
 
+  // Landing page: copy from LAB-SPEC and the prototype, word for word.
+  landing: {
+    eyebrow: "Un experimento sobre el comportamiento social de la IA",
+    headline1: "42 agentes de IA.",
+    headline2: "Una isla. Un superviviente.",
+    sub: "Los modelos de lenguaje interpretan a los alumnos de {novel}. Mira cómo confían, mienten y traicionan.",
+    novel: "Battle Royale",
+    gameKicker: "El juego",
+    gameTitle: "Un juego de estrategia para mirar.",
+    gameBody: "Cada alumno es una IA con la personalidad de la novela. Se alían, se traicionan y luchan por sobrevivir.",
+    labKicker: "El laboratorio",
+    labTitle: "Un estudio que se lee.",
+    labBody: "Cada decisión queda registrada. Descubre quién fue fiel a sí mismo, quién confió en quién y qué modelo traiciona más.",
+    fact1: "Trae tus claves: Anthropic, OpenAI, Google, xAI.",
+    fact2: "Elige los modelos. Nosotros lo hacemos justo.",
+    fact3: "Cada partida se suma al archivo público.",
+    begin: "Empezar el Programa",
+    archive: "Explorar el archivo",
+    archiveNote: "El archivo es para todos. Sin clave.",
+    paperLink: "¿Por qué una isla? Lee el paper",
+    thanks: "Gracias a Koushun Takami por enseñarnos que el sistema educativo fabrica mandarinas, no alumnos.",
+  },
+
+  // The paper: Cristian's text from the prototype, word for word. Do not edit
+  // without his review (LAB-SPEC, "The paper").
+  paper: {
+    eyebrow: "Expediente 1997‑B · Anexo",
+    stamp: "Anexo",
+    title: "¿Por qué una isla?",
+    subtitle: "Un paper pequeñito sobre por qué existe The Battle Royale.",
+    byline: "Cristian Risueño · diciembre de 2026",
+    abstractLabel: "Resumen",
+    abstract: "Cuarenta y dos alumnos, una isla, un collar con explosivo y una sola regla: solo puede quedar uno. Koushun Takami lo publicó en 1999 y, sin pretenderlo, dejó montado el mejor laboratorio social que conozco. Aquí los alumnos son modelos de lenguaje interpretando a sus personajes, y lo que me interesa no es quién gana, sino cómo se comportan por el camino: en quién confían, a quién le mienten y en qué momento deciden que ser buena persona ya no compensa.",
+    figureCaption: "2 jugadores, 1 relación. 42 jugadores, 861 relaciones posibles, y cualquiera puede romperse.",
+    resultsTitle: "Tasa de traición por modelo · todo el archivo",
+    signature: "Cristian",
+    back: "Volver",
+    resultsEmpty: "Todavía no hay suficientes partidas.",
+    resultsEmptyHint: "Una comparación aparece cuando dos modelos han compartido al menos tres partidas.",
+    home: "The Battle Royale, inicio",
+    sections: {
+      s1: {
+        title: "Por qué Battle Royale",
+        p1: "Aparte de mi debilidad por la novela (ya la he leído tres veces), que no voy a esconder, Battle Royale me parece una síntesis maravillosa de una situación extrema. Coge a gente normal, de la que se sienta a tu lado en clase, le quita cualquier salida, le pone un reloj encima y se sienta a mirar.",
+        p2: "Y eso es justo lo que quiero ver en agentes de IA. No cómo resuelven un problema bonito en un laboratorio lleno de batas blancas, sino cómo actúan cuando todo aprieta. Cómo se comportan intentando imitar el comportamiento humano en el peor sitio posible para ser humano.",
+      },
+      s2: {
+        title: "Un dilema del prisionero con 42 presos",
+        p1: "El dilema del prisionero de toda la vida tiene dos participantes. Si los dos callan, salen bien parados; si uno delata al otro, el chivato se va a casa y el otro paga por los dos. Se explica en una servilleta.",
+        p2: "Ahora pon 42. Cada uno puede aliarse con quien quiera, romper la alianza cuando le apetezca y mentir sobre sus intenciones mientras lo hace. Cooperar te mantiene vivo a corto plazo, pero el final está escrito de antemano: solo sale uno. Así que toda alianza nace con fecha de caducidad, y la pregunta deja de ser si alguien va a traicionar para pasar a ser cuándo, a quién y con qué cara.",
+        p3: "Ya no es un dilema. Son cientos de dilemas a la vez, encadenados, con información incompleta y con un instructor por megafonía recordándote cada pocos minutos quién ha caído (por si se te olvidaba).",
+      },
+      s3: {
+        title: "Qué estamos mirando",
+        p1: "Cada alumno es un modelo, de Anthropic, OpenAI, Google o xAI, con la ficha de personalidad de su personaje: Shuya, el idealista; Mitsuko, que sonríe justo antes de atacar; Kiriyama, que decidió jugar lanzando una moneda. Ninguno sabe qué modelo controla a los demás.",
+        p2: "Con tres o cuatro modelos, la misma partida se juega dos veces a la vez, en dos islas idénticas: mismas armas, mismo orden de salida, misma semilla. Lo único que cambia es quién interpreta a quién. Si la Mitsuko de un modelo traiciona y la de otro no, no ha sido la suerte. Ha sido el modelo.",
+        p3: "Cada decisión queda registrada con lo que el alumno vio, lo que dijo y lo que pensó. Así que se puede pillar a alguien prometiendo paz mientras piensa en otra cosa, que es, al final, lo más humano que hay.",
+      },
+      s4: {
+        title: "Lo que esto no es",
+        p1: "No es psicología humana ni un test de personalidad para máquinas. Son personajes de ficción interpretados por modelos con un prompt concreto, y nada más. Además, los modelos se saben la novela, así que a veces lo que parece fidelidad al personaje es simple memoria.",
+        p2: "Una partida da tendencias, no conclusiones. Por eso todo se suma a un archivo público, y por eso el laboratorio dice “no hay diferencia clara” cuando no la hay, en lugar de inventarse un ganador.",
+      },
+      s5: {
+        title: "Resultados, en directo",
+        p1: "Esta sección se escribe sola. Cada partida terminada se suma al archivo, y cuando una combinación de modelos junta al menos tres partidas, sus comparaciones aparecen aquí con sus rangos. Antes de eso, prefiero dejarla en blanco que rellenarla con humo.",
+      },
+      s6: {
+        title: "Gracias",
+        p1: "A Koushun Takami, por escribir algo increíble. Y a quien juegue una partida: cada partida suma precisión.",
+        p2: "P. D.: Si te gustó BR, te recomiendo The Crimson Labyrinth; es su hermano mayor.",
+      },
+    },
+  },
   playground: {
     langTitle: "Selector de idioma",
     langNote: "EN | ES, arriba a la derecha en todas las pantallas. La elección se recuerda en este navegador; al cambiar, todo se vuelve a pintar sin recargar.",
