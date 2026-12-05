@@ -9,7 +9,7 @@ import { IslandView, Legend } from "@/render/IslandView";
 import type { IslandScene, SceneState } from "@/render/scene";
 import { gradeFor, timeOfDayLabel } from "@/render/scene";
 import { useEffect } from "react";
-import { EndScreen } from "@/ui/EndScreen";
+import { EndScreen, SessionEnd } from "@/ui/EndScreen";
 import { PABanner, Toasts } from "@/ui/Feed";
 import { IdCard } from "@/ui/IdCard";
 import { ALL_WEAPON_ICONS, WeaponIcon } from "@/ui/icons";
@@ -688,6 +688,37 @@ export default function Playground() {
         <ClientOnly h={900}>
           <LabPlayground />
         </ClientOnly>
+      </Section>
+
+      <Section id="session-end" title="Session end" note="complete, two islands with a finding · one island, no survivor, upload retrying · stopped (saved as incomplete) · bots only">
+        <div className="relative h-[860px] overflow-hidden border border-chalk/10">
+          <SessionEnd
+            stopped={false}
+            islands={[
+              { island: 1, winner: by("G11"), model: "claude-sonnet-5-5" },
+              { island: 2, winner: by("B19"), model: "gpt-6-luna" },
+            ]}
+            models={["claude-haiku-5-5", "claude-sonnet-5-5", "gpt-6-luna", "grok-4.3"]}
+            durationMs={GAME.MATCH_MS}
+            decisions={6824}
+            qualityPct={96}
+            costUsd={4.71}
+            estimate={{ low: 3.9, high: 5.2 }}
+            finding="Sample finding: on the same island with the same weapons, one model's students betrayed allies more often than another's."
+            archive="added"
+            onOpenLab={() => {}}
+            onNew={() => {}}
+          />
+        </div>
+        <div className="relative mt-8 h-[860px] overflow-hidden border border-chalk/10">
+          <SessionEnd stopped={false} islands={[{ island: 1, winner: null, model: null }]} models={["claude-haiku-5-5", "gemini-3.8-flash"]} durationMs={GAME.MATCH_MS} decisions={3410} qualityPct={88} costUsd={0.92} estimate={{ low: 0.7, high: 1.1 }} finding={null} archive="retry" onOpenLab={() => {}} onNew={() => {}} />
+        </div>
+        <div className="relative mt-8 h-[700px] overflow-hidden border border-chalk/10">
+          <SessionEnd stopped islands={[]} models={["claude-haiku-5-5", "claude-sonnet-5-5", "gpt-6-luna"]} durationMs={680_000} decisions={5102} qualityPct={95} costUsd={3.12} estimate={{ low: 3.9, high: 5.2 }} finding={null} archive="stopped" onOpenLab={() => {}} onNew={() => {}} />
+        </div>
+        <div className="relative mt-8 h-[860px] overflow-hidden border border-chalk/10">
+          <SessionEnd stopped={false} islands={[{ island: 1, winner: by("B19"), model: null }]} models={[]} durationMs={GAME.MATCH_MS} decisions={1102} qualityPct={null} costUsd={0} estimate={null} finding={null} archive="bots" onOpenLab={() => {}} onNew={() => {}} onReview={() => {}} />
+        </div>
       </Section>
 
       <Section id="end" title="End screen" note="winner · no survivors">
