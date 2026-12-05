@@ -13,7 +13,7 @@
  */
 import { startMatch, useGame } from "../src/store/game";
 import { startSession } from "../src/store/session";
-import { LOCALES, translator } from "../src/i18n";
+import { LOCALES, translator } from "../src/i18n/core";
 import es from "../src/i18n/locales/es";
 import { paText, toastLines, type AnnouncementView, type ToastView } from "../src/store/view";
 const g = globalThis as unknown as { cancelAnimationFrame?: (h: number) => void };

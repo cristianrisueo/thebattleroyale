@@ -7,7 +7,7 @@ import type { ZoneReason } from "@/engine/events";
 import type { WeaponId } from "@/config/weapons";
 import { ROSTER_BY_ID, displayName } from "@/config/roster";
 import { formatClock } from "@/config/game";
-import type { Translator } from "@/i18n";
+import type { Translator } from "@/i18n/core";
 
 export type DeathCause = "combat" | "zone" | "collar";
 
