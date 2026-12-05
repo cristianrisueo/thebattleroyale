@@ -21,13 +21,17 @@
 //   replacements went through.
 //
 // A replay stops being exact only if the engine changed since the recording.
-// The first event that differs is reported (`divergence`).
+// The first event that differs is reported (`divergence`). Sessions carry the
+// ENGINE_VERSION that recorded them (src/engine/version.ts, stored outside the
+// event stream) so the app can warn before replaying an older one.
 
 import { GAME } from "@/config/game";
 import type { GameEvent } from "./events";
 import { heuristicDecide } from "./heuristics";
 import { Match, type Controller, type DecisionRequest, type MatchOptions } from "./match";
 import type { ActInput, DecisionTrigger, StudentId } from "./types";
+
+export { ENGINE_VERSION } from "./version";
 
 type DecisionEvent = Extract<GameEvent, { type: "decision" }>;
 

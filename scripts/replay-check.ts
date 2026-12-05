@@ -24,7 +24,7 @@ import { buildSession, exportJson, importJson } from "../src/archive/format";
 import type { GameEvent } from "../src/engine/events";
 import { HeuristicController } from "../src/engine/heuristics";
 import { Match } from "../src/engine/match";
-import { replayLog, ReplayController } from "../src/engine/replay";
+import { ENGINE_VERSION, replayLog, ReplayController } from "../src/engine/replay";
 import { Rng } from "../src/engine/rng";
 import { fixtureEvents, LAB_FIXTURE_SEED } from "../src/lab/fixture";
 import type { ActInput, StudentId } from "../src/engine/types";
@@ -196,6 +196,7 @@ function replayAndCheck(name: string, log: GameEvent[]) {
 (async () => {
   const four = MODELS.filter((m) => m.provider === "anthropic").map((m) => m.id).concat(["gpt-6.2-sol"]);
 
+  console.log(`engine version ${ENGINE_VERSION} (src/engine/version.ts): every log here is recorded and replayed on it\n`);
   console.log("# Bot matches\n");
   for (const seed of ["DET-1", "DET-2", "REPLAY-BOTS"]) replayAndCheck(`bots ${seed}`, recordBots(seed));
   replayAndCheck(`lab fixture ${LAB_FIXTURE_SEED}`, fixtureEvents());
