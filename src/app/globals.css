@@ -53,23 +53,6 @@
   --color-land-contour: #2b281f;
   --color-land-building: #23221e;
 
-  /* Model encoding (lab). One hue and one shape per model, kept on the map, in
-     the tabs and in the file. Slot 1 circle, 2 diamond, 3 triangle, 4 square,
-     5 hexagon (an extra model). Light hues sit on dark surfaces and the map; the
-     "-ink" hues sit on paper (each >= 4.5:1 on --color-paper). None is red or
-     amber: red stays for betrayal and death, amber for warnings.
-     Mirrored for the canvas in src/render/palette.ts. */
-  --color-model-1: #5dcaa5;
-  --color-model-1-ink: #0f6e56;
-  --color-model-2: #afa9ec;
-  --color-model-2-ink: #534ab7;
-  --color-model-3: #85b7eb;
-  --color-model-3-ink: #185fa5;
-  --color-model-4: #e59bd4;
-  --color-model-4-ink: #8a3a7e;
-  --color-model-5: #cfcab9;
-  --color-model-5-ink: #5f5e5a;
-
   /* Terrain chart (legacy names) */
   --color-sea: #121a1f;
   --color-forest: #3b4a3a;
@@ -94,6 +77,28 @@
   --dur-base: 320ms;
   --dur-slow: 600ms;
   --dur-beat: 1200ms;
+}
+
+/*
+ * Model encoding (lab). One hue and one shape per model, kept on the map, in
+ * the tabs and in the file. Slot 1 circle, 2 diamond, 3 triangle, 4 square,
+ * 5 hexagon (an extra model). Light hues sit on dark surfaces and the map; the
+ * "-ink" hues sit on paper (each >= 4.5:1 on --color-paper). None is red or
+ * amber: red stays for betrayal and death, amber for warnings. Mirrored for
+ * the canvas in src/render/palette.ts. `static` keeps the variables even when
+ * no utility class uses them (SVG fills read them through var()).
+ */
+@theme static {
+  --color-model-1: #5dcaa5;
+  --color-model-1-ink: #0f6e56;
+  --color-model-2: #afa9ec;
+  --color-model-2-ink: #534ab7;
+  --color-model-3: #85b7eb;
+  --color-model-3-ink: #185fa5;
+  --color-model-4: #e59bd4;
+  --color-model-4-ink: #8a3a7e;
+  --color-model-5: #cfcab9;
+  --color-model-5-ink: #5f5e5a;
 }
 
 :root {
