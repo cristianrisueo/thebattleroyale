@@ -18,7 +18,7 @@ import {
 export interface SessionInput {
   seed: string;
   models: string[];
-  profileVersion: string | null;
+  profileVersion: number | null;
   islands: { assignment: Record<StudentId, string>; events: readonly GameEvent[] }[];
   /** False when the player stopped the match before the end. */
   complete: boolean;
