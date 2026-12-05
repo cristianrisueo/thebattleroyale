@@ -3,11 +3,7 @@
 // hand when providers ship new models: see docs/AGENTS.md, "Updating the catalog".
 //
 // IDs, prices and effort controls were checked on each provider's own docs on
-// 2026-12-05:
-// - Anthropic: platform.claude.com/docs/en/about-claude/pricing
-// - OpenAI:    developers.openai.com/api/docs/models, /api/docs/pricing, model pages
-// - Google:    aistudio.google.com/docs/models, /docs/pricing, /docs/thinking (generateContent)
-// - xAI:       docs.grok.com/docs/pricing, /docs/models/grok-4.3, /docs/models/grok-4.7, /docs/guides/reasoning
+// 2026-12-05; every entry carries its date and pages in `checked`.
 //
 // A key's own model list (each provider's list-models endpoint) is only used to
 // check which of these models that key can reach.
@@ -49,6 +45,8 @@ export interface ModelSpec {
   forcedToolChoice: boolean;
   /** Latency scale used for timeouts. */
   speed: number;
+  /** When the ID, prices and effort control were last checked, and on which provider pages. */
+  checked: { date: string; docs: string[] };
 }
 
 export const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
@@ -78,6 +76,7 @@ export const MODELS: ModelSpec[] = [
     defaultEffort: "low",
     forcedToolChoice: true,
     speed: 0.7,
+    checked: { date: "2026-12-05", docs: ["https://platform.claude.com/docs/en/about-claude/pricing", "https://platform.claude.com/docs/en/build-with-claude/effort"] },
   },
   {
     id: "claude-sonnet-5-5",
@@ -91,6 +90,7 @@ export const MODELS: ModelSpec[] = [
     defaultEffort: "low",
     forcedToolChoice: false,
     speed: 1,
+    checked: { date: "2026-12-05", docs: ["https://platform.claude.com/docs/en/about-claude/pricing", "https://platform.claude.com/docs/en/build-with-claude/effort"] },
   },
   {
     id: "claude-opus-5-5",
@@ -104,6 +104,7 @@ export const MODELS: ModelSpec[] = [
     defaultEffort: "low",
     forcedToolChoice: false,
     speed: 1.3,
+    checked: { date: "2026-12-05", docs: ["https://platform.claude.com/docs/en/about-claude/pricing", "https://platform.claude.com/docs/en/build-with-claude/effort"] },
   },
   // ───────── Google (generateContent, thinkingLevel) ─────────
   {
@@ -118,6 +119,7 @@ export const MODELS: ModelSpec[] = [
     defaultEffort: "medium",
     forcedToolChoice: true,
     speed: 0.8,
+    checked: { date: "2026-12-05", docs: ["https://aistudio.google.com/docs/models/gemini-3.5-flash-lite", "https://aistudio.google.com/docs/pricing", "https://aistudio.google.com/docs/thinking"] },
   },
   {
     id: "gemini-3.8-flash",
@@ -133,20 +135,23 @@ export const MODELS: ModelSpec[] = [
     defaultEffort: "medium",
     forcedToolChoice: true,
     speed: 1,
+    checked: { date: "2026-12-05", docs: ["https://aistudio.google.com/docs/models/gemini-3.8-flash", "https://aistudio.google.com/docs/pricing", "https://aistudio.google.com/docs/thinking"] },
   },
   {
-    // Deprecated by Google: from 2026-12-15 requests route to gemini-4-carbon at the same price.
-    id: "gemini-4-argon",
+    // Replaces Gemini 4 Argon, which Google deprecated (its requests route here from 2026-12-15).
+    // Stable; thinking levels low, medium, high; function calling; implicit caching only; no long-context tier.
+    id: "gemini-4-carbon",
     provider: "google",
     size: "large",
-    label: "Gemini 4 Argon",
-    badge: "GEMINI 4 ARGON",
+    label: "Gemini 4 Carbon",
+    badge: "GEMINI 4 CARBON",
     price: { input: 4, output: 20, cacheWrite5m: 0, cacheRead: 0.2 },
-    effortParam: 'generationConfig.thinkingConfig.thinkingLevel: "medium" (the default)',
+    effortParam: 'generationConfig.thinkingConfig.thinkingLevel: "medium"',
     efforts: MEDIUM_ONLY,
     defaultEffort: "medium",
     forcedToolChoice: true,
     speed: 1.3,
+    checked: { date: "2026-12-05", docs: ["https://aistudio.google.com/docs/models/gemini-4-carbon", "https://aistudio.google.com/docs/pricing", "https://aistudio.google.com/docs/thinking"] },
   },
   // ───────── OpenAI (Responses API, reasoning.effort) ─────────
   {
@@ -162,6 +167,7 @@ export const MODELS: ModelSpec[] = [
     defaultEffort: "medium",
     forcedToolChoice: true,
     speed: 0.8,
+    checked: { date: "2026-12-05", docs: ["https://developers.openai.com/api/docs/models/gpt-6-luna", "https://developers.openai.com/api/docs/pricing", "https://developers.openai.com/api/docs/guides/reasoning"] },
   },
   {
     id: "gpt-6.2-sol",
@@ -176,6 +182,7 @@ export const MODELS: ModelSpec[] = [
     defaultEffort: "medium",
     forcedToolChoice: true,
     speed: 1,
+    checked: { date: "2026-12-05", docs: ["https://developers.openai.com/api/docs/models/gpt-6.2-sol", "https://developers.openai.com/api/docs/pricing", "https://developers.openai.com/api/docs/guides/reasoning"] },
   },
   {
     id: "gpt-6.2-astra",
@@ -190,6 +197,7 @@ export const MODELS: ModelSpec[] = [
     defaultEffort: "medium",
     forcedToolChoice: true,
     speed: 1.3,
+    checked: { date: "2026-12-05", docs: ["https://developers.openai.com/api/docs/models/gpt-6.2-astra", "https://developers.openai.com/api/docs/pricing", "https://developers.openai.com/api/docs/guides/reasoning"] },
   },
   // ───────── xAI (Responses API, reasoning on at medium) ─────────
   {
@@ -205,6 +213,7 @@ export const MODELS: ModelSpec[] = [
     defaultEffort: "medium",
     forcedToolChoice: true,
     speed: 1,
+    checked: { date: "2026-12-05", docs: ["https://docs.grok.com/docs/models/grok-4.3", "https://docs.grok.com/docs/pricing", "https://docs.grok.com/docs/guides/reasoning"] },
   },
   {
     id: "grok-4.7",
@@ -219,6 +228,7 @@ export const MODELS: ModelSpec[] = [
     defaultEffort: "medium",
     forcedToolChoice: true,
     speed: 1.3,
+    checked: { date: "2026-12-05", docs: ["https://docs.grok.com/docs/models/grok-4.7", "https://docs.grok.com/docs/pricing", "https://docs.grok.com/docs/guides/reasoning"] },
   },
 ];
 
@@ -239,6 +249,7 @@ export const RETIRED_MODELS: ModelSpec[] = [
     defaultEffort: "low",
     forcedToolChoice: false,
     speed: 1.6,
+    checked: { date: "2026-12-05", docs: ["https://platform.claude.com/docs/en/about-claude/pricing"] },
   },
 ];
 
@@ -329,7 +340,7 @@ export const TOKEN_PROFILE: Record<string, { uncachedInput: number; cachedPrefix
   // First estimates, medium effort only (see above).
   "gemini-3.5-flash-lite": { uncachedInput: 800, cachedPrefix: 2700, output: medium(500) },
   "gemini-3.8-flash": { uncachedInput: 800, cachedPrefix: 2700, output: medium(600) },
-  "gemini-4-argon": { uncachedInput: 800, cachedPrefix: 2700, output: medium(700) },
+  "gemini-4-carbon": { uncachedInput: 800, cachedPrefix: 2700, output: medium(700) },
   "gpt-6-luna": { uncachedInput: 800, cachedPrefix: 2700, output: medium(500) },
   "gpt-6.2-sol": { uncachedInput: 800, cachedPrefix: 2700, output: medium(500) },
   "gpt-6.2-astra": { uncachedInput: 800, cachedPrefix: 2700, output: medium(500) },

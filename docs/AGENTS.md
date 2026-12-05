@@ -16,11 +16,11 @@ Code: `src/agents/providers/` has one adapter per provider. `callAgent` in `src/
 | Provider | Small | Medium | Large | API and effort |
 |---|---|---|---|---|
 | Anthropic | Haiku 5.5 `claude-haiku-5-5` | Sonnet 5.5 `claude-sonnet-5-5` | Opus 5.5 `claude-opus-5-5` | Messages API, `output_config.effort: "medium"` |
-| Google | Gemini 3.5 Flash-Lite `gemini-3.5-flash-lite` | Gemini 3.8 Flash `gemini-3.8-flash` | Gemini 4 Argon `gemini-4-argon` | `generateContent`, `thinkingConfig.thinkingLevel: "medium"` |
+| Google | Gemini 3.5 Flash-Lite `gemini-3.5-flash-lite` | Gemini 3.8 Flash `gemini-3.8-flash` | Gemini 4 Carbon `gemini-4-carbon` | `generateContent`, `thinkingConfig.thinkingLevel: "medium"` |
 | OpenAI | GPT-6 Luna `gpt-6-luna` | GPT-6.2 Sol `gpt-6.2-sol` | GPT-6.2 Astra `gpt-6.2-astra` | Responses API, `reasoning.effort: "medium"`, `store: false` |
 | xAI | none | Grok 4.3 `grok-4.3` | Grok 4.7 `grok-4.7` | Responses API, `reasoning.effort: "medium"`. This is the reasoning variant: Grok 4.3 defaults to low and Grok 4.7 to high, and neither has a separate `-reasoning` ID. |
 
-Google deprecated Gemini 4 Argon: from 2026-12-15 its requests route to `gemini-4-carbon` at the same price (see "Updating the catalog").
+Gemini 4 Carbon replaces Gemini 4 Argon, which Google deprecated: from 2026-12-15 Argon requests route to Carbon. A model that silently reroutes would mislabel archived matches. Each catalog entry carries its check date and the provider pages it was checked on (`checked`).
 
 What each adapter translates:
 
@@ -49,7 +49,7 @@ All providers share the text-decline rule (a text-only reply matching "I can't",
 The catalog is closed so archived matches stay comparable. When a provider ships, renames or deprecates a model:
 
 1. Check the provider's own docs (model page, pricing page, reasoning or thinking guide). Find the exact API ID, the prices (input, output, cache read, cache write, long-context tier, dated changes) and how medium effort is sent. Note the date.
-2. Edit `MODELS` in `src/config/models.ts`: `id`, `provider`, `size`, `label`, `badge`, `price`, `longContext` and `priceFrom` when they apply, `effortParam`, `speed`. Update the check date in the file header and in this section.
+2. Edit `MODELS` in `src/config/models.ts`: `id`, `provider`, `size`, `label`, `badge`, `price`, `longContext` and `priceFrom` when they apply, `effortParam`, `speed`, and `checked` (date and the provider pages used). Update the check date in this section too.
 3. A model that leaves the catalog moves to `RETIRED_MODELS`, so archived sessions that used it still validate and keep their label and price. Never delete it.
 4. Add the model to `TOKEN_PROFILE` (`models.ts`) and `LATENCY_S` (`src/agents/cost.ts`). Start from a sibling model's values, then replace them with the medians `provider-check.ts` prints.
 5. If the provider changed its request or response shape, update its adapter in `src/agents/providers/` and the recorded shapes in `provider-check.ts`.
@@ -193,7 +193,7 @@ OpenAI, xAI and Google cache the same prefix automatically, because the shared r
 | Opus 5.5 | 4 | 20 | 5 | 0.20 | |
 | Gemini 3.5 Flash-Lite | 0.30 | 2.50 | none | 0.03 | |
 | Gemini 3.8 Flash | 0.75 | 3.75 | none | 0.075 | 1.50 / 7.50 / 0.15 from 2027-01-01 |
-| Gemini 4 Argon | 4 | 20 | none | 0.20 | Deprecated: routes to Gemini 4 Carbon from 2026-12-15 |
+| Gemini 4 Carbon | 4 | 20 | none | 0.20 | Implicit caching only; no long-context tier |
 | GPT-6 Luna | 0.10 | 0.50 | 0.125 | 0.01 | Input ×2 and output ×1.5 above 272K |
 | GPT-6.2 Sol | 2 | 10 | 2.5 | 0.10 | Same long-context rule as Luna |
 | GPT-6.2 Astra | 8 | 40 | 10 | 0.40 | Same long-context rule as Luna |

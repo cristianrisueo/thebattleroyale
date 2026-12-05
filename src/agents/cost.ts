@@ -25,7 +25,7 @@ const LATENCY_S: Record<string, Record<Effort, number>> = {
   // First estimates at medium effort until scripts/provider-check.ts measures them (its per-model median latency).
   "gemini-3.5-flash-lite": flat(2.2),
   "gemini-3.8-flash": flat(3),
-  "gemini-4-argon": flat(4.5),
+  "gemini-4-carbon": flat(4.5),
   "gpt-6-luna": flat(2.5),
   "gpt-6.2-sol": flat(3.5),
   "gpt-6.2-astra": flat(5),

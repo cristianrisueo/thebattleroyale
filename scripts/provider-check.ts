@@ -65,7 +65,8 @@ function offline() {
   const act = { action: "move_to", thought: "The village has cover.", sector: "F5" };
   const sameUsage = (a: Usage, b: Usage) => a.input === b.input && a.output === b.output && a.cacheRead === b.cacheRead && a.cacheWrite === b.cacheWrite;
 
-  // Anthropic
+  // Anthropic. Fixture format: Messages API response (content blocks, stop_reason, stop_details, usage), per
+  // https://platform.claude.com/docs/en/api/messages and https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons, checked 2026-12-05.
   {
     const req = anthropicRequest({ ...call, model: "claude-haiku-5-5" }, "medium");
     check("anthropic request: act tool, auto choice, medium effort, cached shared block", req.tools[0].name === "act" && req.tool_choice.disable_parallel_tool_use && req.output_config.effort === "medium" && !!req.system[0].cache_control);
@@ -79,7 +80,11 @@ function offline() {
     check("anthropic text decline", dec.outcome === "fallback_refusal");
   }
 
-  // OpenAI and xAI (Responses)
+  // OpenAI and xAI (Responses). Fixture format: Response object (output items function_call / message with
+  // output_text or refusal parts, status, incomplete_details, usage with input_tokens_details and
+  // output_tokens_details), per https://developers.openai.com/api/docs/api-reference/responses/object,
+  // https://developers.openai.com/api/docs/guides/reasoning, https://developers.openai.com/api/docs/guides/prompt-caching
+  // and https://docs.grok.com/docs/api-reference (xAI usage reports reasoning_tokens apart from output_tokens), checked 2026-12-05.
   {
     const req = responsesRequest({ ...call, model: "gpt-6.2-sol" });
     check("responses request: function tool, auto, no parallel calls, reasoning medium, store off", req.tools[0].type === "function" && req.tools[0].name === "act" && req.tool_choice === "auto" && req.parallel_tool_calls === false && req.reasoning.effort === "medium" && req.store === false);
@@ -102,7 +107,9 @@ function offline() {
     check("responses bad arguments is invalid", bad.outcome === "fallback_invalid");
   }
 
-  // Google
+  // Google. Fixture format: GenerateContentResponse (candidates[].content.parts[] with functionCall / thought
+  // parts, finishReason, promptFeedback.blockReason, usageMetadata), per
+  // https://aistudio.google.com/api-reference/generate-content and https://aistudio.google.com/docs/thinking, checked 2026-12-05.
   {
     const req = googleRequest({ ...call, model: "gemini-3.8-flash" });
     const params = req.tools[0].functionDeclarations[0].parameters as Record<string, unknown>;
