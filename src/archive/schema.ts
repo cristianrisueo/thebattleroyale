@@ -39,6 +39,29 @@ export interface SessionIsland {
   events: GameEvent[];
 }
 
+/** Who decided the turns: counts by decision source (src/lab/selectors.ts `decisionSource`). */
+export interface QualityCounts {
+  decisions: number;
+  /** Turns the model decided (`outcome: "ok"`). */
+  model: number;
+  /** Heuristic turns: bot students, interim moves, fallbacks. */
+  backup: number;
+  /** Zone rescues (`zone_override`). */
+  rescue: number;
+  refusals: number;
+  /** model / decisions, 0 when there are no decisions. */
+  modelShare: number;
+}
+
+/** Data quality, derived from the logs. Always recomputed on save and import, never trusted. */
+export interface SessionQuality {
+  total: QualityCounts;
+  /** Per island, in island order. */
+  islands: QualityCounts[];
+  /** Per model id, across islands (decisions of the students that model played). */
+  models: Record<string, QualityCounts>;
+}
+
 export interface ArchiveSession {
   format: typeof SESSION_FORMAT;
   schemaVersion: typeof SESSION_SCHEMA_VERSION;
@@ -46,6 +69,20 @@ export interface ArchiveSession {
   config: SessionConfig;
   /** One island with 1 or 2 models, two with 3 or 4. */
   islands: SessionIsland[];
+  /**
+   * False for a session stopped before the end (Stop match): kept in the local
+   * history only, never archived. Absent means complete.
+   */
+  complete?: boolean;
+  /** When the session was saved, ISO 8601. Informational; the archive keeps its own time. */
+  createdAt?: string;
+  /** Derived (src/archive/format.ts). The archive drops it and recomputes. */
+  quality?: SessionQuality;
+}
+
+export interface ValidateOptions {
+  /** Accept `complete: false` sessions (local history and import). The archive never does. */
+  allowIncomplete?: boolean;
 }
 
 export type ValidationResult = { ok: true; session: ArchiveSession } | { ok: false; errors: string[] };
@@ -158,8 +195,8 @@ function validateAssignment(a: unknown, models: string[], where: string, err: Er
   return true;
 }
 
-function validateEvents(events: unknown, seed: string, assignment: Record<string, string> | null, profileVersion: number | null, where: string, err: Errors) {
-  if (!Array.isArray(events) || events.length < 2) return err.add(`${where}: must be an array with match_start and match_end`);
+function validateEvents(events: unknown, seed: string, assignment: Record<string, string> | null, profileVersion: number | null, complete: boolean, where: string, err: Errors) {
+  if (!Array.isArray(events) || events.length < (complete ? 2 : 1)) return err.add(`${where}: must be an array with match_start${complete ? " and match_end" : ""}`);
   if (events.length > LIMITS.maxEventsPerIsland) return err.add(`${where}: more than ${LIMITS.maxEventsPerIsland} events`);
 
   const departed = new Set<string>();
@@ -174,7 +211,8 @@ function validateEvents(events: unknown, seed: string, assignment: Record<string
     if (e.t < lastT) err.add(`${at}: time goes backwards`);
     lastT = e.t;
     if ((e.type === "match_start") !== (i === 0)) err.add(`${at}: match_start must be the first event and only the first`);
-    if ((e.type === "match_end") !== (i === events.length - 1)) err.add(`${at}: match_end must be the last event and only the last`);
+    // An incomplete (stopped) log just has no match_end.
+    if (e.type === "match_end" ? i !== events.length - 1 : complete && i === events.length - 1) err.add(`${at}: match_end must be the last event and only the last`);
 
     const fields = EVENT_FIELDS[e.type];
     if (fields) for (const [k, kind] of Object.entries(fields)) if (!checkField(e[k], kind)) err.add(`${at} (${e.type}): bad or missing "${k}"`);
@@ -212,15 +250,17 @@ function validateEvents(events: unknown, seed: string, assignment: Record<string
       } else err.add(`${at}: unknown end reason`);
     }
   }
-  if (departed.size !== CLASS_SIZE && !err.full) err.add(`${where}: ${departed.size} students departed, expected ${CLASS_SIZE}`);
+  if (complete && departed.size !== CLASS_SIZE && !err.full) err.add(`${where}: ${departed.size} students departed, expected ${CLASS_SIZE}`);
 }
 
 /**
  * Validates an uploaded or imported session and returns a normalized copy that
- * keeps only the known top-level fields (client-side metrics and anything else
- * are dropped: the server recomputes metrics from the log).
+ * keeps only the known top-level fields: `quality`, client-side metrics and
+ * anything else are dropped (derived data is recomputed from the logs).
+ * `complete: false` is kept only when false, and accepted only with
+ * `allowIncomplete` (local history); the archive rejects it.
  */
-export function validateSession(input: unknown): ValidationResult {
+export function validateSession(input: unknown, opts: ValidateOptions = {}): ValidationResult {
   const err = new Errors();
   if (!isObj(input)) return { ok: false, errors: ["body must be a JSON object"] };
   if (input.format !== SESSION_FORMAT) return { ok: false, errors: [`format must be "${SESSION_FORMAT}"`] };
@@ -242,6 +282,15 @@ export function validateSession(input: unknown): ValidationResult {
     else profileVersion = config.profileVersion as number | null;
   }
 
+  if (input.complete !== undefined && typeof input.complete !== "boolean") err.add("complete must be a boolean");
+  const complete = input.complete !== false;
+  if (!complete && !opts.allowIncomplete) err.add("incomplete session: stopped matches stay in the local history and are not archived");
+  let createdAt: string | undefined;
+  if (input.createdAt !== undefined) {
+    if (typeof input.createdAt !== "string" || input.createdAt.length > 40 || Number.isNaN(Date.parse(input.createdAt))) err.add("createdAt must be an ISO 8601 date");
+    else createdAt = input.createdAt;
+  }
+
   const islands = input.islands;
   const expectedIslands = models.length >= 3 ? 2 : 1;
   if (!Array.isArray(islands)) err.add("islands must be an array");
@@ -255,7 +304,7 @@ export function validateSession(input: unknown): ValidationResult {
     if (!isObj(island)) return err.add(`${where}: must be an object`);
     const a = validateAssignment(island.assignment, models, `${where}.assignment`, err) ? (island.assignment as Record<string, string>) : null;
     assignments.push(a);
-    validateEvents(island.events, seed as string, a, profileVersion, `${where}.events`, err);
+    validateEvents(island.events, seed as string, a, profileVersion, complete, `${where}.events`, err);
     scanStrings(island.events, `${where}.events`, err);
   });
   // Island 2 rotates the assignment: no student keeps their model.
@@ -277,6 +326,8 @@ export function validateSession(input: unknown): ValidationResult {
         const o = island as Record<string, unknown>;
         return { assignment: o.assignment as Record<StudentId, string>, events: o.events as GameEvent[] };
       }),
+      ...(complete ? {} : { complete: false }),
+      ...(createdAt ? { createdAt } : {}),
     },
   };
 }
