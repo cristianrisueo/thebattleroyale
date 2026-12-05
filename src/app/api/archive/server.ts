@@ -89,8 +89,11 @@ export async function insertSession(env: ArchiveEnv, ipHash: string, session: Ar
     models: session.config.models,
     island_count: session.islands.length,
     config: session.config,
-    assignment: session.islands.map((i) => i.assignment),
-    events: session.islands.map((i) => i.events),
+    // One JSON text per island, stored as jsonb strings: jsonb would reorder
+    // object keys, and replayLog compares events as JSON text, so the archive
+    // keeps the log exactly as uploaded and returns it byte for byte.
+    assignment: session.islands.map((i) => JSON.stringify(i.assignment)),
+    events: session.islands.map((i) => JSON.stringify(i.events)),
     // Same id as the local history (src/archive/format.ts): content without createdAt or quality.
     content_hash: await sessionId(session),
     size_bytes: Buffer.byteLength(json),
@@ -198,8 +201,9 @@ export async function listSessions(env: ArchiveEnv, opts: { model?: string; limi
 interface EntryRow extends ListRow {
   schema_version: number;
   config: ArchiveSession["config"];
-  assignment: ArchiveSession["islands"][number]["assignment"][];
-  events: ArchiveSession["islands"][number]["events"][];
+  /** Per island: the JSON text as uploaded (or, for rows stored before BRLAB-15, the jsonb value). */
+  assignment: (string | ArchiveSession["islands"][number]["assignment"])[];
+  events: (string | ArchiveSession["islands"][number]["events"])[];
   metrics: ArchiveSummary | null;
 }
 
@@ -210,6 +214,8 @@ export async function getSession(env: ArchiveEnv, id: string): Promise<ArchiveEn
   const row = r.data[0];
   if (!row) return null;
   const item = listItem(row);
+  const parse = <T>(x: string | T): T => (typeof x === "string" ? (JSON.parse(x) as T) : x);
+  const islands = row.events.map((events, k) => ({ assignment: parse(row.assignment[k]), events: parse(events) }));
   return {
     id: item.id,
     createdAt: item.createdAt,
@@ -225,7 +231,7 @@ export async function getSession(env: ArchiveEnv, id: string): Promise<ArchiveEn
       schemaVersion: 1,
       seed: row.seed,
       config: row.config,
-      islands: row.events.map((events, k) => ({ assignment: row.assignment[k], events })),
+      islands,
       createdAt: row.created_at,
       engineVersion: row.engine_version,
     },

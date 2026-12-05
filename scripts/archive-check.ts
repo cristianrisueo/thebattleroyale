@@ -38,7 +38,7 @@ import { PROFILE_VERSION } from "../src/config/profiles";
 import { METRICS_VERSION } from "../src/lab/metrics";
 import { aggregateArchive, MIN_PAIR_SESSIONS, summarizeSession, type ArchiveAggregates } from "../src/archive/aggregate";
 import { botSession, syntheticSession } from "./archive-fixtures";
-import { sessionQuality } from "../src/archive/format";
+import { sessionId, sessionQuality } from "../src/archive/format";
 import { ROSTER } from "../src/config/roster";
 import { MODELS } from "../src/config/models";
 import { validateSession, type ArchiveSession } from "../src/archive/schema";
@@ -232,6 +232,7 @@ const sameEvents = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.string
     const got = entry.session;
     check("GET /api/archive/<id> returns the session with its engine version", one.status === 200 && !!got && entry.engineVersion === ENGINE_VERSION && entry.replayVerified === true, `status ${one.status}`);
     check("fetched session is valid and identical to the upload, event for event", !!got && validateSession(got).ok && got.islands.length === 2 && got.islands.every((i, k) => sameEvents(i.events, s2.islands[k].events) && sameEvents(i.assignment, s2.islands[k].assignment)));
+    check("fetched session has the upload's session id (same content, same key order)", !!got && (await sessionId(got)) === (await sessionId(s2)));
     check("fetched session replays exactly (what startReplay needs)", !!got && got.islands.every((i) => replayLog(i.events).exact));
     const missing = await request("GET", "/api/archive/00000000-0000-4000-8000-000000000000");
     check("GET /api/archive/<unknown id> returns 404", missing.status === 404, `status ${missing.status}`);
