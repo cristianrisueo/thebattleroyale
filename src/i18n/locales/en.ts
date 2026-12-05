@@ -565,6 +565,9 @@ const en = {
     collarTime: "Collar detonated — time limit",
     zoneAnnounced: { one: "Forbidden zone announced", other: "Forbidden zones announced" },
     zoneDetail: "{sectors} at {time}",
+    groupZone: "{n} students — collar detonated in forbidden zone {sector}",
+    groupTime: "{n} students — collars detonated at the time limit",
+    andMore: "{names} and {n} more",
   },
 
   paTemplate: {

@@ -554,6 +554,9 @@ const es: Dict = {
     collarTime: "Collar detonado — tiempo agotado",
     zoneAnnounced: { one: "Zona prohibida anunciada", other: "Zonas prohibidas anunciadas" },
     zoneDetail: "{sectors} a los {time}",
+    groupZone: "{n} alumnos — collar detonado en zona prohibida {sector}",
+    groupTime: "{n} alumnos — collares detonados al agotarse el tiempo",
+    andMore: "{names} y {n} más",
   },
 
   paTemplate: {

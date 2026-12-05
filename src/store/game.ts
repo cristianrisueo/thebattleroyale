@@ -9,7 +9,7 @@ import { GAME, formatClock, worldClock } from "@/config/game";
 import { ROSTER, ROSTER_BY_ID, classLabel, displayName, resolveText } from "@/config/roster";
 import { WEAPONS } from "@/config/weapons";
 import { LAB_EFFORT, catalogModels } from "@/config/models";
-import type { GameEvent } from "@/engine/events";
+import type { GameEvent, ZoneReason } from "@/engine/events";
 import { HeuristicController } from "@/engine/heuristics";
 import { Match, type Controller, type MatchOptions } from "@/engine/match";
 import { sectorAt } from "@/engine/map";
@@ -28,7 +28,13 @@ function attackStyle(w: WeaponId): "pistol" | "smg" | "shotgun" | "crossbow" | "
   if (W.icon === "crossbow") return "crossbow";
   return "pistol";
 }
-import type { AnnouncementView, HudView, MatchSettings, MatchStats, StudentView, ToastView, ZoneView } from "./view";
+import type { AnnouncementView, HudView, MatchSettings, MatchStats, StudentView, ToastMsg, ToastView, ZoneView } from "./view";
+
+/** The activation time as the engine's PA template writes it (rounded m:ss, src/engine/match.ts clockLabel). */
+function paClock(ms: number): string {
+  const s = Math.round(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
 
 /**
  * What the runner, the renderer, the audio director and the lab read of a live
@@ -275,7 +281,13 @@ export class GameRunner {
   }
 
   /** The collar-death toast that simultaneous deaths join (see the death case). */
-  private deathGroup: { key: string; t: number; names: string[]; toastId: number } | null = null;
+  private deathGroup: { key: string; t: number; names: string[]; ids: StudentId[]; toastId: number } | null = null;
+  /** For the PA view: the zones the next announcement names, and how many came before. */
+  private lastZones: { activatesAt: number; reason: ZoneReason } | null = null;
+  private announcements = 0;
+  private deaths = 0;
+  /** The PA view on screen, so match_end (and a late LLM rewrite) can complete it. */
+  private paView: AnnouncementView | null = null;
 
   setSpendCapReached(v: boolean) {
     this.spendCapReached = v;
@@ -302,6 +314,22 @@ export class GameRunner {
     const primary = this.primary;
     const store = useGame.getState();
     this.log.ingest(e);
+    // PA template facts, tracked on every island (the view may switch to it later).
+    let paFacts: Pick<AnnouncementView, "dead" | "sectors" | "atLabel" | "first" | "reason" | "remaining"> | null = null;
+    if (e.type === "death") this.deaths++;
+    else if (e.type === "zone_announced") this.lastZones = { activatesAt: e.activatesAt, reason: e.reason };
+    else if (e.type === "announcement") {
+      const z = e.sectors.length ? this.lastZones : null;
+      paFacts = {
+        dead: [...e.dead],
+        sectors: [...e.sectors],
+        atLabel: z ? paClock(z.activatesAt) : null,
+        first: this.announcements++ === 0,
+        reason: z?.reason ?? null,
+        // From the events: a worker island's mirrored students can lag behind its events.
+        remaining: this.match.students.length - this.deaths,
+      };
+    }
     if (!primary) {
       // Not the island on view: stats and scene effects (if it has a scene) only; no store, toasts, PA.
       this.onHiddenEvent(e, sc);
@@ -355,21 +383,23 @@ export class GameRunner {
           if (g && g.key === key && e.t - g.t <= 1000) {
             g.t = e.t;
             g.names.push(this.name(e.id));
+            g.ids.push(e.id);
             const n = g.names.length;
             const title = e.cause === "zone" ? `${n} students — collar detonated in forbidden zone ${e.sector}` : `${n} students — collars detonated at the time limit`;
             const detail = n <= 3 ? g.names.join(" · ") : `${g.names.slice(0, 3).join(" · ")} and ${n - 3} more`;
-            const list = (patch.toasts ?? store.toasts).map((x) => (x.id === g.toastId ? { ...x, title, detail } : x));
+            const msg: ToastMsg = e.cause === "zone" ? { kind: "collarZone", ids: [...g.ids], sector: e.sector } : { kind: "collarTime", ids: [...g.ids] };
+            const list = (patch.toasts ?? store.toasts).map((x) => (x.id === g.toastId ? { ...x, title, detail, msg } : x));
             patch.toasts = list;
             break;
           }
-          this.deathGroup = { key, t: e.t, names: [this.name(e.id)], toastId: toastId };
+          this.deathGroup = { key, t: e.t, names: [this.name(e.id)], ids: [e.id], toastId: toastId };
         }
         const t: ToastView =
           e.cause === "combat"
-            ? { id: toastId++, kind: "combat", title: `${nm} — eliminated`, detail: e.killerId ? `${classLabel(e.killerId)} ${this.name(e.killerId)} · ${WEAPONS[e.weapon ?? "fists"].name}` : "", atMs: e.t }
+            ? { id: toastId++, kind: "combat", title: `${nm} — eliminated`, detail: e.killerId ? `${classLabel(e.killerId)} ${this.name(e.killerId)} · ${WEAPONS[e.weapon ?? "fists"].name}` : "", atMs: e.t, msg: { kind: "eliminated", id: e.id, killerId: e.killerId, weapon: e.killerId ? (e.weapon ?? "fists") : undefined } }
             : e.cause === "zone"
-              ? { id: toastId++, kind: "collar", title: `Collar detonated — forbidden zone ${e.sector}`, detail: nm, atMs: e.t }
-              : { id: toastId++, kind: "collar", title: `Collar detonated — time limit`, detail: nm, atMs: e.t };
+              ? { id: toastId++, kind: "collar", title: `Collar detonated — forbidden zone ${e.sector}`, detail: nm, atMs: e.t, msg: { kind: "collarZone", ids: [e.id], sector: e.sector } }
+              : { id: toastId++, kind: "collar", title: `Collar detonated — time limit`, detail: nm, atMs: e.t, msg: { kind: "collarTime", ids: [e.id] } };
         patch.toasts = [...store.toasts, t].slice(-3);
         const tid = t.id;
         setTimeout(() => useGame.setState((s) => ({ toasts: s.toasts.filter((x) => x.id !== tid) })), 5200);
@@ -377,7 +407,14 @@ export class GameRunner {
       }
       case "zone_announced": {
         if (e.reason === "school") break;
-        const t: ToastView = { id: toastId++, kind: "zone", title: `Forbidden zone${e.sectors.length > 1 ? "s" : ""} announced`, detail: `${e.sectors.join(" · ")} at ${formatClock(e.activatesAt)}`, atMs: e.t };
+        const t: ToastView = {
+          id: toastId++,
+          kind: "zone",
+          title: `Forbidden zone${e.sectors.length > 1 ? "s" : ""} announced`,
+          detail: `${e.sectors.join(" · ")} at ${formatClock(e.activatesAt)}`,
+          atMs: e.t,
+          msg: { kind: "zoneAnnounced", sectors: [...e.sectors], activatesAt: e.activatesAt },
+        };
         patch.toasts = [...(patch.toasts ?? store.toasts), t].slice(-3);
         const tid = t.id;
         setTimeout(() => useGame.setState((s) => ({ toasts: s.toasts.filter((x) => x.id !== tid) })), 4200);
@@ -385,12 +422,17 @@ export class GameRunner {
       }
       case "announcement": {
         const id = annId++;
+        const view: AnnouncementView = { id, atMs: e.t, speaker: e.speaker, text: e.text, source: e.source, ...paFacts, end: null };
+        this.paView = view;
         const show = (text: string, source: "llm" | "template") => {
           this.log.setAnnouncementText(e.seq, text, source);
-          useGame.setState({ announcement: { id, atMs: e.t, speaker: e.speaker, text, source }, logVersion: this.log.version });
+          // Keep what match_end may have added meanwhile.
+          const v = this.paView?.id === id ? this.paView : view;
+          this.paView = { ...v, text, source };
+          useGame.setState({ announcement: this.paView, logVersion: this.log.version });
         };
         if (!this.announcer) {
-          patch.announcement = { id, atMs: e.t, speaker: e.speaker, text: e.text, source: e.source };
+          patch.announcement = view;
           break;
         }
         // Hold the banner briefly for the rewrite; fall back to the template.
@@ -415,6 +457,11 @@ export class GameRunner {
       case "match_end":
         this.stats.durationMs = e.durationMs;
         patch.winnerId = e.winnerId;
+        // The closing announcement went out in the same step, just before.
+        if (this.paView && this.paView.atMs === e.t && !this.paView.sectors?.length) {
+          this.paView = { ...this.paView, end: { winnerId: e.winnerId, reason: e.reason } };
+          if (store.announcement?.id === this.paView.id || patch.announcement?.id === this.paView.id) patch.announcement = this.paView;
+        }
         // Final beat: effects slow to 0.3× and the camera settles on the winner.
         sc?.finale(e.winnerId, 2400);
         // Let the final death and announcement land before the end screen.
