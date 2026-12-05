@@ -21,7 +21,7 @@ async function main() {
   const browser = await chromium.launch();
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   page.on("pageerror", (e) => console.log("[pageerror]", e.message.slice(0, 200)));
-  await page.goto(BASE, { waitUntil: "networkidle" });
+  await page.goto(`${BASE}/?play`, { waitUntil: "networkidle" }); // "/" is the landing page since BRLAB-8
   await page.getByPlaceholder("sk-ant-…").fill(key);
   await page.waitForFunction(() => document.body.innerText.includes("Verified") || document.body.innerText.includes("DENIED"), null, { timeout: 20_000 });
   const denied = await page.evaluate(() => document.body.innerText.includes("DENIED"));
