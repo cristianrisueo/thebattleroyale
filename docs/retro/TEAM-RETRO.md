@@ -57,8 +57,8 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 ### Tasks
 | Task | Role | Started | In review | Done | Gate failures | Send-backs | Notes |
 |---|---|---|---|---|---|---|---|
-| BRLAB-22 | lab-data | 2026-12-05 11:48 | | | | | Wave 0. Restarted (see Restarts). Done first: critical path (unblocks BRLAB-1). |
-| BRLAB-2 | lab-data | | | | | | Wave 0. Restarted: back to Backlog until lab-data finishes BRLAB-22 and starts it. |
+| BRLAB-22 | lab-data | 2026-12-05 11:48 | 2026-12-05 11:57 | 2026-12-05 11:58 | 0 | 0 | Wave 0. ~9 min to complete. Lead review: independent script re-checked roster parity, completeness, mutual bonds (31) and roster friends/seeks: no errors. 10 students without bonds accepted (none have roster friends; each has noBondsReason, seeksBonds very low). Tiers 7/7/28. Frozen as PROFILE_VERSION 1. |
+| BRLAB-2 | lab-data | 2026-12-05 11:57 | | | | | Wave 0. Started right after BRLAB-22. |
 | BRLAB-3 | game-ui | 2026-12-05 11:48 | | | | | Wave 0. Restarted. Strings outside game-ui ownership scoped out (see DECISIONS). |
 | BRLAB-4 | platform | 2026-12-05 11:48 | | | | | Wave 0. Restarted. Provisioning approved by Cristian at kickoff (npx vercel@latest). |
 
@@ -76,6 +76,7 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 |---|---|---|---|
 | 2026-12-05 11:30 | Kickoff note: approved BRLAB-4 provisioning by the platform teammate (Supabase + Vercel via `npx vercel@latest`); restated only the lead pushes to main. | 1 | Partly: the hub already says "no human gates"; the CLI choice could live in the platform agent definition. |
 | 2026-12-05 11:47 | Restarted the lead session after the teammates never launched (launch command cut off); told the new lead to treat BRLAB-2/3/4/22 as not started. | 5 | Yes: the lead should verify each teammate actually started (worktree or first message) before logging a start time. |
+| 2026-12-05 11:51 | BRLAB-4: no Supabase credential on the machine (no SUPABASE_ACCESS_TOKEN, no `supabase login`); asked Cristian to log in the Supabase CLI. | | Yes: the hub says "no human steps, provisioned with the tokens it already has", but no Supabase token existed. A pre-flight check of required credentials before kickoff would have caught it. |
 
 ### Tokens and cost
 | Time | Source (/cost, teammate) | Tokens | USD | Notes |
