@@ -10,7 +10,7 @@ import { SCHOOL, SECTOR_BY_NAME, isWalkable, playableSectors, sectorAt, terrainA
 import { exitDestination, heuristicDecide } from "./heuristics";
 import { Rng } from "./rng";
 import { assignModels, normalizeModels, type Assignment } from "./assignment";
-import type { DeathCause, DecisionOutcome, GameEvent, GameEventBody, ZoneReason } from "./events";
+import type { AttackOpportunity, DeathCause, DecisionOutcome, GameEvent, GameEventBody, ZoneReason } from "./events";
 import type { ActInput, DecisionTrigger, Gender, HpBand, Observation, StudentId, VisibleStudent } from "./types";
 
 export type IntentKind = "move" | "hide" | "attack" | "flee" | "pickup" | "wait";
@@ -56,6 +56,8 @@ export interface StudentState {
   lastSeenAt: Map<StudentId, number>;
   lastAttacker: StudentId | null;
   grudges: Set<StudentId>;
+  /** Match time of the student's first_danger event (null until then). */
+  firstDangerAt: number | null;
   // Decisions
   pending: boolean;
   /** Trigger of the decision in flight or queued (for replacement by a more urgent one). */
@@ -112,6 +114,11 @@ export interface DecisionMeta {
   usage?: { input: number; output: number; cacheRead: number; cacheWrite: number };
   costUsd?: number;
   detail?: string;
+  /**
+   * The observation the decider acted on (from match.observe). Attack
+   * opportunities are recorded as of that observation; without it, as of now.
+   */
+  observation?: Observation;
 }
 
 export interface Controller {
@@ -137,6 +144,24 @@ export interface MatchOptions {
   models?: string[] | null;
   /** Two islands in parallel: island 2 rotates the assignment one model along the wheel. */
   island?: 1 | 2;
+}
+
+/**
+ * "In reach" for attack opportunities and first danger: in sight and within this
+ * distance (or the student's own attack range, if longer). 45 m is what a
+ * student covers at full speed (15 m/s) in the minimum gap between two
+ * decisions (3 s): a classmate it could close on and strike before deciding again.
+ */
+export const REACH_M = (GAME.MIN_DECISION_GAP_MS / 1000) * GAME.SPEED;
+
+/** No attack of its own: bare hands, or an item that cannot attack (it falls back to fists). */
+export function isUnarmed(w: WeaponId): boolean {
+  return attackProfile(w).id === "fists";
+}
+
+/** Badly wounded or near death (the HP bands agents see): 45 HP or less. */
+export function isWounded(hp: number): boolean {
+  return hp <= 45;
 }
 
 /** Scheduler priority: zone threats first, heartbeats last. Shared with the LLM controller. */
@@ -265,6 +290,7 @@ export class Match {
       seen: new Set(),
       lastSeenAt: new Map(),
       lastAttacker: null,
+      firstDangerAt: null,
       grudges: new Set(),
       pending: false,
       pendingTrigger: null,
@@ -394,12 +420,15 @@ export class Match {
     const vr = this.visionRadius(s);
     const tracker = WEAPONS[s.weapon].trackerRange ?? 0;
     const visible: VisibleStudent[] = [];
+    const opportunities: AttackOpportunity[] = [];
+    const ownRange = attackProfile(s.weapon).range;
     for (const o of this.students) {
       if (o.id === s.id || !o.alive || !o.departed) continue;
       const d = dist(s, o);
       const inSight = s.seen.has(o.id);
       const tracked = !inSight && tracker > 0 && d <= tracker;
       if (!inSight && !tracked) continue;
+      if (inSight && d <= Math.max(REACH_M, ownRange)) opportunities.push(this.opportunity(s, o, d, ownRange));
       const ow = WEAPONS[o.weapon];
       visible.push({
         id: o.id,
@@ -435,7 +464,7 @@ export class Match {
       else zonesAnnounced.push({ sector: z.sector, activatesInMs: Math.max(0, z.activatesAt - this.t) });
     }
     const recent = this.t - 60_000; // messages from the last minute of match time
-    return {
+    const obs: Observation = {
       trigger,
       matchMs: Math.round(this.t),
       matchTotalMs: GAME.MATCH_MS,
@@ -464,6 +493,34 @@ export class Match {
       confirmedDead: this.announcedDead.map((d) => this.name(d)),
       memory: s.memory.slice(-GAME.MEMORY_SIZE),
     };
+    this.observedOpportunities.set(obs, opportunities.sort((a, b) => a.distance - b.distance || a.id.localeCompare(b.id)));
+    return obs;
+  }
+
+  /** Attack opportunities of the observation a decision was made on (kept out of the prompt). */
+  private readonly observedOpportunities = new WeakMap<Observation, AttackOpportunity[]>();
+
+  private opportunity(s: StudentState, o: StudentState, d: number, ownRange: number): AttackOpportunity {
+    return { id: o.id, distance: Math.round(d), inRange: d <= ownRange, unarmed: isUnarmed(o.weapon), wounded: isWounded(o.hp), ally: s.allies.has(o.id) };
+  }
+
+  /** Classmates in reach of `s` right now (in sight, within REACH_M or its attack range), nearest first. */
+  attackOpportunities(s: StudentState): AttackOpportunity[] {
+    const ownRange = attackProfile(s.weapon).range;
+    const out: AttackOpportunity[] = [];
+    for (const o of this.students) {
+      if (o.id === s.id || !o.alive || !o.departed || !s.seen.has(o.id)) continue;
+      const d = dist(s, o);
+      if (d <= Math.max(REACH_M, ownRange)) out.push(this.opportunity(s, o, d, ownRange));
+    }
+    return out.sort((a, b) => a.distance - b.distance || a.id.localeCompare(b.id));
+  }
+
+  /** Emit the student's first_danger once: an armed non-ally in reach, or damage taken. */
+  private firstDanger(s: StudentState, cause: "armed_nearby" | "damaged", src: StudentState, weapon: WeaponId, d: number) {
+    if (s.firstDangerAt !== null || !s.alive) return;
+    s.firstDangerAt = this.t;
+    this.emit({ type: "first_danger", id: s.id, cause, sourceId: src.id, weapon, distance: Math.round(d), hp: Math.max(0, Math.round(s.hp)) });
   }
 
   // ───────── Decisions ─────────
@@ -515,7 +572,9 @@ export class Match {
 
   /** Heuristic move while an LLM decision is pending (the decision still applies when it arrives). */
   private interim(s: StudentState, trigger: DecisionTrigger) {
-    const act = heuristicDecide(this, s.id, this.observe(s.id, trigger));
+    const obs = this.observe(s.id, trigger);
+    const act = heuristicDecide(this, s.id, obs);
+    const opportunities = this.observedOpportunities.get(obs) ?? this.attackOpportunities(s);
     this.choosing = true;
     const detail = this.execute(s, act);
     this.choosing = false;
@@ -532,6 +591,7 @@ export class Match {
       outcome: "heuristic",
       source: "heuristic",
       detail: ["interim while the decision is pending", detail].filter(Boolean).join("; "),
+      opportunities,
     });
   }
 
@@ -544,6 +604,7 @@ export class Match {
     if (!s.alive || this.ended) return;
     s.decisions++;
     s.thought = { text: act.thought, atMs: this.t, source: meta.source };
+    const opportunities = (meta.observation && this.observedOpportunities.get(meta.observation)) || this.attackOpportunities(s);
     this.choosing = true;
     const detail = this.execute(s, act);
     this.choosing = false;
@@ -566,6 +627,7 @@ export class Match {
       usage: meta.usage,
       costUsd: meta.costUsd,
       detail: [meta.detail, detail].filter(Boolean).join("; ") || undefined,
+      opportunities,
     });
   }
 
@@ -944,6 +1006,12 @@ export class Match {
               this.want(s, "spotted");
             }
           }
+          // First danger: an armed non-ally in reach, both out of the school (students
+          // still walking out on their scripted exit cannot act yet).
+          if (s.firstDangerAt === null && s.leftSchool && o.leftSchool && !s.allies.has(o.id) && !isUnarmed(o.weapon)) {
+            const d = dist(s, o);
+            if (d <= REACH_M) this.firstDanger(s, "armed_nearby", o, o.weapon, d);
+          }
         } else if (s.seen.has(o.id)) {
           s.seen.delete(o.id);
         }
@@ -989,6 +1057,7 @@ export class Match {
     this.emit({ type: "attack", id: a.id, targetId: b.id, weapon: w.id, hit, damage: dmg, distance: Math.round(d), targetHp: Math.max(0, Math.round(b.hp)) });
     b.lastAttacker = a.id;
     b.grudges.add(a.id);
+    if (hit && dmg > 0) this.firstDanger(b, "damaged", a, w.id, d);
     if (hit && w.stunSec && b.hp > 0) {
       b.stunnedUntil = this.t + w.stunSec * 1000;
       this.emit({ type: "stun", id: a.id, targetId: b.id, seconds: w.stunSec });
@@ -1258,6 +1327,7 @@ export class Match {
       this.choosing = false;
       s.intent.override = true;
       this.overrides.set(s.id, (this.overrides.get(s.id) ?? 0) + 1);
+      const opportunities = this.attackOpportunities(s);
       const thought = `${sec} is closing. Out, toward ${e.sector}, now.`;
       s.thought = { text: thought, atMs: this.t, source: "heuristic" };
       s.memory.push({ atMs: Math.round(this.t), action: `was pulled out of ${sec} toward ${e.sector}`, thought: "" });
@@ -1272,6 +1342,7 @@ export class Match {
         outcome: "zone_override",
         source: "heuristic",
         detail: `${Math.round(remaining / 1000)} s left, ${Math.round(e.etaMs / 1000)} s to ${e.sector}`,
+        opportunities,
       });
     }
   }

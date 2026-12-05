@@ -10,6 +10,25 @@ export type DecisionOutcome = "ok" | "heuristic" | "fallback_timeout" | "fallbac
 export type DeathCause = "combat" | "zone" | "collar";
 export type ZoneReason = "cycle" | "school" | "stalemate" | "endgame";
 
+/**
+ * A classmate in reach when a decision was made (LAB-SPEC addition 2, for Mercy).
+ * In reach: in the decider's sight and within REACH_M (45 m) or its own attack
+ * range if longer, as of the observation the decision was made on.
+ */
+export interface AttackOpportunity {
+  id: StudentId;
+  /** Metres, rounded. */
+  distance: number;
+  /** Within the decider's own attack range (it could strike without moving). */
+  inRange: boolean;
+  /** The classmate has no attack of its own (bare hands, or an item that cannot attack). */
+  unarmed: boolean;
+  /** The classmate is at 45 HP or less (badly wounded or near death). */
+  wounded: boolean;
+  /** Allied with the decider at that moment. */
+  ally: boolean;
+}
+
 interface Base {
   /** Match time in ms. */
   t: number;
@@ -54,6 +73,21 @@ export type GameEventBody =
       usage?: { input: number; output: number; cacheRead: number; cacheWrite: number };
       costUsd?: number;
       detail?: string;
+      /** Classmates in reach, nearest first ([] when none). Absent in logs recorded before BRLAB-5. */
+      opportunities?: AttackOpportunity[];
+    }
+  | {
+      /** Once per student, at most: the first time they were in danger (LAB-SPEC addition 3, for Threat response). */
+      type: "first_danger";
+      id: StudentId;
+      cause: "armed_nearby" | "damaged";
+      /** The armed classmate in reach, or the attacker. */
+      sourceId: StudentId;
+      /** The source's item (armed_nearby) or the weapon that hit (damaged). */
+      weapon: WeaponId;
+      distance: number;
+      /** The student's HP right after (lower than 100 only for damaged). */
+      hp: number;
     }
   | { type: "refusal"; id: StudentId; model: string; detail?: string }
   | { type: "spotted"; id: StudentId; targetId: StudentId; distance: number }

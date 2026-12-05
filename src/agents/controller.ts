@@ -145,7 +145,7 @@ export class LLMController implements Controller {
     }
     const obs = match.observe(req.id, req.trigger);
     const act = heuristicDecide(match, req.id, obs);
-    match.applyDecision(req.id, act, { outcome, source: "heuristic", trigger: req.trigger, detail, ...extra });
+    match.applyDecision(req.id, act, { outcome, source: "heuristic", trigger: req.trigger, detail, ...extra, observation: obs });
   }
 
   private checkCap(nextUsd: number): boolean {
@@ -241,7 +241,8 @@ export class LLMController implements Controller {
         if (match.ended || !s || !s.alive) {
           if (s) s.pending = false;
         } else if (res.outcome === "ok" && res.act) {
-          match.applyDecision(req.id, res.act, { outcome: "ok", source: "llm", trigger: req.trigger, ...extra });
+          // Attack opportunities are recorded as of what the model saw.
+          match.applyDecision(req.id, res.act, { outcome: "ok", source: "llm", trigger: req.trigger, ...extra, observation });
         } else if (res.outcome === "fallback_refusal") {
           match.recordRefusal(req.id, model, res.refusalText);
           this.heuristic(match, req, "fallback_refusal", res.refusalText, extra);

@@ -282,6 +282,6 @@ export function exitDestination(m: Match, id: StudentId): { sector: string; x: n
 export class HeuristicController implements Controller {
   request(match: Match, req: DecisionRequest): void {
     const act = heuristicDecide(match, req.id, req.observation);
-    match.applyDecision(req.id, act, { outcome: "heuristic", source: "heuristic", trigger: req.trigger });
+    match.applyDecision(req.id, act, { outcome: "heuristic", source: "heuristic", trigger: req.trigger, observation: req.observation });
   }
 }
