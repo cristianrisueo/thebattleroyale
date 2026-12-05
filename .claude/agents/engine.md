@@ -18,6 +18,7 @@ These come from `scripts/harness/ownership.json`, the single source of truth. Th
 - `src/agents/**`
 - `src/config/models.ts`
 - `src/store/game.ts`
+- `src/store/view.ts`
 - `src/store/session.ts`
 - `scripts/assignment-check.ts`
 - `scripts/provider-check.ts`

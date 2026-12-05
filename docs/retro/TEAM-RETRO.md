@@ -57,15 +57,15 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 ### Tasks
 | Task | Role | Started | In review | Done | Gate failures | Send-backs | Notes |
 |---|---|---|---|---|---|---|---|
-| BRLAB-22 | lab-data | 2026-12-05 11:50 | | | | | Wave 0. Restarted (see Restarts). Done first: critical path (unblocks BRLAB-1). |
+| BRLAB-22 | lab-data | 2026-12-05 11:48 | | | | | Wave 0. Restarted (see Restarts). Done first: critical path (unblocks BRLAB-1). |
 | BRLAB-2 | lab-data | | | | | | Wave 0. Restarted: back to Backlog until lab-data finishes BRLAB-22 and starts it. |
-| BRLAB-3 | game-ui | 2026-12-05 11:50 | | | | | Wave 0. Restarted. Strings outside game-ui ownership scoped out (see DECISIONS). |
-| BRLAB-4 | platform | 2026-12-05 11:50 | | | | | Wave 0. Restarted. Provisioning approved by Cristian at kickoff (npx vercel@latest). |
+| BRLAB-3 | game-ui | 2026-12-05 11:48 | | | | | Wave 0. Restarted. Strings outside game-ui ownership scoped out (see DECISIONS). |
+| BRLAB-4 | platform | 2026-12-05 11:48 | | | | | Wave 0. Restarted. Provisioning approved by Cristian at kickoff (npx vercel@latest). |
 
 ### Restarts
 | Time | What happened | Effect |
 |---|---|---|
-| 2026-12-05 11:47 | First lead session (11:30) created BRLAB-2, 3, 4 and 22 in the task list, set them In progress in Notion and logged starts at 11:36, but no teammate ever started: their launch command was cut off (`teammateMode: iterm2`). Cristian restarted the lead in a fresh session. No work, branches or worktrees existed. | Tasks treated as not started; start times reset to 11:50. BRLAB-2 moved back to Backlog until lab-data starts it. ~15 min lost. |
+| 2026-12-05 11:47 | First lead session (11:30) created BRLAB-2, 3, 4 and 22 in the task list, set them In progress in Notion and logged starts at 11:36, but no teammate ever started: their launch command was cut off (`teammateMode: iterm2`). Cristian restarted the lead in a fresh session. No work, branches or worktrees existed. | Tasks treated as not started; start times reset to 11:48 (all three worktrees confirmed). BRLAB-2 moved back to Backlog until lab-data starts it. ~15 min lost. |
 
 ### Gate failures
 | Time | Task | Role | Gate | Why | Fixed by |
