@@ -8,7 +8,7 @@
 // this file only organises the facts.
 
 import type { WeaponId } from "@/config/weapons";
-import type { DecisionOutcome, DeathCause, GameEvent } from "@/engine/events";
+import type { AttackOpportunity, DecisionOutcome, DeathCause, GameEvent } from "@/engine/events";
 import type { ActionKind, DecisionTrigger, StudentId } from "@/engine/types";
 
 type Ev<T extends GameEvent["type"]> = Extract<GameEvent, { type: T }>;
@@ -51,6 +51,8 @@ export interface DecisionRow {
   detail?: string;
   /** Refusal detail when the model refused and the backup decided (`fallback_refusal`). */
   refusal?: string;
+  /** Classmates in reach when it decided (absent in logs recorded before BRLAB-5). */
+  opportunities?: AttackOpportunity[];
 }
 
 /** A message: what was said, and the thought of the decision that sent it. */
@@ -168,6 +170,8 @@ function otherOf(e: GameEvent): StudentId | undefined {
       return e.killerId;
     case "pickup":
       return e.fromId;
+    case "first_danger":
+      return e.sourceId;
     default:
       return undefined;
   }
@@ -193,6 +197,8 @@ export class LabMatch {
   readonly betrayals: BetrayalRow[] = [];
   readonly deaths: DeathRow[] = [];
   readonly refusals: Ev<"refusal">[] = [];
+  /** Each student's first danger (BRLAB-5), by student. */
+  readonly firstDanger = new Map<StudentId, Ev<"first_danger">>();
 
   /** Counters, comparable with MatchLog's. */
   alliancesFormed = 0;
@@ -331,6 +337,9 @@ export class LabMatch {
         if (s) s.hiding = e.hiding;
         break;
       }
+      case "first_danger":
+        if (!this.firstDanger.has(e.id)) this.firstDanger.set(e.id, e);
+        break;
       case "match_end":
         this.end = e;
         break;
@@ -340,9 +349,9 @@ export class LabMatch {
     return true;
   }
 
-  /** Model behind a student's model-decided turns. Today one model per match (`match_start.model`). */
-  modelOf(_id: StudentId): string | null {
-    return this.start?.model ?? null;
+  /** Model that plays a student: the experiment assignment (BRLAB-1), else the match's single model. */
+  modelOf(id: StudentId): string | null {
+    return this.start?.assignment?.[id] ?? this.start?.model ?? null;
   }
 
   // ───────── internals ─────────
@@ -379,6 +388,7 @@ export class LabMatch {
       latencyMs: e.latencyMs,
       costUsd: e.costUsd,
       detail: e.detail,
+      opportunities: e.opportunities,
     };
     if (e.outcome === "fallback_refusal") {
       row.refusal = this.pendingRefusal.get(e.id);
