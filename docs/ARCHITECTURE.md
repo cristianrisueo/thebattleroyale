@@ -25,7 +25,7 @@ Dependency direction is one-way: `config ← engine ← agents/store ← render/
 flowchart LR
   subgraph Browser
     direction LR
-    CFG[ConfigPanel<br/>key · model · effort · seed] -->|startMatch / beginAI| RUN
+    CFG[SetupScreen<br/>keys per provider · 1–4 models] -->|startSession| RUN
     subgraph Engine["engine (pure TS)"]
       M[Match<br/>20 Hz fixed step]
     end
@@ -68,7 +68,7 @@ src/
   render/     scene.ts (IslandScene) · chart.ts (chart bake) · landmarks.ts · palette.ts · IslandView.tsx
   portrait/   render.ts · geom.ts (procedural SVG portraits)
   audio/      core · sfx · ambience · score · engine · director · offline
-  ui/         TopBar · ConfigPanel · RightSheet · ProgramLog · Dossier · Segs · Feed · EndScreen · Opening · IdCard · SoundControls · primitives · icons · useTypewriter · mock
+  ui/         TopBar · setup/SetupScreen · RightSheet · ProgramLog · Dossier · Segs · Feed · EndScreen · Opening · IdCard · SoundControls · primitives · icons · useTypewriter · mock
 scripts/      balance · shots · refusal-spike · ai-check · og · roster-doc · gen-portraits · portrait-sheet · audio-check · contrast
 public/       og.png · portraits/ (generated SVGs)
 docs/         this documentation
