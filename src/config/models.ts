@@ -30,6 +30,21 @@ export interface ModelSpec {
 
 export const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 
+/**
+ * The lab compares models, not efforts: every experiment model runs at medium
+ * effort where the provider supports it (LAB-SPEC, Experiment rules). Legacy
+ * single-model settings may still pass their own effort.
+ */
+export const LAB_EFFORT: Effort = "medium";
+
+/** A match runs 1 to MAX_MATCH_MODELS models from this catalog. */
+export const MAX_MATCH_MODELS = 4;
+
+/** Catalog models only, unique, in the given order, at most MAX_MATCH_MODELS. */
+export function catalogModels(ids: readonly string[]): string[] {
+  return [...new Set(ids)].filter((id) => id in MODEL_BY_ID).slice(0, MAX_MATCH_MODELS);
+}
+
 export const MODELS: ModelSpec[] = [
   {
     id: "claude-haiku-5-5",

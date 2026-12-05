@@ -8,6 +8,7 @@ import { create } from "zustand";
 import { GAME, formatClock, worldClock } from "@/config/game";
 import { ROSTER, ROSTER_BY_ID, classLabel, displayName, resolveText } from "@/config/roster";
 import { WEAPONS } from "@/config/weapons";
+import { LAB_EFFORT, catalogModels } from "@/config/models";
 import type { GameEvent } from "@/engine/events";
 import { HeuristicController } from "@/engine/heuristics";
 import { Match, type Controller } from "@/engine/match";
@@ -104,7 +105,15 @@ export class GameRunner {
   constructor(settings: MatchSettings, controller?: Controller) {
     this.settings = settings;
     this.stats = emptyStats(settings.estimate);
-    this.match = new Match({ seed: settings.seed, aiEnabled: settings.aiEnabled, model: settings.model, effort: settings.effort });
+    const models = matchModels(settings);
+    this.match = new Match({
+      seed: settings.seed,
+      aiEnabled: settings.aiEnabled,
+      model: models.length === 1 ? models[0] : null,
+      effort: models.length ? (settings.models ? LAB_EFFORT : (settings.effort ?? LAB_EFFORT)) : settings.effort,
+      models: models.length ? models : null,
+      island: settings.island,
+    });
     this.match.controller = controller ?? new HeuristicController();
     this.log = new MatchLog();
     // match_start is emitted in the Match constructor, before any listener.
@@ -393,6 +402,15 @@ export function studentViewsOf(m: Match): StudentView[] {
       pending: s.pending,
     };
   });
+}
+
+/**
+ * The models a match runs (catalog only, 1–4, wheel order): `settings.models`,
+ * else the legacy single `model`. Empty for bot matches.
+ */
+export function matchModels(settings: MatchSettings): string[] {
+  if (!settings.aiEnabled) return [];
+  return catalogModels(settings.models?.length ? settings.models : settings.model ? [settings.model] : []);
 }
 
 /** The single live runner (module scope, outside React). */

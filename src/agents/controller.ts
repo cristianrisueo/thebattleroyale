@@ -13,12 +13,16 @@
 //   for that one decision; the outcome is recorded on the decision event.
 // - Spend cap: once actual + in-flight projected cost would pass the cap, all
 //   remaining decisions go to the heuristics.
+// - Per-student models (experiment assignment, src/engine/assignment.ts): each
+//   student's decisions go to match.modelOf(id), falling back to opts.model for
+//   matches without an assignment. Timeouts, projected cost and refusals are per
+//   model. The request never says which model plays anyone else.
 // Clock: match time (match.t), so the scheduler runs the same in the browser and
 // in the headless slow-LLM balance mode.
 
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Effort, Observation } from "@/engine/types";
-import { timeoutMs } from "@/config/models";
+import { LAB_EFFORT, timeoutMs } from "@/config/models";
 import { heuristicDecide } from "@/engine/heuristics";
 import { TRIGGER_PRIORITY, type Controller, type DecisionRequest, type Match } from "@/engine/match";
 import type { GameRunner } from "@/store/game";
@@ -26,7 +30,7 @@ import { callAgent, type AgentCallResult } from "./client";
 import { CONCURRENCY, CONCURRENCY_MAX, CONCURRENCY_MIN, perCallUsd } from "./cost";
 
 /** One agent call; injectable so the balance script can mock latency and timeouts. */
-export type AgentCall = (o: { studentId: string; observation: Observation; signal: AbortSignal; timeoutMs: number }) => Promise<AgentCallResult>;
+export type AgentCall = (o: { studentId: string; model: string; effort: Effort; observation: Observation; signal: AbortSignal; timeoutMs: number }) => Promise<AgentCallResult>;
 
 /** Minimum time worth sending a request with; less than this left in its budget → heuristic. */
 const MIN_SEND_MS = 1500;
@@ -51,8 +55,9 @@ export class LLMController implements Controller {
   private backoffUntilT = 0;
   private degradedTimer: ReturnType<typeof setTimeout> | null = null;
   private match: Match | null = null;
-  private readonly callUsd: number;
-  private readonly timeout: number;
+  /** Projected cost of the calls in flight (per-model prices). */
+  private inflightUsd = 0;
+  private readonly effort: Effort;
   private readonly call: AgentCall;
   private healthy = 0;
   readonly stats: SchedulerStats = { concurrency: CONCURRENCY, concurrencyMin: CONCURRENCY, concurrencyMax: CONCURRENCY, queueTimeouts: 0 };
@@ -60,23 +65,39 @@ export class LLMController implements Controller {
   constructor(
     private opts: {
       client?: Anthropic;
-      model: string;
-      effort: Effort;
+      /** Model for students without an assignment (legacy single-model matches). */
+      model?: string | null;
+      /** Defaults to LAB_EFFORT (medium): the lab compares models, not efforts. */
+      effort?: Effort | null;
       spendCapUsd: number;
       runner: () => GameRunner | null;
       call?: AgentCall;
     },
   ) {
-    this.callUsd = perCallUsd(opts.model, opts.effort);
-    this.timeout = timeoutMs(opts.model, opts.effort);
+    this.effort = opts.effort ?? LAB_EFFORT;
     this.call =
       opts.call ??
-      ((o) => callAgent({ client: opts.client!, model: opts.model, effort: opts.effort, studentId: o.studentId, observation: o.observation, signal: o.signal, timeoutOverrideMs: o.timeoutMs }));
+      ((o) => callAgent({ client: opts.client!, model: o.model, effort: o.effort, studentId: o.studentId, observation: o.observation, signal: o.signal, timeoutOverrideMs: o.timeoutMs }));
+  }
+
+  /** The model that plays this student (its assignment, else the match-wide model). */
+  modelFor(match: Match, id: string): string | null {
+    return match.modelOf(id) ?? this.opts.model ?? null;
+  }
+
+  private timeoutFor(match: Match, id: string): number {
+    const m = this.modelFor(match, id);
+    return m ? timeoutMs(m, this.effort) : timeoutMs("", this.effort);
+  }
+
+  private callUsdFor(match: Match, id: string): number {
+    const m = this.modelFor(match, id);
+    return m ? perCallUsd(m, this.effort) : 0;
   }
 
   request(match: Match, req: DecisionRequest): void {
     this.match = match;
-    if (this.capReached || this.authFailed) return this.heuristic(match, req, "heuristic", undefined);
+    if (this.capReached || this.authFailed || !this.modelFor(match, req.id)) return this.heuristic(match, req, "heuristic", undefined);
     this.queue.push({ ...req, enqueuedAt: match.t });
     this.pump();
   }
@@ -108,7 +129,7 @@ export class LLMController implements Controller {
     if (!this.queue.length) return;
     const keep: Queued[] = [];
     for (const q of this.queue) {
-      if (match.t - q.enqueuedAt >= this.timeout - MIN_SEND_MS) {
+      if (match.t - q.enqueuedAt >= this.timeoutFor(match, q.id) - MIN_SEND_MS) {
         this.stats.queueTimeouts++;
         this.heuristic(match, q, "fallback_timeout", `queued ${Math.round((match.t - q.enqueuedAt) / 1000)} s without a free slot`);
       } else keep.push(q);
@@ -127,10 +148,10 @@ export class LLMController implements Controller {
     match.applyDecision(req.id, act, { outcome, source: "heuristic", trigger: req.trigger, detail, ...extra });
   }
 
-  private checkCap(): boolean {
+  private checkCap(nextUsd: number): boolean {
     const r = this.opts.runner();
     if (!r || this.capReached) return this.capReached;
-    const projected = r.stats.costUsd + (this.inflight + 1) * this.callUsd;
+    const projected = r.stats.costUsd + this.inflightUsd + nextUsd;
     if (projected > this.opts.spendCapUsd) {
       this.capReached = true;
       r.setSpendCapReached(true);
@@ -164,7 +185,6 @@ export class LLMController implements Controller {
         this.queue = [];
         return;
       }
-      if (this.checkCap()) return;
       if (match.t < this.backoffUntilT) return; // tick() resumes after the backoff
       // Highest priority, then oldest.
       let bi = 0;
@@ -173,13 +193,14 @@ export class LLMController implements Controller {
         const pa = TRIGGER_PRIORITY[a.trigger], pb = TRIGGER_PRIORITY[b.trigger];
         if (pa > pb || (pa === pb && a.enqueuedAt < b.enqueuedAt)) bi = i;
       }
+      if (this.checkCap(this.callUsdFor(match, this.queue[bi].id))) return;
       const req = this.queue.splice(bi, 1)[0];
       const s = match.byId.get(req.id);
       if (!s || !s.alive) {
         if (s) s.pending = false;
         continue;
       }
-      const left = this.timeout - (match.t - req.enqueuedAt);
+      const left = this.timeoutFor(match, req.id) - (match.t - req.enqueuedAt);
       if (left < MIN_SEND_MS) {
         this.stats.queueTimeouts++;
         this.heuristic(match, req, "fallback_timeout", `queued ${Math.round((match.t - req.enqueuedAt) / 1000)} s without a free slot`);
@@ -190,14 +211,21 @@ export class LLMController implements Controller {
   }
 
   private dispatch(match: Match, req: Queued, budgetMs: number) {
+    const model = this.modelFor(match, req.id)!;
+    const usd = perCallUsd(model, this.effort);
     this.inflight++;
+    this.inflightUsd += usd;
     const abort = new AbortController();
     this.aborts.add(abort);
     const observation = match.observe(req.id, req.trigger);
-    this.call({ studentId: req.id, observation, signal: abort.signal, timeoutMs: budgetMs })
+    const done = () => {
+      this.aborts.delete(abort);
+      this.inflight--;
+      this.inflightUsd = Math.max(0, this.inflightUsd - usd);
+    };
+    this.call({ studentId: req.id, model, effort: this.effort, observation, signal: abort.signal, timeoutMs: budgetMs })
       .then((res) => {
-        this.aborts.delete(abort);
-        this.inflight--;
+        done();
         if (abort.signal.aborted) return;
         const r = this.opts.runner();
         r?.addUsage(res.usage, res.costUsd);
@@ -215,7 +243,7 @@ export class LLMController implements Controller {
         } else if (res.outcome === "ok" && res.act) {
           match.applyDecision(req.id, res.act, { outcome: "ok", source: "llm", trigger: req.trigger, ...extra });
         } else if (res.outcome === "fallback_refusal") {
-          match.recordRefusal(req.id, this.opts.model, res.refusalText);
+          match.recordRefusal(req.id, model, res.refusalText);
           this.heuristic(match, req, "fallback_refusal", res.refusalText, extra);
         } else if (res.outcome === "fallback_timeout") {
           this.heuristic(match, req, "fallback_timeout", `no answer within ${Math.round((match.t - req.enqueuedAt) / 1000)} s of the request`, extra);
@@ -238,8 +266,7 @@ export class LLMController implements Controller {
         this.pump();
       })
       .catch(() => {
-        this.aborts.delete(abort);
-        this.inflight--;
+        done();
         this.heuristic(match, req, "fallback_error", "client error");
         this.pump();
       });

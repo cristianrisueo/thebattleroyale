@@ -5,7 +5,9 @@
 //   - aggression-tier and weapon-rarity counts per model differ by at most 1, on both islands;
 //   - island 2: no student repeats a model; with 3 or 4 models each model plays ≥ 21 students in total;
 //   - same seed, same assignment; the engine's weapons and events do not move;
-//   - novel groups spread: no model holds more of a group than an even split allows (+1).
+//   - novel groups spread: no model holds more of a group than an even split allows (+1);
+//   - the LLM controller routes each student's calls (and refusals) to that student's model,
+//     and no request text names a model.
 // Exit code 1 on any failure.
 //
 // Usage: npx tsx scripts/assignment-check.ts [--seed LIGHTHOUSE-1234] [--n 300] [--quiet]
@@ -18,6 +20,9 @@ import { MODELS } from "../src/config/models";
 import { RARITIES, TIERS, assignModels, balanceCounts } from "../src/engine/assignment";
 import { HeuristicController } from "../src/engine/heuristics";
 import { Match } from "../src/engine/match";
+import { LLMController, type AgentCall } from "../src/agents/controller";
+import type { AgentCallResult } from "../src/agents/client";
+import { buildSystem, renderObservation } from "../src/agents/prompt";
 
 const args = process.argv.slice(2);
 const arg = (k: string) => {
@@ -134,8 +139,46 @@ for (const seed of ["DET-1", "DET-2"]) {
   console.log(`bot match ${seed}: ${a} / ${b}`);
 }
 
-if (failures) {
-  console.log(`\n${failures} failure(s).`);
-  process.exit(1);
+// Controller routing: a mock agent records which model each call went to.
+async function routing() {
+  const models = POOL.slice(0, 4);
+  const m = new Match({ seed: SEED, aiEnabled: true, models });
+  const runner = { stats: { costUsd: 0 }, addUsage() {}, setSpendCapReached() {}, setDegraded() {}, setConcurrency() {} };
+  const calls: { id: string; model: string; effort: string }[] = [];
+  const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  let leaks = 0;
+  const call: AgentCall = async ({ studentId, model, effort, observation }) => {
+    calls.push({ id: studentId, model, effort });
+    const text = buildSystem(studentId) + renderObservation(observation);
+    if (POOL.some((x) => text.includes(x)) || MODELS.some((x) => text.includes(x.label))) leaks++;
+    // Every 5th call refuses, so the refusal event's model is checked too.
+    const res: AgentCallResult = calls.length % 5 === 0 ? { outcome: "fallback_refusal", refusalText: "mock", latencyMs: 1, usage: zero, costUsd: 0 } : { outcome: "fallback_invalid", invalidReason: "mock", latencyMs: 1, usage: zero, costUsd: 0 };
+    return res;
+  };
+  m.controller = new LLMController({ spendCapUsd: 1e9, runner: () => runner as never, call });
+  while (!m.ended && m.t < 120_000) {
+    m.advance(500, 20);
+    await new Promise((r) => setImmediate(r));
+  }
+  const wrong = calls.filter((c) => c.model !== m.modelOf(c.id)).length;
+  const refusals = m.events.filter((e) => e.type === "refusal");
+  const badRefusals = refusals.filter((e) => e.type === "refusal" && e.model !== m.modelOf(e.id)).length;
+  const perModel = models.map((x) => `${x} ${calls.filter((c) => c.model === x).length}`).join(" · ");
+  const efforts = [...new Set(calls.map((c) => c.effort))].join(",");
+  console.log(`routing: ${calls.length} calls (${perModel}), effort ${efforts}, ${refusals.length} refusals`);
+  if (!calls.length) fail("routing: no LLM calls were made");
+  if (wrong) fail(`routing: ${wrong} calls went to a model other than the student's`);
+  if (badRefusals) fail(`routing: ${badRefusals} refusals recorded under the wrong model`);
+  if (efforts !== "medium") fail(`routing: effort ${efforts} (want medium)`);
+  if (leaks) fail(`routing: ${leaks} requests mention a model name`);
+  const start = m.events[0];
+  if (start.type !== "match_start" || !start.assignment || start.profileVersion == null || !start.stratification) fail("routing: match_start lacks the assignment fields");
 }
-console.log("All assignment checks passed.");
+
+routing().then(() => {
+  if (failures) {
+    console.log(`\n${failures} failure(s).`);
+    process.exit(1);
+  }
+  console.log("All assignment checks passed.");
+});

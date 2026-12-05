@@ -4,7 +4,8 @@
 // ≈ 2,800). Latency and tokens per call were measured in the M1 spike (docs/RETRO.md).
 
 import { GAME } from "@/config/game";
-import { MODEL_BY_ID, TOKEN_PROFILE, costUsd } from "@/config/models";
+import { LAB_EFFORT, MODEL_BY_ID, TOKEN_PROFILE, costUsd } from "@/config/models";
+import { slotSizes } from "@/engine/assignment";
 import type { Effort } from "@/engine/types";
 
 /** Starting concurrency; the scheduler adapts between the min and max. */
@@ -40,5 +41,22 @@ export function estimateMatch(model: string, effort: Effort): { low: number; hig
   const call = perCallUsd(model, effort);
   // A few cache writes of the shared prefix (one per 5-minute window) and ~10 announcer calls on Haiku.
   const extras = (2 * 2700 * MODEL_BY_ID[model].price.cacheWrite5m) / 1e6 + 10 * perCallUsd("claude-haiku-5-5", "low");
+  return { low: n * 0.75 * call * 0.85 + extras, high: n * call * 1.3 + extras };
+}
+
+/**
+ * Estimate for a multi-model match (one island). The scheduler is shared, so the
+ * decision budget comes from the mean latency of the models; each model takes
+ * the share of decisions of the students it plays (sizes from the assignment).
+ */
+export function estimateMatchModels(models: readonly string[], effort: Effort = LAB_EFFORT): { low: number; high: number } | null {
+  const ms = models.filter((m) => MODEL_BY_ID[m]);
+  if (!ms.length) return null;
+  if (ms.length === 1) return estimateMatch(ms[0], effort);
+  const sizes = slotSizes(42, ms.length);
+  const lat = ms.reduce((s, m, i) => s + (LATENCY_S[m]?.[effort] ?? 4) * sizes[i], 0) / 42;
+  const n = Math.min(MAX_DECISIONS, Math.round((CONCURRENCY * MATCH_SECONDS) / lat));
+  const call = ms.reduce((s, m, i) => s + perCallUsd(m, effort) * sizes[i], 0) / 42;
+  const extras = ms.reduce((s, m) => s + (2 * 2700 * MODEL_BY_ID[m].price.cacheWrite5m) / 1e6, 0) + 10 * perCallUsd("claude-haiku-5-5", "low");
   return { low: n * 0.75 * call * 0.85 + extras, high: n * call * 1.3 + extras };
 }

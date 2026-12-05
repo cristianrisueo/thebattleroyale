@@ -70,8 +70,14 @@ export interface AnnouncementView {
 export interface MatchSettings {
   seed: string;
   aiEnabled: boolean;
+  /** Legacy single model. Used as `models: [model]` when `models` is absent. */
   model: string | null;
+  /** Legacy effort, honoured only without `models`; experiment models always run at LAB_EFFORT (medium). */
   effort: Effort | null;
+  /** Experiment models, 1–4 from the catalog in src/config/models.ts, in wheel order. Each student gets one by the stratified assignment. */
+  models?: string[];
+  /** Two islands in parallel: island 2 rotates the assignment (default 1). */
+  island?: 1 | 2;
   spendCapUsd: number;
   estimate: { low: number; high: number } | null;
 }
