@@ -16,7 +16,8 @@ import type { GameEvent } from "@/engine/events";
 import { useT } from "@/i18n";
 import { islandData } from "@/lab/metrics/attribution";
 import { alliancesOf, betrayalsOf, messagesOf, partnerIn, type LabMatch } from "@/lab/selectors";
-import { MODEL_SLOTS, shapePath, type ModelSlot } from "@/render/modelShapes";
+import type { ModelSlot } from "@/render/modelShapes";
+import { GraphNode, HollowLine, shortName } from "../graph/GraphNode";
 import { Part, Quiet } from "./shared";
 
 type Tie = "ally" | "betrayedBy" | "betrayed" | "talked";
@@ -97,8 +98,7 @@ export function Network({
               return x.backup ? (
                 <g key={`l${x.id}`}>
                   <title>{t("labFile.tie.backupTitle")}</title>
-                  <line x1={CX} y1={CY} x2={nx} y2={ny} style={{ stroke: "var(--color-program)" }} strokeWidth={3.6} strokeDasharray={dash} opacity={0.85} />
-                  <line x1={CX} y1={CY} x2={nx} y2={ny} style={{ stroke: "var(--color-paper)" }} strokeWidth={1.6} strokeDasharray={dash} />
+                  <HollowLine x1={CX} y1={CY} x2={nx} y2={ny} dash={dash} />
                 </g>
               ) : (
                 <line
@@ -114,14 +114,14 @@ export function Network({
                 />
               );
             })}
-            <Node x={CX} y={CY} slot={slotOf(id)} label={displayName(id)} strong />
+            <GraphNode x={CX} y={CY} r={7} slot={slotOf(id)} label={displayName(id)} strong />
             {ties.map((x, i) => {
               const a = (i / ties.length) * Math.PI * 2 - Math.PI / 2;
               const nx = CX + Math.cos(a) * R * 1.55, ny = CY + Math.sin(a) * R;
               return (
                 <g key={`n${x.id}`} role="button" tabIndex={0} className="cursor-pointer outline-none" onClick={() => onStudent(x.id)} onKeyDown={(e) => e.key === "Enter" && onStudent(x.id)}>
                   <title>{`${displayName(x.id)} · ${t(`labFile.tie.${x.tie}`)}${x.backup ? ` · ${t("labFile.tie.backupTitle")}` : ""}`}</title>
-                  <Node x={nx} y={ny} slot={slotOf(x.id)} label={displayName(x.id).split(" ").slice(-1)[0]} />
+                  <GraphNode x={nx} y={ny} slot={slotOf(x.id)} label={shortName(displayName(x.id))} />
                 </g>
               );
             })}
@@ -138,23 +138,6 @@ export function Network({
         </>
       )}
     </Part>
-  );
-}
-
-function Node({ x, y, slot, label, strong = false }: { x: number; y: number; slot?: ModelSlot; label: string; strong?: boolean }) {
-  const s = slot ? MODEL_SLOTS[slot - 1] : null;
-  const r = strong ? 7 : 5;
-  return (
-    <g>
-      {s ? (
-        <path d={shapePath(s.shape, x, y, r)} style={{ fill: `var(${s.cssVarInk})`, stroke: "var(--color-paper)" }} strokeWidth={1.2} />
-      ) : (
-        <circle cx={x} cy={y} r={r} style={{ fill: "var(--color-ink-faint)", stroke: "var(--color-paper)" }} strokeWidth={1.2} />
-      )}
-      <text x={x} y={y + r + 11} textAnchor="middle" className="font-mono" style={{ fill: "var(--color-ink)", stroke: "var(--color-paper)", strokeWidth: 3, paintOrder: "stroke", fontSize: strong ? 11 : 9.5, fontWeight: strong ? 600 : 400 }}>
-        {label}
-      </text>
-    </g>
   );
 }
 

@@ -5,7 +5,7 @@
 // empty (no model turns yet, and bots only), live mid-match on two islands,
 // ended (findings, fingerprint, matrices), the Models tab, low data quality and
 // a single-model match, the Characters tab and the character file (two islands
-// side by side, one island, live). Built after mount: the fixture runs two full matches.
+// side by side, one island, live), Relationships and Conversations. Built after mount: the fixture runs two full matches.
 
 import { useEffect, useState, type ReactNode } from "react";
 import type { GameEvent } from "@/engine/events";
@@ -74,7 +74,11 @@ function buildFrames(): Frame[] {
     { label: `Character file · two islands side by side (${displayName(star)})`, data: ended, tab: "characters", file: star },
     { label: `Character file · one island, no archived version yet (${displayName(star)})`, data: single, tab: "overview", file: star },
     { label: "Character file · live, early (6:00)", data: lab(live, false), tab: "characters", file: star },
-    { label: "Tab not built yet · Relationships", data: ended, tab: "relationships" },
+    { label: "Relationships · ended, both islands (island chips, scrub, groups toggle)", data: ended, tab: "relationships" },
+    { label: "Relationships · live 6:00, island filter on island 2", data: lab(live, false), tab: "relationships", island: 2 },
+    { label: "Conversations · ended, both islands (filters, possible deceit)", data: ended, tab: "conversations" },
+    { label: "Conversations · live 6:00", data: lab(live, false), tab: "conversations" },
+    { label: "Tab not built yet · Archive", data: ended, tab: "archive" },
   ];
 }
 

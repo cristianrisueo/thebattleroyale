@@ -20,7 +20,9 @@ import { assignModelSlots, type ModelSlot } from "@/render/modelShapes";
 import { Label, cx } from "../primitives";
 import { CharacterFile } from "./CharacterFile";
 import { Characters } from "./Characters";
+import { Conversations } from "./Conversations";
 import { MetricTip } from "./MetricTip";
+import { Relationships } from "./Relationships";
 import { Models } from "./Models";
 import { Overview } from "./Overview";
 
@@ -181,7 +183,7 @@ export function LabPanel({
         <div ref={scroller} className="no-scrollbar relative mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4 pr-1">
           {fileId ? (
             <CharacterFile key={fileId} id={fileId} data={data} ctx={ctx} backLabel={t(`lab.tabs.${tab}.name`)} onClose={() => onCloseFile?.()} />
-          ) : tab !== "overview" && tab !== "models" && tab !== "characters" ? (
+          ) : tab === "archive" ? (
             <EmptyNote>{t("lab.tabSoon")}</EmptyNote>
           ) : !ready ? (
             <EmptyState ai={data.ai} />
@@ -189,6 +191,10 @@ export function LabPanel({
             <Overview m={m} ctx={ctx} />
           ) : tab === "characters" ? (
             <Characters m={m} ctx={ctx} island={island} />
+          ) : tab === "relationships" ? (
+            <Relationships m={m} ctx={ctx} island={island} />
+          ) : tab === "conversations" ? (
+            <Conversations m={m} ctx={ctx} island={island} />
           ) : (
             <Models m={m} ctx={ctx} />
           )}
