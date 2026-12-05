@@ -11,6 +11,7 @@ import { audio, fx } from "@/audio/engine";
 import { formatClock, worldClock } from "@/config/game";
 import { getT, useT, type Translator } from "@/i18n";
 import { LOG_FILTERS, matchesFilter, type LogEntry, type LogFilter, type MatchLog } from "@/store/log";
+import { paText } from "@/store/view";
 import { Kanji, Label, cx } from "./primitives";
 import { Segs, type SegHandlers } from "./Segs";
 
@@ -101,7 +102,7 @@ const Row = memo(function Row({ e, h, fresh }: { e: LogEntry; rev: number; h: Se
             {formatClock(e.t)} · {inWorld(e.t)}
           </span>
         </div>
-        <p className={cx("mt-1 font-mono text-[11.5px] leading-[1.5] text-ink", fresh && "type-in")}>{glue(e.text ?? "")}</p>
+        <p className={cx("mt-1 font-mono text-[11.5px] leading-[1.5] text-ink", fresh && "type-in")}>{glue(e.pa ? paText(t, { id: 0, atMs: e.t, speaker: e.speaker ?? "", text: e.text ?? "", source: e.source ?? "template", ...e.pa }) : (e.text ?? ""))}</p>
       </div>
     );
   }

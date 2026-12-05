@@ -15,6 +15,7 @@ import { startMatch, useGame } from "../src/store/game";
 import { startSession } from "../src/store/session";
 import { LOCALES, translator } from "../src/i18n/core";
 import es from "../src/i18n/locales/es";
+import type { MatchLog } from "../src/store/log";
 import { paText, toastLines, type AnnouncementView, type ToastView } from "../src/store/view";
 const g = globalThis as unknown as { cancelAnimationFrame?: (h: number) => void };
 g.cancelAnimationFrame ??= () => {};
@@ -28,9 +29,20 @@ useGame.subscribe((s) => {
   if (s.announcement) seenA.set(s.announcement.id, s.announcement);
 });
 const samples: string[] = [];
-function run(label: string, seek: () => void) {
+let nl = 0;
+function run(label: string, seek: () => void, logs: MatchLog[] = []) {
   seenT.clear(); seenA.clear();
   seek();
+  // Program Log PA rows (BRLAB-21): every one carries its facts; EN unchanged, other languages rebuild it.
+  for (const log of logs) for (const e of log.entries) {
+    if (e.kind !== "announcement") continue;
+    nl++;
+    if (!e.pa) { bad++; console.log("log PA without facts", label, e.text); continue; }
+    const a: AnnouncementView = { id: 0, atMs: e.t, speaker: e.speaker ?? "", text: e.text ?? "", source: e.source ?? "template", ...e.pa };
+    if (paText(EN, a) !== a.text) { bad++; console.log("log EN PA changed", label); }
+    if (norm(paText(xx, a)) !== norm(a.text)) { bad++; console.log("log PA rebuild differs", label, "\n ", a.text, "\n ", paText(xx, a)); }
+    if (e.pa.end && label === "DET-1") samples.push(`Log PA final: ${paText(ES, a)}`);
+  }
   for (const t of seenT.values()) {
     nt++;
     const en = toastLines(EN, t), re = toastLines(xx, t);
@@ -51,14 +63,14 @@ function run(label: string, seek: () => void) {
 }
 for (const seed of ["DET-1", "DET-2", "PA-3", "PA-4", "PA-5"]) {
   const r = startMatch({ seed, aiEnabled: false, model: null, effort: null, spendCapUsd: 0, estimate: null });
-  run(seed, () => r.seek(16 * 60_000));
+  run(seed, () => r.seek(16 * 60_000), [r.log]);
   r.stop();
 }
 const { runner, session } = startSession({ seed: "PA-S", aiEnabled: false, model: null, effort: null, models: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"], spendCapUsd: 0, estimate: null });
-run("session", () => runner.seek(16 * 60_000));
+run("session", () => runner.seek(16 * 60_000), session ? session.runners.map((x) => x.log) : [runner.log]);
 session?.stop();
 console.log(samples.join("\n"));
-console.log(`${nt} toasts, ${na} announcements, ${bad} problems`);
+console.log(`${nt} toasts, ${na} announcements, ${nl} Program Log PA rows, ${bad} problems`);
 
 console.log("\n# Collar, grouped and final variants\n");
 const T = (msg: ToastView["msg"], title: string, detail: string): ToastView => ({ id: 1, kind: "collar", title, detail, atMs: 0, msg });

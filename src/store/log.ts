@@ -16,6 +16,10 @@ import type { GameEvent } from "@/engine/events";
 import type { StudentId } from "@/engine/types";
 import { currentLang, translator, type Lang, type PKey, type TKey, type Vars } from "@/i18n";
 import { fillParts } from "@/i18n/format";
+import type { AnnouncementView } from "./view";
+
+/** The facts behind a PA announcement's template (see AnnouncementView). */
+export type PaFacts = Pick<AnnouncementView, "dead" | "sectors" | "atLabel" | "first" | "reason" | "remaining" | "end">;
 
 /** A piece of an entry's one-line description: text, a clickable student, or a clickable sector. */
 export type Seg = string | { id: StudentId } | { sector: string };
@@ -82,6 +86,8 @@ export interface LogEntry {
   text?: string;
   speaker?: string;
   source?: "llm" | "template";
+  /** PA announcements: the engine template's facts, so other languages can rebuild the text (paText in src/store/view.ts). */
+  pa?: PaFacts;
   /** Departure batches: who left, in order. Coalesced deaths: who died. */
   ids?: StudentId[];
   /** Coalesced deaths: cause + sector, so later deaths can join the entry. */
@@ -231,6 +237,7 @@ export class MatchLog {
   version = 0;
   private key = 1;
   private bySeq = new Map<number, LogEntry>();
+  private lastPa: LogEntry | null = null;
   private lastProposal = new Map<StudentId, LogEntry>();
 
 
@@ -359,6 +366,7 @@ export class MatchLog {
       case "announcement": {
         const entry = this.add({ t: e.t, kind: "announcement", text: e.text, speaker: e.speaker, source: e.source });
         this.bySeq.set(e.seq, entry);
+        this.lastPa = entry;
         break;
       }
       case "zone_announced": {
@@ -428,13 +436,20 @@ export class MatchLog {
       case "collar":
         this.act(e.id, { t: e.t, kind: "collar", msg: { key: e.state === "beeping" ? "logRows.collarBeeping" : "logRows.collarQuiet", sector: e.sector }, tone: e.state === "beeping" ? "amber" : "faint" });
         break;
-      case "match_end":
+      case "match_end": {
+        // The closing PA (same instant, no sectors) reads from the end of the match.
+        const pa = this.lastPa;
+        if (pa && pa.t === e.t && pa.pa && !pa.pa.sectors?.length) {
+          pa.pa = { ...pa.pa, end: { winnerId: e.winnerId, reason: e.reason } };
+          pa.rev++;
+        }
         this.add({
           t: e.t,
           kind: "end",
           msg: e.winnerId ? { key: "logRows.endWinner", a: e.winnerId, vars: { time: formatClock(e.durationMs) } } : { key: "logRows.endNone", vars: { time: formatClock(e.durationMs) } },
         });
         break;
+      }
       default:
         return false;
     }
@@ -443,6 +458,15 @@ export class MatchLog {
   }
 
   /** The PA banner showed the LLM rewrite (or kept the template): keep the log in step. */
+  /** Attach a PA's template facts (computed by the game store, which tracks zones and deaths). */
+  setAnnouncementFacts(seq: number, facts: PaFacts) {
+    const entry = this.bySeq.get(seq);
+    if (!entry) return;
+    entry.pa = { ...facts, end: entry.pa?.end ?? facts.end ?? null };
+    entry.rev++;
+    this.version++;
+  }
+
   setAnnouncementText(seq: number, text: string, source: "llm" | "template") {
     const entry = this.bySeq.get(seq);
     if (!entry || (entry.text === text && entry.source === source)) return;

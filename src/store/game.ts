@@ -329,6 +329,7 @@ export class GameRunner {
         // From the events: a worker island's mirrored students can lag behind its events.
         remaining: this.match.students.length - this.deaths,
       };
+      this.log.setAnnouncementFacts(e.seq, paFacts);
     }
     if (!primary) {
       // Not the island on view: stats and scene effects (if it has a scene) only; no store, toasts, PA.
