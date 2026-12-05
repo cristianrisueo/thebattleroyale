@@ -19,7 +19,7 @@ export function ClassWall({ tone = "landing", className }: { tone?: "landing" | 
       <div
         className={cx(
           "absolute inset-0",
-          tone === "deep" ? "bg-room-900/90" : "bg-[radial-gradient(70%_70%_at_50%_45%,color-mix(in_srgb,var(--color-room-950)_62%,transparent)_0%,color-mix(in_srgb,var(--color-room-950)_93%,transparent)_100%)]",
+          tone === "deep" ? "bg-room-900/90" : "bg-[radial-gradient(70%_70%_at_50%_45%,color-mix(in_srgb,var(--color-room-950)_72%,transparent)_0%,color-mix(in_srgb,var(--color-room-950)_93%,transparent)_100%)]",
         )}
       />
     </div>

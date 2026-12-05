@@ -45,7 +45,7 @@ export function Landing({ className }: { className?: string }) {
             <Side kicker={t("landing.labKicker")} title={t("landing.labTitle")} body={t("landing.labBody")} />
           </div>
 
-          <ul className="mb-7 grid grid-cols-3 gap-3.5 text-left font-mono text-[14px] leading-[1.5] text-chalk-dim">
+          <ul className="mb-7 grid grid-cols-3 gap-3.5 text-left font-mono text-[14px] leading-[1.5] text-chalk/90">
             {(["landing.fact1", "landing.fact2", "landing.fact3"] as const).map((k) => (
               <li key={k}>
                 <span className="mr-2 text-program" aria-hidden>
@@ -79,10 +79,10 @@ export function Landing({ className }: { className?: string }) {
 
 function Side({ kicker, title, body }: { kicker: string; title: string; body: string }) {
   return (
-    <div className="border border-chalk/20 bg-room-900/70 px-5 py-[18px]">
+    <div className="border border-chalk/20 bg-room-900/80 px-5 py-[18px]">
       <p className="font-mono text-[13px] uppercase tracking-[0.1em] text-chalk-mute">{kicker}</p>
       <h3 className="mb-2 mt-1.5 font-display text-[24px] font-medium uppercase leading-[1.05] tracking-[0.03em] text-chalk">{title}</h3>
-      <p className="font-mono text-[14px] leading-[1.5] text-chalk-dim">{body}</p>
+      <p className="font-mono text-[14px] leading-[1.5] text-chalk/85">{body}</p>
     </div>
   );
 }
