@@ -6,6 +6,7 @@
 // flow (src/app/Game.tsx) and are never uploaded. No key or personal data is
 // ever sent: the body is the br-session file (seed, models, assignment, logs).
 
+import { create } from "zustand";
 import { useGame } from "@/store/game";
 import { liveSessionInput } from "@/store/session";
 import { buildSession, exportJson, isComplete, sessionId, sessionQuality, type SessionInput } from "./format";
@@ -18,6 +19,33 @@ export type UploadResult =
   | { status: "rejected"; reason: string }
   /** Try again later (offline, rate limited, server error). */
   | { status: "retry"; reason: string };
+
+/** Why a finished session was not sent to the archive. */
+export type SkipReason = "replay" | "bots" | "no_model_turns";
+
+/**
+ * What happened to the current finished session in the archive, for the end
+ * screen. "idle" until a session finishes and again once a new match starts.
+ * Stopped sessions get no status (the end screen knows it was stopped).
+ */
+export interface ArchiveUploadState {
+  status: "idle" | "uploading" | "added" | "retry" | "rejected" | "skipped";
+  /** retry/rejected: the server's error or a network note; skipped: a SkipReason. */
+  reason?: string;
+  /** added: the archive id (link to /archive). */
+  archiveId?: string;
+  /** added: the archive already had this exact session. */
+  duplicate?: boolean;
+}
+
+export const useArchiveUpload = create<ArchiveUploadState>(() => ({ status: "idle" }));
+
+const setUpload = (s: ArchiveUploadState) => useArchiveUpload.setState(s, true);
+
+function stateOf(r: UploadResult): ArchiveUploadState {
+  if (r.status === "uploaded") return { status: "added", archiveId: r.archiveId, duplicate: r.duplicate };
+  return { status: r.status, reason: r.reason };
+}
 
 async function gzip(text: string): Promise<Blob | null> {
   if (typeof CompressionStream === "undefined") return null;
@@ -61,22 +89,42 @@ async function uploadStored(id: string, session: ArchiveSession): Promise<Upload
   return r;
 }
 
+/** Sessions handed to the archive on this page, by session id (content hash): never posted twice at once. */
+const posted = new Map<string, Promise<UploadResult | { status: "skipped"; reason: SkipReason }>>();
+
 /**
  * A session that just finished: save it in the local history and, if it is
- * complete, upload it. Without IndexedDB it is still uploaded.
+ * complete and a model decided at least one turn, upload it. Without IndexedDB
+ * it is still uploaded. Returns what happened (null for an incomplete session).
  */
-export async function archiveFinishedSession(input: SessionInput): Promise<UploadResult | null> {
-  if (!input.models.length) return null;
+export async function archiveFinishedSession(input: SessionInput): Promise<UploadResult | { status: "skipped"; reason: SkipReason } | null> {
   const session = buildSession(input);
-  if (!historyAvailable()) return isComplete(session) && hasModelTurns(session) ? uploadSession(session) : null;
-  const saved = await saveSession(session);
-  if (!saved.complete || saved.archive.status !== "pending" || !hasModelTurns(session) || inflight.has(saved.id)) return null;
-  inflight.add(saved.id);
-  try {
-    return await uploadStored(saved.id, session);
-  } finally {
-    inflight.delete(saved.id);
+  if (!isComplete(session)) {
+    if (historyAvailable()) await saveSession(session);
+    return null;
   }
+  const id = await sessionId(session);
+  const known = posted.get(id);
+  if (known) return known;
+  const run = (async () => {
+    if (!input.models.length || !hasModelTurns(session)) {
+      if (historyAvailable()) await saveSession(session);
+      return { status: "skipped" as const, reason: "no_model_turns" as const };
+    }
+    if (!historyAvailable()) return uploadSession(session);
+    const saved = await saveSession(session);
+    // Already settled in an earlier visit: report it, do not post again.
+    if (saved.archive.status === "uploaded") return { status: "uploaded" as const, archiveId: saved.archive.archiveId, duplicate: true };
+    if (saved.archive.status === "rejected") return { status: "rejected" as const, reason: saved.archive.reason };
+    inflight.add(saved.id);
+    try {
+      return await uploadStored(saved.id, session);
+    } finally {
+      inflight.delete(saved.id);
+    }
+  })();
+  posted.set(id, run);
+  return run;
 }
 
 /** Retry every complete session in the local history that is still waiting for an upload. */
@@ -99,37 +147,55 @@ export async function retryPendingUploads(): Promise<UploadResult[]> {
   return out;
 }
 
-/** Local history ids with an upload in progress (StrictMode mounts twice; never upload the same session twice at once). */
+/** Local history ids with an upload in progress (the retry pass and a fresh end must not post the same session at once). */
 const inflight = new Set<string>();
-/** Sessions already handed to the archive on this page, by seed and models. */
-const done = new Set<string>();
 let retried = false;
 let installed: (() => void) | null = null;
 
 /**
  * Watches the game store and archives each session once, when its end screen
- * shows (every island ended). Never uploads: Stop match (stats cleared, saved
- * locally by the Stop flow), replays (`settings.replay`), bot runs including
- * `?shots` (`aiEnabled` false), or sessions without any model-decided turn.
- * Retries pending uploads once per page load.
+ * shows (every island ended), and publishes the outcome in useArchiveUpload.
+ * Never uploads: Stop match (stats cleared, saved locally by the Stop flow, no
+ * status), replays (`settings.replay`, skipped), bot runs including `?shots`
+ * (`aiEnabled` false, skipped), or sessions without any model-decided turn
+ * (skipped). The status goes back to "idle" when the phase leaves "ended".
+ * Retries pending uploads once per page load (no status: those are older
+ * sessions).
  *
  * Idempotent: a second install while one is active returns the same
  * unsubscribe; after an unsubscribe (React StrictMode mounts, unmounts and
- * mounts again) the next install subscribes again but `done` and the
- * once-per-page retry are module state, so nothing is uploaded twice. The
- * server is idempotent on the session id as a last line.
+ * mounts again) the next install subscribes again, but uploads are keyed by
+ * session id in module state (`posted`, `inflight`) and the retry pass runs
+ * once per page, so nothing is uploaded twice. The server is idempotent on the
+ * session id as a last line. A rerun of the same seed is a different log, so it
+ * is a new session.
  */
 export function installArchiveUploader(): () => void {
   if (installed) return installed;
+  let seq = 0;
   const off = useGame.subscribe((s, prev) => {
-    if (s.phase !== "ended" || prev.phase === "ended" || !s.stats || !s.settings) return;
-    if (s.settings.replay || !s.settings.aiEnabled) return;
+    if (s.phase !== "ended") {
+      if (prev.phase === "ended") {
+        seq++;
+        setUpload({ status: "idle" });
+      }
+      return;
+    }
+    if (prev.phase === "ended" || !s.stats || !s.settings) return;
+    if (s.settings.replay) return setUpload({ status: "skipped", reason: "replay" });
+    if (!s.settings.aiEnabled) return setUpload({ status: "skipped", reason: "bots" });
     const input = liveSessionInput(true);
-    if (!input || !input.complete || !input.models.length) return;
-    const key = `${input.seed}|${input.models.join(",")}`;
-    if (done.has(key)) return;
-    done.add(key);
-    void archiveFinishedSession(input).catch(() => {});
+    if (!input || !input.complete) return;
+    const mine = ++seq;
+    setUpload({ status: "uploading" });
+    archiveFinishedSession(input)
+      .then((r) => {
+        if (mine !== seq) return; // a new match started meanwhile
+        setUpload(r === null ? { status: "idle" } : r.status === "skipped" ? { status: "skipped", reason: r.reason } : stateOf(r));
+      })
+      .catch(() => {
+        if (mine === seq) setUpload({ status: "retry", reason: "error" });
+      });
   });
   if (!retried) {
     retried = true;
