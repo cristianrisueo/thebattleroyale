@@ -119,6 +119,7 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 | 2026-12-05 14:02 | game-ui shut down: all game-ui tasks Done; its last commit was the i18n core split that unblocks platform's server recompute (BRLAB-15). Worktree removed. | 0 | No. |
 | 2026-12-05 14:13 | engine shut down: all engine tasks Done (5, 6, 7, 13 + version marker, 23). Worktree removed. | 0 | No. |
 | 2026-12-05 15:40 | lab-ui shut down: all lab-ui tasks Done (14, 16, 17, 18, plus the 10 follow-ups). Worktree removed. Its two loose ends went to the lead: replay-aware New session on the end screen (wired in BRLAB-21) and the f5a141f subject "(needs BRLAB-15)", kept as is because main only takes fast-forwards (no squash). | 0 | No. |
+| 2026-12-05 16:05 | analyst shut down: BRLAB-19 Done. Worktree removed. After the merge it re-checked the lead's five conditions on main and reported one gap itself: provider error text (up to 120 characters) could echo a masked key. It asked whether to reopen; it had shut down before the answer, so the lead fixed it in BRLAB-21 (`redactKeys`, checked in analyst-check). A teammate reporting a gap in its own merged work is the behaviour to keep. | 0 | No. |
 
 ### Tokens and cost
 | Time | Source (/cost, teammate) | Tokens | USD | Notes |
