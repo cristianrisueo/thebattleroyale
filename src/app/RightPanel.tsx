@@ -53,7 +53,7 @@ function liveIslands(): (readonly GameEvent[])[] | null {
 const NO_DATA: LabData = { metrics: null, events: [], labs: [], ai: false, ended: false };
 
 /** The lab data of the live session, recomputed (throttled) while the panel is open. */
-function useLiveLab(active: boolean): LabData {
+export function useLiveLab(active: boolean): LabData {
   const settings = useGame((s) => s.settings);
   const phase = useGame((s) => s.phase);
   const sessionEnded = useSession((s) => s.session?.ended ?? null);

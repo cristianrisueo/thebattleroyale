@@ -296,6 +296,7 @@ const en = {
       rejected: "Saved on this device. The public archive did not accept it.",
       stopped: "Saved on this device as incomplete. It was not added to the public archive.",
       bots: "Bot-only matches are not archived.",
+      replay: "A replay of an archived session: nothing new was saved or uploaded.",
     },
     openLab: "Open the lab",
     newSession: "New session",

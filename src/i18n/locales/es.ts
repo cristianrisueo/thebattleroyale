@@ -289,6 +289,7 @@ const es: Dict = {
       rejected: "Guardada en este dispositivo. El archivo público no la aceptó.",
       stopped: "Guardada en este dispositivo como incompleta. No se ha sumado al archivo público.",
       bots: "Las partidas solo de bots no se archivan.",
+      replay: "Repetición de una sesión archivada: no se ha guardado ni subido nada nuevo.",
     },
     openLab: "Abrir el laboratorio",
     newSession: "Nueva sesión",

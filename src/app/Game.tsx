@@ -11,23 +11,24 @@ import { audio } from "@/audio/engine";
 import { formatClock } from "@/config/game";
 import { MODEL_BY_ID } from "@/config/models";
 import { displayName } from "@/config/roster";
-import { useT } from "@/i18n";
+import { useLang, useT } from "@/i18n";
 import type { ProviderKeys } from "@/agents/keys";
 import type { StudentId } from "@/engine/types";
 import { buildSession } from "@/archive/format";
 import { historyAvailable, saveSession } from "@/archive/local";
-import { installArchiveUploader } from "@/archive/upload";
+import { installArchiveUploader, useArchiveUpload, type ArchiveUploadState } from "@/archive/upload";
+import { findingText, findingsOf } from "@/lab/findings";
 import { IslandView, type LegendModel, type PickLabel } from "@/render/IslandView";
 import { assignModelSlots, type ModelSlot } from "@/render/modelShapes";
 import type { IslandScene, SceneState } from "@/render/scene";
-import { matchModels, runtime, useGame } from "@/store/game";
+import { matchModels, runtime, studentViewsOf, useGame } from "@/store/game";
 import { currentSession, liveSessionInput, startSession, useSession, type Session } from "@/store/session";
 import { useUi } from "@/store/ui";
 import type { MatchSettings } from "@/store/view";
-import { EndScreen } from "@/ui/EndScreen";
+import { SessionEnd, type ArchiveLine, type EndIsland } from "@/ui/EndScreen";
 import { loadArchiveSource, loadDeviceSource, parseReplayParam, useReplay } from "@/ui/archive/replay";
 import { ReplayGate } from "@/ui/archive/ReplayGate";
-import { runReplay } from "@/ui/archive/replayRun";
+import { closeReplay, replayBackHref, runReplay } from "@/ui/archive/replayRun";
 import { PABanner, Toasts } from "@/ui/Feed";
 import { LoadingScreen, OpeningSequence, openingSessionOf } from "@/ui/Opening";
 import { SetupScreen } from "@/ui/setup/SetupScreen";
@@ -35,7 +36,7 @@ import { BothView, type BothSelection } from "@/ui/BothView";
 import { StopDialog, type StopOutcome, type StopState } from "@/ui/StopDialog";
 import { TopBar, type ScreenMode, type TopBarIslands } from "@/ui/TopBar";
 import { DevConsole } from "./DevConsole";
-import { RightPanel, selectStudent } from "./RightPanel";
+import { RightPanel, selectStudent, useLiveLab } from "./RightPanel";
 
 const PA_VISIBLE_MS = 9000;
 
@@ -116,15 +117,6 @@ export default function Game() {
  */
 function begin(settings: MatchSettings, keys?: ProviderKeys) {
   startSession(settings, { keys: settings.aiEnabled ? keys : undefined });
-  sessionKeys.current = settings.aiEnabled && keys ? keys : {};
-}
-
-/** The keys of the current AI session, kept in memory (module scope, never stored) for RERUN SAME SEED. */
-const sessionKeys: { current: ProviderKeys } = { current: {} };
-
-function rerun(settings: MatchSettings) {
-  if (settings.aiEnabled && Object.keys(sessionKeys.current).length) begin(settings, sessionKeys.current);
-  else begin({ ...settings, aiEnabled: false, model: null, effort: null });
 }
 
 /** Leave the match for the start form (or the landing page): stop every island and reset the store. */
@@ -155,6 +147,26 @@ function markedState(r: Runner | null | undefined, slots: Slots): SceneState | n
 }
 
 const legendFor = (slots: Slots): LegendModel[] => [...slots].map(([id, slot]) => ({ slot, label: MODEL_BY_ID[id]?.label ?? id }));
+
+/** Each island's outcome for the end screen: its survivor and the model that played them. */
+function endIslands(): EndIsland[] {
+  const s = currentSession();
+  const matches = s ? ([1, 2] as const).map((n) => [n, s.runner(n).match] as const) : runtime.runner ? ([[1, runtime.runner.match]] as const) : [];
+  return matches.map(([island, m]) => {
+    const id = m.winnerId;
+    return { island, winner: id ? (studentViewsOf(m).find((x) => x.id === id) ?? null) : null, model: id ? m.modelOf(id) : null };
+  });
+}
+
+/** Turns decided across the session (every island), and its cost. */
+function sessionTotals(fallbackCost: number): { decisions: number; costUsd: number } {
+  const s = currentSession();
+  const logs = s ? ([1, 2] as const).map((n) => s.source(n).events) : runtime.runner ? [runtime.runner.match.events] : [];
+  const decisions = logs.reduce((a, ev) => a + ev.reduce((k, e) => k + (e.type === "decision" ? 1 : 0), 0), 0);
+  return { decisions, costUsd: s ? s.totalCost() : fallbackCost };
+}
+
+const ARCHIVE_LINE: Record<ArchiveUploadState["status"], ArchiveLine> = { idle: "uploading", uploading: "uploading", added: "added", retry: "retry", rejected: "rejected", skipped: "bots" };
 
 /** Stop match: freeze every island and save the session on this device as incomplete. */
 async function stopAndSave(): Promise<StopOutcome> {
@@ -279,7 +291,24 @@ function InGame() {
   const stopped = stop !== null && stop !== "confirm";
   const router = useRouter();
 
-  const winner = winnerId ? students.find((s) => s.id === winnerId) ?? null : null;
+  // The end screen: what the session left (both islands), its social finding and the archive outcome.
+  const lang = useLang((s) => s.lang);
+  const upload = useArchiveUpload();
+  const [stopSnap, setStopSnap] = useState<{ durationMs: number; decisions: number; costUsd: number } | null>(null);
+  const endOpen = phase === "ended" && !reviewing && (!!stats || stop === "saved");
+  const endLab = useLiveLab(endOpen && !!stats && settings.aiEnabled);
+  const endData = useMemo(() => {
+    if (!endOpen || !stats) return null;
+    const m = endLab.metrics;
+    const f = m ? findingsOf(m).findings[0] : undefined;
+    return {
+      islands: endIslands(),
+      ...sessionTotals(stats.costUsd),
+      qualityPct: m && m.quality.decisions > 0 ? m.quality.share * 100 : null,
+      finding: f ? findingText(f, lang) : null,
+    };
+  }, [endOpen, stats, endLab.metrics, lang]);
+  const endModels = useMemo(() => [...slots].sort((a, b) => a[1] - b[1]).map(([id]) => id), [slots]);
   const departingName = hud?.departing ? nameOf(hud.departing) : undefined;
 
   // Toasts stay clear of the selected student: they take the bottom corner on the far side.
@@ -435,27 +464,47 @@ function InGame() {
       )}
 
       <AnimatePresence>
-        {phase === "ended" && stats && !reviewing && (
-          <EndScreen
+        {endOpen && (stopSnap || endData) && (
+          <SessionEnd
             key="end"
-            winner={winner}
-            students={students}
-            stats={stats}
-            settings={settings}
-            nameOf={nameOf}
-            onRerun={() => rerun(settings)}
+            stopped={stop === "saved"}
+            islands={endData?.islands ?? []}
+            models={settings.aiEnabled ? endModels : []}
+            durationMs={stop === "saved" && stopSnap ? stopSnap.durationMs : (stats?.durationMs ?? 0)}
+            decisions={stop === "saved" && stopSnap ? stopSnap.decisions : (endData?.decisions ?? 0)}
+            qualityPct={endData?.qualityPct ?? null}
+            costUsd={stop === "saved" && stopSnap ? stopSnap.costUsd : (endData?.costUsd ?? 0)}
+            estimate={settings.estimate ?? stats?.estimate ?? null}
+            finding={endData?.finding ?? null}
+            archive={stop === "saved" ? "stopped" : replay ? "replay" : !settings.aiEnabled ? "bots" : ARCHIVE_LINE[upload.status]}
+            onOpenLab={() => {
+              setMode("lab");
+              useGame.setState({ reviewing: true });
+            }}
+            onNew={
+              replay
+                ? () => {
+                    const back = replayBackHref(replay);
+                    closeReplay();
+                    router.push(back);
+                  }
+                : () => {
+                    setStop(null);
+                    leaveMatch();
+                  }
+            }
             onSelect={(id) => useGame.setState({ reviewing: true, selectedId: id })}
             onReview={() => useGame.setState({ reviewing: true })}
-            onNew={leaveMatch}
           />
         )}
       </AnimatePresence>
       {devOpen && <DevConsole />}
-      {stop && (
+      {stop && stop !== "saved" && (
         <StopDialog
           state={stop}
           onKeep={() => setStop(null)}
           onConfirm={async () => {
+            setStopSnap({ durationMs: hud?.matchMs ?? 0, ...sessionTotals(useGame.getState().stats?.costUsd ?? 0) });
             setStop("saving");
             setStop(await stopAndSave());
           }}

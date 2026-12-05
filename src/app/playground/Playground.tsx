@@ -9,7 +9,7 @@ import { IslandView, Legend } from "@/render/IslandView";
 import type { IslandScene, SceneState } from "@/render/scene";
 import { gradeFor, timeOfDayLabel } from "@/render/scene";
 import { useEffect } from "react";
-import { EndScreen, SessionEnd } from "@/ui/EndScreen";
+import { SessionEnd } from "@/ui/EndScreen";
 import { PABanner, Toasts } from "@/ui/Feed";
 import { IdCard } from "@/ui/IdCard";
 import { ALL_WEAPON_ICONS, WeaponIcon } from "@/ui/icons";
@@ -718,23 +718,6 @@ export default function Playground() {
         </div>
         <div className="relative mt-8 h-[860px] overflow-hidden border border-chalk/10">
           <SessionEnd stopped={false} islands={[{ island: 1, winner: by("B19"), model: null }]} models={[]} durationMs={GAME.MATCH_MS} decisions={1102} qualityPct={null} costUsd={0} estimate={null} finding={null} archive="bots" onOpenLab={() => {}} onNew={() => {}} onReview={() => {}} />
-        </div>
-      </Section>
-
-      <Section id="end" title="End screen" note="winner · no survivors">
-        <div className="relative h-[860px] overflow-hidden border border-chalk/10">
-          <EndScreen winner={by("G11")} students={students} stats={mockStats} settings={{ seed: "KAGAWA-1997", aiEnabled: true, model: "claude-sonnet-5-5", effort: "low", spendCapUsd: 1, estimate: { low: 0.28, high: 0.61 } }} nameOf={nameOf} onRerun={() => {}} onNew={() => {}} />
-        </div>
-        <div className="relative mt-8 h-[860px] overflow-hidden border border-chalk/10">
-          <EndScreen
-            winner={null}
-            students={students.map((s) => (s.alive ? { ...s, alive: false, cause: "collar" as const } : s))}
-            stats={{ ...mockStats, costUsd: 0, estimate: null, byOutcome: { heuristic: 1102 }, decisions: 1102, refusals: 0 }}
-            settings={{ seed: "SHIROIWA-7", aiEnabled: false, model: null, effort: null, spendCapUsd: 1, estimate: null }}
-            nameOf={nameOf}
-            onRerun={() => {}}
-            onNew={() => {}}
-          />
         </div>
       </Section>
 
