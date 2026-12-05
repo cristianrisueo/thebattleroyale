@@ -35,6 +35,7 @@ import { TopBar } from "@/ui/TopBar";
 import { BothView } from "@/ui/BothView";
 import { StopDialog } from "@/ui/StopDialog";
 import { SetupScreen } from "@/ui/setup/SetupScreen";
+import { LabPlayground } from "@/ui/lab/LabPlayground";
 import { SETUP_STATES } from "./setup/fixtures";
 import { useT } from "@/i18n";
 import { assignModelSlots, MODEL_SLOTS } from "@/render/modelShapes";
@@ -729,6 +730,12 @@ export default function Playground() {
       <Section id="sheet" title="Right panel" note="file swap: click a name in the log to pull that student's dossier; close returns to the log">
         <ClientOnly h={844}>
           <SheetSwapDemo />
+        </ClientOnly>
+      </Section>
+
+      <Section id="lab" title="Lab panel" note="LAB mode · empty (no model turns yet, bots only) · live two islands and island filter · ended Overview (finding, evidence, fingerprint, matrices) · Models (ranges, No clear difference, threat response) · low data quality · single model · unbuilt tab">
+        <ClientOnly h={900}>
+          <LabPlayground />
         </ClientOnly>
       </Section>
 
