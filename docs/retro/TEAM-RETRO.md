@@ -57,6 +57,10 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 ### Tasks
 | Task | Role | Started | In review | Done | Gate failures | Send-backs | Notes |
 |---|---|---|---|---|---|---|---|
+| BRLAB-22 | lab-data | 2026-12-05 11:36 | | | | | Wave 0. Done first: critical path (unblocks BRLAB-1). |
+| BRLAB-2 | lab-data | 2026-12-05 11:36 | | | | | Wave 0. Queued behind BRLAB-22 on the same teammate. |
+| BRLAB-3 | game-ui | 2026-12-05 11:36 | | | | | Wave 0. |
+| BRLAB-4 | platform | 2026-12-05 11:36 | | | | | Wave 0. Provisioning approved by Cristian at kickoff (npx vercel@latest). |
 
 ### Gate failures
 | Time | Task | Role | Gate | Why | Fixed by |
@@ -65,6 +69,7 @@ Every time Cristian had to step in: when, why, how long it took, and whether the
 ### Cristian stepped in
 | Time | What for | Minutes | Avoidable? |
 |---|---|---|---|
+| 2026-12-05 11:30 | Kickoff note: approved BRLAB-4 provisioning by the platform teammate (Supabase + Vercel via `npx vercel@latest`); restated only the lead pushes to main. | 1 | Partly: the hub already says "no human gates"; the CLI choice could live in the platform agent definition. |
 
 ### Tokens and cost
 | Time | Source (/cost, teammate) | Tokens | USD | Notes |
