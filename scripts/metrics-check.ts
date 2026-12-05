@@ -5,13 +5,15 @@
 // Run: npx tsx scripts/metrics-check.ts                 (one island, seed LAB-FIXTURE-1)
 //      npx tsx scripts/metrics-check.ts --islands 2     (two islands, rotated assignment)
 //      npx tsx scripts/metrics-check.ts --seed S --students B15,G11,B06
-// Exit 1 when a hand-checked value differs.
+//      npx tsx scripts/metrics-check.ts --null 60           (false-finding check, see below)
+// Exit 1 when a hand-checked value differs, or when the null check finds
+// model findings in more than 5% of sessions.
 import { displayName } from "../src/config/roster";
 import { BEHAVIOURS, PROFILES } from "../src/config/profiles";
 import type { GameEvent } from "../src/engine/events";
-import { findingsOf, findingsText } from "../src/lab/findings";
+import { FINDING_METRICS, MIN_FINDING_N, MIN_FINDING_STUDENTS, findingsOf, findingsText } from "../src/lab/findings";
 import { LAB_FIXTURE_SEED } from "../src/lab/fixture";
-import { computeLabMetrics, type ModelMetrics, type Stat, type StudentMetrics } from "../src/lab/metrics";
+import { clearlyDifferent, computeLabMetrics, type LabMetrics, type ModelMetrics, type Stat, type StudentMetrics } from "../src/lab/metrics";
 import { FIXTURE_MODELS, fixtureSession } from "../src/lab/metrics/fixture";
 import { verdictOf, verdictText } from "../src/lab/verdict";
 
@@ -27,6 +29,58 @@ const arg = (k: string) => {
 const seed = arg("seed") ?? LAB_FIXTURE_SEED;
 const islands = (Number(arg("islands") ?? 1) === 2 ? 2 : 1) as 1 | 2;
 const picks = (arg("students") ?? "B15,G11,B06").split(",");
+
+// ───────── Null check ─────────
+// Bot sessions where every "model" plays the same heuristic bots: any model
+// finding is a false one. Sessions alternate 1 and 2 islands and 2, 3 or 4
+// models. Also prints what the unadjusted 95% overlap test would have found.
+// Group findings are listed but not counted as false: the bots really do
+// propose to and accept their friends (src/engine/heuristics.ts), so a group
+// sticking together is a true effect even in a bot match.
+const NULL_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"];
+const NULL_MAX_SHARE = 0.05;
+
+/** The previous rule: any comparison meeting the minimum with non-overlapping 95% ranges. */
+function unadjusted(m: LabMetrics): { models: boolean; groups: boolean } {
+  const ms = Object.values(m.byModel);
+  let models = false;
+  for (const metric of FINDING_METRICS)
+    for (let i = 0; i < ms.length; i++)
+      for (let j = i + 1; j < ms.length; j++) {
+        const a = ms[i][metric] as Stat, b = ms[j][metric] as Stat;
+        if (a.n >= MIN_FINDING_STUDENTS && b.n >= MIN_FINDING_STUDENTS && ms[i].students >= MIN_FINDING_STUDENTS && ms[j].students >= MIN_FINDING_STUDENTS && clearlyDifferent(a, b)) models = true;
+      }
+  const groups = m.islands.some((isl) => isl.network.groups.some((g) => g.inside.n >= MIN_FINDING_N && !!g.ratio.range && g.ratio.range[0] > 1));
+  return { models, groups };
+}
+
+const nullRuns = Number(arg("null") ?? 0);
+if (nullRuns > 0) {
+  const t = Date.now();
+  let before = 0, beforeModels = 0, after = 0, afterModels = 0, tests = 0;
+  const lines: string[] = [];
+  for (let i = 0; i < nullRuns; i++) {
+    const isl = (i % 2 === 0 ? 1 : 2) as 1 | 2;
+    const models = NULL_MODELS.slice(0, 2 + (i % 3));
+    const lm = computeLabMetrics(fixtureSession(`NULL-${i}`, models, isl));
+    const u = unadjusted(lm);
+    if (u.models || u.groups) before++;
+    if (u.models) beforeModels++;
+    const fs = findingsOf(lm);
+    tests += fs.tests;
+    if (!fs.none) after++;
+    if (fs.findings.some((x) => x.kind === "models")) afterModels++;
+    for (const x of fs.findings) lines.push(`  NULL-${i} (${isl} island(s), ${models.length} models, ${fs.tests} comparisons): ${x.metric} at alpha ${x.alpha?.toPrecision(2)} · ${findingsText({ findings: [x], none: false, tests: fs.tests }, "en")[0]}`);
+  }
+  console.log(`Null check: ${nullRuns} bot sessions with identical "models" (1 and 2 islands, 2 to 4 models), ${((Date.now() - t) / 1000).toFixed(1)} s, ${(tests / nullRuns).toFixed(1)} comparisons per session`);
+  console.log(`  Before (unadjusted 95% overlap): ${before}/${nullRuns} sessions with a finding (${beforeModels} with a model finding)`);
+  console.log(`  After (Holm-adjusted):           ${after}/${nullRuns} sessions with a finding (${afterModels} with a model finding)`);
+  for (const l of lines) console.log(l);
+  const max = Math.floor(nullRuns * NULL_MAX_SHARE);
+  const ok = afterModels <= max;
+  console.log(ok ? `metrics-check: null check passed: ${afterModels} of ${nullRuns} sessions with a false model finding (at most ${max}).` : `metrics-check: null check FAILED: ${afterModels} of ${nullRuns} sessions show a model finding (at most ${max}).`);
+  process.exit(ok ? 0 : 1);
+}
 
 const session = fixtureSession(seed, FIXTURE_MODELS, islands);
 const t0 = Date.now();
@@ -69,7 +123,7 @@ for (const isl of m.islands) {
 console.log(`\nWho betrays whom (combined): ${JSON.stringify(m.betrayals)}`);
 
 const fs = findingsOf(m);
-console.log(`\n── Findings`);
+console.log(`\n── Findings (${fs.tests} comparisons, Holm-adjusted)`);
 for (const line of findingsText(fs, "en")) console.log(`  EN ${line}`);
 for (const line of findingsText(fs, "es")) console.log(`  ES ${line}`);
 
