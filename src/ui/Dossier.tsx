@@ -36,6 +36,7 @@ const TONE: Record<ActivityEntry["tone"], string> = {
 };
 
 const ActivityRow = memo(function ActivityRow({ a, h }: { a: ActivityEntry; h: SegHandlers }) {
+  useT(); // re-render on a language switch: rows re-read their localized segs (BRLAB-24)
   return (
     <div className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-baseline gap-x-2 border-b border-dashed border-ink/10 py-[3px]">
       <span className="tnum font-mono text-[10px] text-ink-faint">{formatClock(a.t)}</span>
