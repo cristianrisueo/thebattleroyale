@@ -127,7 +127,10 @@ export function translator(lang: Lang): Translator {
     return m ? t("time.dayAt", { day: m[1], time: m[2] }) : label;
   };
   t.parts = (key, vars, refs) => {
-    const s = translate(dict, en, key);
+    // Pass the vars so [[boy|girl]] fragments see the gender; ref keys stay
+    // undefined so they survive as {placeholders} for fillParts.
+    const keep = Object.fromEntries(Object.keys(refs).map((k) => [k, undefined]));
+    const s = translate(dict, en, key, { ...vars, ...keep });
     return fillParts(s, vars, refs);
   };
   t.list = (items) => listParts(dict, items).join("");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ROSTER, displayName } from "@/config/roster";
 import { MODELS } from "@/config/models";
 import { WEAPONS, type WeaponId } from "@/config/weapons";
@@ -55,6 +55,17 @@ function simulate(ms: number, coalesced = false) {
     m.students.filter((x) => x.alive).slice(0, 9).forEach((x, i) => events.push({ type: "death", t: m.t + i * 40, seq: seq + i, id: x.id, cause: "zone", sector: "E5", x: x.x, y: x.y } as GameEvent));
   }
   return { m, log: logFromEvents(events), students: studentViewsOf(m) };
+}
+
+/**
+ * The bot-match demos run their simulation in the browser only: the
+ * prerendered HTML and the client disagreed on the match state (React #418),
+ * so the server renders a placeholder and the client fills it after hydration.
+ */
+const noop = () => () => {};
+function ClientOnly({ children, h = 780 }: { children: ReactNode; h?: number }) {
+  const mounted = useSyncExternalStore(noop, () => true, () => false);
+  return mounted ? <>{children}</> : <div style={{ height: h }} className="w-[600px] border border-dashed border-chalk/10" />;
 }
 
 const pgHandlers = (): SegHandlers => ({ nameOf: (id) => displayName(id), onSelect: () => {}, onSector: () => {} });
@@ -510,7 +521,9 @@ export default function Playground() {
       </Section>
 
       <Section id="dossier" title="Student dossier" note="right-hand sheet while a student is selected · alive (heuristic) · beeping collar · deceased · AI mode with stats · looter with weapon history · looted body · live data from a real bot match">
-        <DossierStates />
+        <ClientOnly>
+          <DossierStates />
+        </ClientOnly>
       </Section>
 
       <Section id="feed" title="Toasts & PA banner" note="combat · zone · collar · coalesced · onboarding · 96 px typewriter announcement">
@@ -563,18 +576,34 @@ export default function Playground() {
 
       <Section id="log" title="Program log" note="right half with no student selected · early match · busy mid-game · filtered views · end of match (real bot match, seed LIGHTHOUSE-1463)">
         <div className="flex flex-wrap items-start gap-8">
-          <LogFrame at={50_000} label="Early match · 0:50" />
-          <LogFrame at={360_000} label="Busy mid-game · 6:00" />
-          <LogFrame at={420_000} filter="deaths" coalesced label="Coalesced deaths · 9 collars in E5 within 1 s · click + to list the names" />
-          <LogFrame at={540_000} filter="deaths" label="Filtered · deaths · 9:00" />
-          <LogFrame at={540_000} filter="alliances" label="Filtered · alliances & betrayals · 9:00" />
-          <LogFrame at={540_000} filter="messages" label="Filtered · messages · 9:00" />
-          <LogFrame at={GAME.MATCH_MS + 1000} label="End of match · full record" />
+          <ClientOnly>
+            <LogFrame at={50_000} label="Early match · 0:50" />
+          </ClientOnly>
+          <ClientOnly>
+            <LogFrame at={360_000} label="Busy mid-game · 6:00" />
+          </ClientOnly>
+          <ClientOnly>
+            <LogFrame at={420_000} filter="deaths" coalesced label="Coalesced deaths · 9 collars in E5 within 1 s · click + to list the names" />
+          </ClientOnly>
+          <ClientOnly>
+            <LogFrame at={540_000} filter="deaths" label="Filtered · deaths · 9:00" />
+          </ClientOnly>
+          <ClientOnly>
+            <LogFrame at={540_000} filter="alliances" label="Filtered · alliances & betrayals · 9:00" />
+          </ClientOnly>
+          <ClientOnly>
+            <LogFrame at={540_000} filter="messages" label="Filtered · messages · 9:00" />
+          </ClientOnly>
+          <ClientOnly>
+            <LogFrame at={GAME.MATCH_MS + 1000} label="End of match · full record" />
+          </ClientOnly>
         </div>
       </Section>
 
       <Section id="sheet" title="Right panel" note="file swap: click a name in the log to pull that student's dossier; close returns to the log">
-        <SheetSwapDemo />
+        <ClientOnly h={844}>
+          <SheetSwapDemo />
+        </ClientOnly>
       </Section>
 
       <Section id="end" title="End screen" note="winner · no survivors">
