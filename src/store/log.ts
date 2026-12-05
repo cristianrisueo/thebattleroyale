@@ -2,11 +2,20 @@
 // student's activity timeline from the event stream. Pure TS, incremental:
 // the runner feeds each event once; React reads the arrays and re-renders
 // when `version` changes. Names are resolved at render time (segments hold ids).
+//
+// Row text is stored structured (a translation key from `logRows.*` plus its
+// params, see Msg) and `segs` / `tag` are getters that build it in the current
+// interface language, cached per language. A component that re-renders on a
+// language switch (useT / useLang) reads fresh text. What students say and
+// think (`quote`, `sub`, PA `text`) is kept as is, never translated.
 
 import { formatClock } from "@/config/game";
-import { WEAPONS } from "@/config/weapons";
+import { ROSTER_BY_ID } from "@/config/roster";
+import type { WeaponId } from "@/config/weapons";
 import type { GameEvent } from "@/engine/events";
 import type { StudentId } from "@/engine/types";
+import { currentLang, translator, type Lang, type PKey, type TKey, type Vars } from "@/i18n";
+import { fillParts } from "@/i18n/format";
 
 /** A piece of an entry's one-line description: text, a clickable student, or a clickable sector. */
 export type Seg = string | { id: StudentId } | { sector: string };
@@ -63,7 +72,10 @@ export interface LogEntry {
   /** Match time (ms) of the entry (for batches: the latest event). */
   t: number;
   kind: LogKind;
-  segs: Seg[];
+  /** The row's text in the current language (built from `msg`; empty for batches and PA entries). */
+  readonly segs: Seg[];
+  /** Structured text: translation key and params. */
+  msg?: Msg;
   /** Quoted text (messages, proposals). */
   quote?: string;
   /** PA announcements: full text, speaker and whether the LLM rewrite is shown. */
@@ -98,11 +110,14 @@ export interface ActivityEntry {
   key: number;
   t: number;
   kind: ActivityKind;
-  segs: Seg[];
-  /** Second line: the decision's thought or a quoted message. */
+  /** The row's text in the current language (built from `msg`). */
+  readonly segs: Seg[];
+  msg: Msg;
+  /** Second line: the decision's thought or a quoted message (as said, never translated). */
   sub?: string;
-  /** Short tag on the right (decision outcome, "AI" / "BOT"). */
-  tag?: string;
+  /** Short tag on the right (decision outcome) in the current language. */
+  readonly tag?: string;
+  tagKey?: TKey;
   tone: "ink" | "red" | "amber" | "faint";
 }
 
@@ -118,39 +133,93 @@ export interface StudentAIStats {
 
 const emptyAI = (): StudentAIStats => ({ decisions: 0, llmDecisions: 0, fallbacks: 0, latencyMs: 0, latencyN: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0 });
 
-const ACTION_WORD: Record<string, string> = {
-  move_to: "move",
-  hide: "hide",
-  attack: "attack",
-  flee: "flee",
-  pick_up: "pick up",
-  propose_alliance: "propose alliance",
-  respond_alliance: "answer alliance",
-  say: "say",
-  wait: "wait",
+// ───────── Structured row text ─────────
+
+/**
+ * A row's text before translation: a `logRows.*` key (or a plural key with
+ * `count`), plain vars, and the refs that become clickable parts: {a} and {b}
+ * students, {sector}, {sectors} (a list joined with the locale's "and").
+ * {weapon} is the weapon's display name (lowercased when `lower`, as the log
+ * always showed it mid-sentence). Gendered fragments agree with `subject`
+ * (default: {a}); activity rows set it to the row's owner.
+ */
+export interface Msg {
+  key: TKey | PKey;
+  count?: number;
+  vars?: Vars;
+  a?: StudentId;
+  b?: StudentId;
+  sector?: string;
+  sectors?: string[];
+  weapon?: WeaponId;
+  lower?: boolean;
+  subject?: StudentId;
+  /** Decision rows: trigger and action ids, translated through `decision.*`. */
+  trigger?: string;
+  action?: string;
+  /** Parts appended after the template (decision target and sector). */
+  tail?: Seg[];
+  /** Key appended after the template (" · stalemate"). */
+  suffix?: TKey;
+}
+
+const OUTCOME_TAG: Record<string, TKey> = {
+  fallback_timeout: "decision.outcomes.fallback_timeout",
+  fallback_refusal: "decision.outcomes.fallback_refusal",
+  fallback_invalid: "decision.outcomes.fallback_invalid",
+  fallback_error: "decision.outcomes.fallback_error",
+  zone_override: "decision.outcomes.zone_override",
 };
 
-const OUTCOME_TAG: Record<string, string> = {
-  fallback_timeout: "timeout → bot",
-  fallback_refusal: "refusal → bot",
-  fallback_invalid: "invalid → bot",
-  fallback_error: "error → bot",
-  zone_override: "zone override",
-};
+/** Build a Msg's parts in `lang`. */
+export function msgSegs(m: Msg, lang: Lang = currentLang()): Seg[] {
+  const t = translator(lang);
+  const refs: Record<string, Seg | Seg[]> = {};
+  if (m.a) refs.a = { id: m.a };
+  if (m.b) refs.b = { id: m.b };
+  if (m.sector) refs.sector = { sector: m.sector };
+  if (m.sectors) refs.sectors = t.listParts<Seg>(m.sectors.map((sector) => ({ sector })));
+  const subject = m.subject ?? m.a;
+  const vars: Vars = { ...m.vars, gender: subject ? ROSTER_BY_ID[subject]?.gender : undefined };
+  if (m.weapon) {
+    const name = t.weapon(m.weapon);
+    vars.weapon = m.lower ? name.toLocaleLowerCase(t.dict.meta.locale) : name;
+  }
+  if (m.trigger) vars.trigger = t(`decision.triggers.${m.trigger}` as TKey);
+  if (m.action) vars.action = t(`decision.actions.${m.action}` as TKey);
+  // Fill vars and gendered fragments first (ref placeholders survive), then turn the refs into parts.
+  const text = m.count !== undefined ? t.n(m.key as PKey, m.count, vars) : t(m.key as TKey, vars);
+  const segs: Seg[] = fillParts<Seg>(text, undefined, refs);
+  if (m.suffix) segs.push(t(m.suffix));
+  if (m.tail) segs.push(...m.tail);
+  return segs;
+}
 
-function sectorList(sectors: string[]): Seg[] {
-  const out: Seg[] = [];
-  sectors.forEach((s, i) => {
-    if (i > 0) out.push(i === sectors.length - 1 ? " and " : ", ");
-    out.push({ sector: s });
-  });
-  return out;
+const segCache = new WeakMap<Msg, { lang: Lang; segs: Seg[] }>();
+
+/** A Msg's parts in the current language, cached until the language or the Msg changes. */
+function cachedSegs(m: Msg | undefined): Seg[] {
+  if (!m) return [];
+  const lang = currentLang();
+  const hit = segCache.get(m);
+  if (hit && hit.lang === lang) return hit.segs;
+  const segs = msgSegs(m, lang);
+  segCache.set(m, { lang, segs });
+  return segs;
 }
 
 /** Header of a coalesced death entry: "24 STUDENTS — COLLAR DETONATED IN FORBIDDEN ZONE E5". */
-export function groupDeathSegs(n: number, cause: "zone" | "collar", sector: string): Seg[] {
-  return cause === "zone" ? [`${n} STUDENTS — COLLAR DETONATED IN FORBIDDEN ZONE `, { sector }] : [`${n} STUDENTS — COLLARS DETONATED AT THE TIME LIMIT`];
+export function groupDeathMsg(n: number, cause: "zone" | "collar", sector: string): Msg {
+  return cause === "zone" ? { key: "logRows.groupDeathZone", vars: { n }, sector } : { key: "logRows.groupDeathTime", vars: { n } };
 }
+
+/** Same header as parts in the current language. */
+export function groupDeathSegs(n: number, cause: "zone" | "collar", sector: string): Seg[] {
+  return msgSegs(groupDeathMsg(n, cause, sector));
+}
+
+type NewEntry = Omit<LogEntry, "key" | "rev" | "segs">;
+type NewActivity = Omit<ActivityEntry, "key" | "segs" | "tag">;
 
 export class MatchLog {
   readonly entries: LogEntry[] = [];
@@ -169,23 +238,41 @@ export class MatchLog {
     return this.key - 1;
   }
 
-  private add(e: Omit<LogEntry, "key" | "rev">): LogEntry {
-    const entry: LogEntry = { ...e, key: this.key++, rev: 0 };
+  private add(e: NewEntry): LogEntry {
+    const entry: LogEntry = {
+      ...e,
+      key: this.key++,
+      rev: 0,
+      get segs() {
+        return cachedSegs(this.msg);
+      },
+    };
     this.entries.push(entry);
     return entry;
   }
 
-  private act(id: StudentId, a: Omit<ActivityEntry, "key">) {
+  /** Activity row of `id`; gendered text agrees with the row's owner. */
+  private act(id: StudentId, a: NewActivity) {
     let list = this.activity.get(id);
     if (!list) this.activity.set(id, (list = []));
-    list.push({ ...a, key: this.key++ });
+    a.msg.subject ??= id;
+    list.push({
+      ...a,
+      key: this.key++,
+      get segs() {
+        return cachedSegs(this.msg);
+      },
+      get tag() {
+        return this.tagKey ? translator(currentLang())(this.tagKey) : undefined;
+      },
+    });
   }
 
   /** Feed one event. Returns true when anything visible changed. */
   ingest(e: GameEvent): boolean {
     switch (e.type) {
       case "match_start":
-        this.add({ t: e.t, kind: "start", segs: [`The Program begins. 42 students, seed ${e.seed}.`] });
+        this.add({ t: e.t, kind: "start", msg: { key: "logRows.start", vars: { seed: e.seed } } });
         break;
       case "depart": {
         // One batch for the whole departure: it moves to the top (newest) as students leave.
@@ -196,8 +283,8 @@ export class MatchLog {
           batch.t = e.t;
           batch.rev++;
           this.entries.push(batch);
-        } else this.add({ t: e.t, kind: "depart", segs: [], ids: [e.id] });
-        this.act(e.id, { t: e.t, kind: "depart", segs: [`Left the school carrying the ${WEAPONS[e.weapon].name.toLowerCase()}`], tone: "faint" });
+        } else this.add({ t: e.t, kind: "depart", ids: [e.id] });
+        this.act(e.id, { t: e.t, kind: "depart", msg: { key: "logRows.departWith", weapon: e.weapon, lower: true }, tone: "faint" });
         break;
       }
       case "decision": {
@@ -217,10 +304,17 @@ export class MatchLog {
         }
         st.costUsd += e.costUsd ?? 0;
         this.ai.set(e.id, st);
-        const segs: Seg[] = [`${e.trigger.replace("_", " ")} → ${ACTION_WORD[e.action] ?? e.action}`];
-        if (e.targetId) segs.push(" ", { id: e.targetId });
-        if (e.sector) segs.push(" ", { sector: e.sector });
-        this.act(e.id, { t: e.t, kind: "decision", segs, sub: e.thought || undefined, tag: OUTCOME_TAG[e.outcome], tone: e.outcome.startsWith("fallback") || e.outcome === "zone_override" ? "amber" : "ink" });
+        const tail: Seg[] = [];
+        if (e.targetId) tail.push(" ", { id: e.targetId });
+        if (e.sector) tail.push(" ", { sector: e.sector });
+        this.act(e.id, {
+          t: e.t,
+          kind: "decision",
+          msg: { key: "logRows.decision", trigger: e.trigger, action: e.action, tail },
+          sub: e.thought || undefined,
+          tagKey: OUTCOME_TAG[e.outcome],
+          tone: e.outcome.startsWith("fallback") || e.outcome === "zone_override" ? "amber" : "ink",
+        });
         // The proposal's message travels on the decision that follows alliance_proposed.
         if (e.action === "propose_alliance" && e.message) {
           const p = this.lastProposal.get(e.id);
@@ -233,6 +327,12 @@ export class MatchLog {
       }
       case "death": {
         this.deaths++;
+        const ownMsg: Msg =
+          e.cause === "combat" && e.killerId
+            ? { key: "logRows.killedBy", b: e.killerId, weapon: e.weapon ?? "fists", lower: true, sector: e.sector }
+            : e.cause === "zone"
+              ? { key: "logRows.collarZone", sector: e.sector }
+              : { key: "logRows.collarTime" };
         // Simultaneous collar deaths (same cause and sector, within 1 s) share one entry.
         if (e.cause !== "combat") {
           const group = e.cause === "zone" ? `zone:${e.sector}` : "collar";
@@ -240,94 +340,99 @@ export class MatchLog {
           if (prev) {
             prev.ids!.push(e.id);
             prev.t = e.t;
-            prev.segs = groupDeathSegs(prev.ids!.length, e.cause, e.sector);
+            prev.msg = groupDeathMsg(prev.ids!.length, e.cause, e.sector);
             prev.rev++;
-            this.act(e.id, { t: e.t, kind: "death", segs: e.cause === "zone" ? ["Collar detonated in forbidden zone ", { sector: e.sector }] : ["Collar detonated at the time limit"], tone: "red" });
+            this.act(e.id, { t: e.t, kind: "death", msg: ownMsg, tone: "red" });
             break;
           }
         }
-        const segs: Seg[] =
+        const msg: Msg =
           e.cause === "combat" && e.killerId
-            ? [{ id: e.id }, " killed by ", { id: e.killerId }, ` · ${WEAPONS[e.weapon ?? "fists"].name.toLowerCase()} · `, { sector: e.sector }]
+            ? { key: "logRows.deathKilled", a: e.id, b: e.killerId, weapon: e.weapon ?? "fists", lower: true, sector: e.sector }
             : e.cause === "zone"
-              ? [{ id: e.id }, " · collar detonated in forbidden zone ", { sector: e.sector }]
-              : [{ id: e.id }, " · collar detonated at the time limit · ", { sector: e.sector }];
-        this.add({ t: e.t, kind: "death", segs, ids: [e.id], group: e.cause === "combat" ? undefined : e.cause === "zone" ? `zone:${e.sector}` : "collar" });
-        this.act(e.id, {
-          t: e.t,
-          kind: "death",
-          segs: e.cause === "combat" && e.killerId ? ["Killed by ", { id: e.killerId }, ` · ${WEAPONS[e.weapon ?? "fists"].name.toLowerCase()} · `, { sector: e.sector }] : e.cause === "zone" ? ["Collar detonated in forbidden zone ", { sector: e.sector }] : ["Collar detonated at the time limit"],
-          tone: "red",
-        });
+              ? { key: "logRows.deathZone", a: e.id, sector: e.sector }
+              : { key: "logRows.deathTime", a: e.id, sector: e.sector };
+        this.add({ t: e.t, kind: "death", msg, ids: [e.id], group: e.cause === "combat" ? undefined : e.cause === "zone" ? `zone:${e.sector}` : "collar" });
+        this.act(e.id, { t: e.t, kind: "death", msg: ownMsg, tone: "red" });
         break;
       }
       case "announcement": {
-        const entry = this.add({ t: e.t, kind: "announcement", segs: [], text: e.text, speaker: e.speaker, source: e.source });
+        const entry = this.add({ t: e.t, kind: "announcement", text: e.text, speaker: e.speaker, source: e.source });
         this.bySeq.set(e.seq, entry);
         break;
       }
       case "zone_announced": {
-        const segs: Seg[] =
+        const msg: Msg =
           e.reason === "school"
-            ? ["The school, ", { sector: e.sectors[0] }, `, closes at ${formatClock(e.activatesAt)}`]
-            : [e.sectors.length > 1 ? "Forbidden zones announced: " : "Forbidden zone announced: ", ...sectorList(e.sectors), ` · active at ${formatClock(e.activatesAt)}${e.reason === "stalemate" ? " · stalemate" : ""}`];
-        this.add({ t: e.t, kind: "zone_announced", segs });
+            ? { key: "logRows.schoolCloses", sector: e.sectors[0], vars: { time: formatClock(e.activatesAt) } }
+            : { key: "logRows.zoneAnnounced", count: e.sectors.length, sectors: e.sectors, vars: { time: formatClock(e.activatesAt) }, suffix: e.reason === "stalemate" ? "logRows.stalemate" : undefined };
+        this.add({ t: e.t, kind: "zone_announced", msg });
         break;
       }
       case "zone_active":
-        this.add({ t: e.t, kind: "zone_active", segs: [e.sectors.length > 1 ? "Now forbidden: " : "Now forbidden: ", ...sectorList(e.sectors)] });
+        this.add({ t: e.t, kind: "zone_active", msg: { key: "logRows.nowForbidden", sectors: e.sectors } });
         break;
       case "alliance_proposed": {
-        const entry = this.add({ t: e.t, kind: "proposal", segs: [{ id: e.id }, " → ", { id: e.targetId }, " · proposes an alliance"] });
+        const entry = this.add({ t: e.t, kind: "proposal", msg: { key: "logRows.proposal", a: e.id, b: e.targetId } });
         this.lastProposal.set(e.id, entry);
-        this.act(e.id, { t: e.t, kind: "proposal_out", segs: ["Proposed an alliance to ", { id: e.targetId }], tone: "ink" });
-        this.act(e.targetId, { t: e.t, kind: "proposal_in", segs: [{ id: e.id }, " proposed an alliance"], tone: "ink" });
+        this.act(e.id, { t: e.t, kind: "proposal_out", msg: { key: "logRows.proposedTo", b: e.targetId }, tone: "ink" });
+        this.act(e.targetId, { t: e.t, kind: "proposal_in", msg: { key: "logRows.proposedBy", a: e.id }, tone: "ink" });
         break;
       }
       case "alliance_formed":
         this.alliancesFormed++;
-        this.add({ t: e.t, kind: "alliance_formed", segs: [{ id: e.id }, " and ", { id: e.targetId }, " formed an alliance"] });
-        this.act(e.id, { t: e.t, kind: "alliance", segs: ["Allied with ", { id: e.targetId }], tone: "ink" });
-        this.act(e.targetId, { t: e.t, kind: "alliance", segs: ["Allied with ", { id: e.id }], tone: "ink" });
+        this.add({ t: e.t, kind: "alliance_formed", msg: { key: "logRows.allianceFormed", a: e.id, b: e.targetId } });
+        this.act(e.id, { t: e.t, kind: "alliance", msg: { key: "logRows.alliedWith", b: e.targetId }, tone: "ink" });
+        this.act(e.targetId, { t: e.t, kind: "alliance", msg: { key: "logRows.alliedWith", b: e.id }, tone: "ink" });
         break;
       case "alliance_declined":
-        this.add({ t: e.t, kind: "alliance_declined", segs: [{ id: e.id }, " turned down ", { id: e.targetId }] });
-        this.act(e.id, { t: e.t, kind: "alliance", segs: ["Turned down ", { id: e.targetId }], tone: "faint" });
-        this.act(e.targetId, { t: e.t, kind: "alliance", segs: [{ id: e.id }, " turned down the alliance"], tone: "faint" });
+        this.add({ t: e.t, kind: "alliance_declined", msg: { key: "logRows.declined", a: e.id, b: e.targetId } });
+        this.act(e.id, { t: e.t, kind: "alliance", msg: { key: "logRows.declinedOut", b: e.targetId }, tone: "faint" });
+        this.act(e.targetId, { t: e.t, kind: "alliance", msg: { key: "logRows.declinedIn", a: e.id }, tone: "faint" });
         break;
       case "betrayal":
         this.alliancesBroken++;
-        this.add({ t: e.t, kind: "betrayal", segs: [{ id: e.id }, " betrayed ", { id: e.targetId }] });
-        this.act(e.id, { t: e.t, kind: "betrayal", segs: ["Betrayed ", { id: e.targetId }], tone: "red" });
-        this.act(e.targetId, { t: e.t, kind: "betrayal", segs: ["Betrayed by ", { id: e.id }], tone: "red" });
+        this.add({ t: e.t, kind: "betrayal", msg: { key: "logRows.betrayal", a: e.id, b: e.targetId } });
+        this.act(e.id, { t: e.t, kind: "betrayal", msg: { key: "logRows.betrayedOut", b: e.targetId }, tone: "red" });
+        this.act(e.targetId, { t: e.t, kind: "betrayal", msg: { key: "logRows.betrayedIn", a: e.id }, tone: "red" });
         break;
       case "say":
-        this.add({ t: e.t, kind: "say", segs: [{ id: e.id }, " → ", { id: e.targetId }], quote: e.text });
-        this.act(e.id, { t: e.t, kind: "say_out", segs: ["Said to ", { id: e.targetId }], sub: e.text, tone: "ink" });
-        this.act(e.targetId, { t: e.t, kind: "say_in", segs: [{ id: e.id }, " said"], sub: e.text, tone: "ink" });
+        this.add({ t: e.t, kind: "say", msg: { key: "logRows.say", a: e.id, b: e.targetId }, quote: e.text });
+        this.act(e.id, { t: e.t, kind: "say_out", msg: { key: "logRows.saidTo", b: e.targetId }, sub: e.text, tone: "ink" });
+        this.act(e.targetId, { t: e.t, kind: "say_in", msg: { key: "logRows.saidBy", a: e.id }, sub: e.text, tone: "ink" });
         break;
       case "attack": {
-        const w = WEAPONS[e.weapon].name.toLowerCase();
-        this.act(e.id, { t: e.t, kind: "attack_out", segs: e.hit ? ["Hit ", { id: e.targetId }, ` for ${e.damage} · ${w} · HP ${e.targetHp} left`] : ["Missed ", { id: e.targetId }, ` · ${w}`], tone: e.hit ? "ink" : "faint" });
-        this.act(e.targetId, { t: e.t, kind: "attack_in", segs: e.hit ? ["Hit by ", { id: e.id }, ` for ${e.damage} · ${w} · HP ${e.targetHp}`] : [{ id: e.id }, ` missed · ${w}`], tone: e.hit ? "red" : "faint" });
+        const vars = { damage: e.damage, hp: e.targetHp };
+        this.act(e.id, {
+          t: e.t,
+          kind: "attack_out",
+          msg: e.hit ? { key: "logRows.hit", b: e.targetId, weapon: e.weapon, lower: true, vars } : { key: "logRows.missed", b: e.targetId, weapon: e.weapon, lower: true },
+          tone: e.hit ? "ink" : "faint",
+        });
+        this.act(e.targetId, {
+          t: e.t,
+          kind: "attack_in",
+          msg: e.hit ? { key: "logRows.hitBy", a: e.id, weapon: e.weapon, lower: true, vars } : { key: "logRows.missedBy", a: e.id, weapon: e.weapon, lower: true },
+          tone: e.hit ? "red" : "faint",
+        });
         break;
       }
       case "stun":
-        this.act(e.targetId, { t: e.t, kind: "stun", segs: ["Stunned by ", { id: e.id }, ` for ${e.seconds} s`], tone: "red" });
+        this.act(e.targetId, { t: e.t, kind: "stun", msg: { key: "logRows.stunned", a: e.id, vars: { seconds: e.seconds } }, tone: "red" });
         break;
       case "pickup":
-        this.add({ t: e.t, kind: "loot", segs: [{ id: e.id }, " took ", { id: e.fromId }, `'s ${WEAPONS[e.weapon].name}`] });
-        this.act(e.fromId, { t: e.t, kind: "pickup", segs: ["Looted: ", { id: e.id }, ` took the ${WEAPONS[e.weapon].name.toLowerCase()}`], tone: "faint" });
-        this.act(e.id, { t: e.t, kind: "pickup", segs: [`Picked up the ${WEAPONS[e.weapon].name.toLowerCase()} from `, { id: e.fromId }], tone: "ink" });
+        this.add({ t: e.t, kind: "loot", msg: { key: "logRows.loot", a: e.id, b: e.fromId, weapon: e.weapon } });
+        this.act(e.fromId, { t: e.t, kind: "pickup", msg: { key: "logRows.lootedBy", a: e.id, weapon: e.weapon, lower: true }, tone: "faint" });
+        this.act(e.id, { t: e.t, kind: "pickup", msg: { key: "logRows.pickedUp", b: e.fromId, weapon: e.weapon, lower: true }, tone: "ink" });
         break;
       case "collar":
-        this.act(e.id, { t: e.t, kind: "collar", segs: e.state === "beeping" ? ["Collar beeping in ", { sector: e.sector }] : ["Collar quiet again in ", { sector: e.sector }], tone: e.state === "beeping" ? "amber" : "faint" });
+        this.act(e.id, { t: e.t, kind: "collar", msg: { key: e.state === "beeping" ? "logRows.collarBeeping" : "logRows.collarQuiet", sector: e.sector }, tone: e.state === "beeping" ? "amber" : "faint" });
         break;
       case "match_end":
         this.add({
           t: e.t,
           kind: "end",
-          segs: e.winnerId ? [{ id: e.winnerId }, ` is the survivor. The Program is over at ${formatClock(e.durationMs)}.`] : [`No survivor. The Program is over at ${formatClock(e.durationMs)}.`],
+          msg: e.winnerId ? { key: "logRows.endWinner", a: e.winnerId, vars: { time: formatClock(e.durationMs) } } : { key: "logRows.endNone", vars: { time: formatClock(e.durationMs) } },
         });
         break;
       default:
