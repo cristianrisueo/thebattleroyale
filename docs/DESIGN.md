@@ -44,6 +44,20 @@ Signals are rare and meaningful: Program red for death, active danger and stamps
 
 The map tokens are mirrored for the canvas in `src/render/palette.ts` (`HEX`, `C`, `RGB`), together with the motion tokens (`DUR`, `EASE`) and the layer order L0–L15; keep the two in sync. `npx tsx scripts/contrast.ts` checks that `signal` reaches 4.5:1 against every chart fill, directly or through the 1.3 px ink keyline every mark carries (`land-sand` passes through the keyline: 4.49:1 direct).
 
+### Model encoding (lab)
+
+Each model in a match gets a slot, and each slot keeps one hue and one shape on the map, in the lab tabs and in the character file. Tokens live in `@theme static` in `globals.css` (static so SVG fills can read them through `var()`), mirrored in `src/render/palette.ts`. Light hues sit on dark surfaces and the map; `-ink` hues sit on paper (each ≥ 4.5:1 on `paper`). None is red or amber: red stays for betrayal and death, amber for warnings.
+
+| Slot | Shape | Tokens |
+|---|---|---|
+| 1 | circle | `model-1` `model-1-ink` |
+| 2 | diamond | `model-2` `model-2-ink` |
+| 3 | triangle | `model-3` `model-3-ink` |
+| 4 | square | `model-4` `model-4-ink` (orchid, kept away from red) |
+| 5 | hexagon (an extra model) | `model-5` `model-5-ink` |
+
+Slots are assigned per match by `assignModelSlots(ids)` (`src/render/modelShapes.ts`, which also exports `shapePoints` and `shapePath` for the map markers); `ModelGlyph` (`src/ui/ModelGlyph.tsx`) draws one.
+
 Utility classes: `.paper`, `.panel`, `.scanlines` (element must be positioned), `.grain-overlay`, `.redact` (ink redaction bar), `.rule-ink`, `.rule-chalk`, `.field` (underlined paper input, dashed when disabled), `.blink-amber`, `.tnum`, `.no-scrollbar`.
 
 ## Typography
@@ -141,7 +155,8 @@ Toasts are 360 px slips in the bottom corner away from the selected student (or,
 | Portraits | Six heroes and the instructor at 168 px; all 42 alive and deceased; size ladder 210 → 30 px |
 | Sound | Every SFX with what it evokes; music states; intensity; Shepard; ambience day/night; duck; 60 s arc; offline render and measurement |
 | Weapons | Line icon family and class marks for every item |
+| Language & model encoding | EN \| ES switch and the five model glyphs on dark and paper (`#i18n`) |
 
-Primitives (`src/ui/primitives.tsx`): `Label`, `Stamp`, `TraitTag`, `ClassMark` (stamped class mark + 1–5 tick marks), `WeaponLine`, `DossierPhoto`, `Button` (`primary`, `secondary`, `primary-chalk`, `ghost-chalk`; `md` 40 px, `lg` 48 px), `HpBar` (20 segments, red at ≤ 30 HP), `Kanji`. Icons (`src/ui/icons.tsx`): one line-icon family for the weapons plus close, shuffle, eye, speech, arrow, rerun, skull.
+Primitives (`src/ui/primitives.tsx`): `Label`, `Stamp`, `TraitTag`, `ClassMark` (stamped class mark + 1–5 tick marks), `WeaponLine`, `DossierPhoto`, `Button` (`primary`, `secondary`, `primary-chalk`, `ghost-chalk`; `md` 40 px, `lg` 48 px), `HpBar` (20 segments, red at ≤ 30 HP), `Kanji`. Also `ModelGlyph` (`src/ui/ModelGlyph.tsx`), `LangSwitch` (`src/ui/LangSwitch.tsx`) and `AgentLangTag` (the "EN" tag on what students say and think). Icons (`src/ui/icons.tsx`): one line-icon family for the weapons plus close, shuffle, eye, speech, arrow, rerun, skull.
 
 Screenshot loop for visual QA: `npx tsx scripts/shots.ts` (see [OPERATIONS.md](OPERATIONS.md)).
