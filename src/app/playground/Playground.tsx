@@ -5,12 +5,10 @@ import { ROSTER, displayName } from "@/config/roster";
 import { MODELS } from "@/config/models";
 import { WEAPONS, type WeaponId } from "@/config/weapons";
 import { SECTOR_BY_NAME } from "@/engine/map";
-import type { Effort } from "@/engine/types";
 import { IslandView, Legend } from "@/render/IslandView";
 import type { IslandScene, SceneState } from "@/render/scene";
 import { gradeFor, timeOfDayLabel } from "@/render/scene";
 import { useEffect } from "react";
-import { ConfigPanel, type KeyStatus } from "@/ui/ConfigPanel";
 import { EndScreen } from "@/ui/EndScreen";
 import { PABanner, Toasts } from "@/ui/Feed";
 import { IdCard } from "@/ui/IdCard";
@@ -274,44 +272,6 @@ function LanguageAndModels() {
   );
 }
 
-function ConfigDemo({ initial }: { initial: Partial<{ apiKey: string; keyStatus: KeyStatus; modelsLive: boolean; modelsNote: string | null; spendCap: string }> }) {
-  const [apiKey, setApiKey] = useState(initial.apiKey ?? "");
-  const [show, setShow] = useState(false);
-  const [remember, setRemember] = useState(false);
-  const [model, setModel] = useState("claude-sonnet-5-5");
-  const [effort, setEffort] = useState<Effort>("low");
-  const [seed, setSeed] = useState("KAGAWA-1997");
-  const [cap, setCap] = useState(initial.spendCap ?? "1.00");
-  const hasKey = apiKey.length > 0;
-  return (
-    <ConfigPanel
-      apiKey={apiKey}
-      onApiKey={setApiKey}
-      showKey={show}
-      onToggleShow={() => setShow((s) => !s)}
-      remember={remember}
-      onRemember={setRemember}
-      keyStatus={initial.keyStatus ?? (hasKey ? "valid" : "empty")}
-      models={MODELS.map((m) => ({ id: m.id, label: m.label }))}
-      modelsLive={initial.modelsLive ?? hasKey}
-      modelsNote={initial.modelsNote ?? null}
-      model={model}
-      onModel={setModel}
-      efforts={["low", "medium", "high", "xhigh", "max"]}
-      effort={effort}
-      onEffort={setEffort}
-      seed={seed}
-      onSeed={setSeed}
-      onShuffle={() => setSeed("SEED-" + Math.floor(Math.random() * 1e6))}
-      estimate={hasKey ? { low: 0.18, high: 0.46 } : null}
-      spendCap={cap}
-      onSpendCap={setCap}
-      onBegin={() => {}}
-      onWatch={() => {}}
-    />
-  );
-}
-
 /** Every validation state of the start form, each frozen from its own starting state (no storage, no network). */
 function SetupStates() {
   const frames = SETUP_STATES;
@@ -469,9 +429,10 @@ function StaticIsland({ dayFrac, pinFx = true, height = 640, chrome = true }: { 
 /** Live canvas cycling every effect. */
 function LiveEffects() {
   const students = useMemo(() => mockStudents(), []);
-  const t0 = useRef(performance.now());
+  const t0 = useRef<number | null>(null);
   const pos = useRef(students.map((s) => ({ ...s })));
   const getState = (): SceneState => {
+    t0.current ??= performance.now(); // the clock starts on the first frame, not during render
     const t = (performance.now() - t0.current) / 1000;
     const ss = pos.current.map((s, i) => ({ id: s.id, x: s.x + Math.sin(t * 0.7 + i) * 12, y: s.y + Math.cos(t * 0.5 + i * 1.3) * 10, alive: s.alive, departed: true, beeping: s.id === "G02", hiding: s.hiding, hp: s.hp }));
     return {
@@ -626,16 +587,6 @@ export default function Playground() {
         <BothDemo />
       </Section>
 
-      <Section id="config" title="Config panel" note="no key · key verified · denied (401) · Models API down · cap below estimate">
-        <div className="flex flex-wrap items-start gap-10">
-          <ConfigDemo initial={{}} />
-          <ConfigDemo initial={{ apiKey: "sk-ant-api03-demo-key" }} />
-          <ConfigDemo initial={{ apiKey: "sk-ant-api03-wrong", keyStatus: "denied", modelsLive: false }} />
-          <ConfigDemo initial={{ apiKey: "sk-ant-api03-demo-key", modelsNote: "Models API unavailable — showing the built-in list" }} />
-          <ConfigDemo initial={{ apiKey: "sk-ant-api03-demo-key", spendCap: "0.25" }} />
-        </div>
-      </Section>
-
       <Section id="roster" title="Roster" note="42 dossier ID cards — the class photo behind the authorization form">
         <div className="grid grid-cols-[repeat(auto-fill,236px)] gap-3">
           {students.map((s, i) => (
@@ -733,7 +684,7 @@ export default function Playground() {
         </ClientOnly>
       </Section>
 
-      <Section id="lab" title="Lab panel" note="LAB mode · empty (no model turns yet, bots only) · live two islands and island filter · ended Overview (finding, evidence, fingerprint, matrices) · Models (ranges, No clear difference, threat response) · low data quality · single model · unbuilt tab">
+      <Section id="lab" title="Lab panel" note="LAB mode · empty (no model turns yet, bots only) · live two islands and island filter · ended Overview (finding, evidence, fingerprint, matrices) · Models (ranges, No clear difference, threat response) · low data quality · single model · unbuilt tab · Characters (both islands / one island) · character file (two islands, one island, live)">
         <ClientOnly h={900}>
           <LabPlayground />
         </ClientOnly>
