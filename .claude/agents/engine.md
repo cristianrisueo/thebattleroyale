@@ -20,6 +20,7 @@ These come from `scripts/harness/ownership.json`, the single source of truth. Th
 - `src/store/game.ts`
 - `src/store/view.ts`
 - `src/store/session.ts`
+- `src/ui/Feed.tsx` (moved from game-ui on 2026-12-05 for BRLAB-23: toasts and PA banner rendering)
 - `scripts/assignment-check.ts`
 - `scripts/provider-check.ts`
 - `scripts/replay-check.ts`

@@ -23,7 +23,7 @@ These come from `scripts/harness/ownership.json`, the single source of truth. Th
 - `src/ui/**`
 - `src/render/**`
 
-Except: `src/ui/lab/**`, `src/ui/archive/**`.
+Except: `src/ui/lab/**`, `src/ui/archive/**`, `src/ui/Feed.tsx` (engine since 2026-12-05, BRLAB-23).
 
 src/render/** is for map markers only (model shapes); anything else in the renderer needs the lead's approval.
 
