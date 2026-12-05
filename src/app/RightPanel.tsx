@@ -20,6 +20,7 @@ import { useReplay } from "@/ui/archive/replay";
 import { ReplayBanner } from "@/ui/archive/ReplayBanner";
 import { closeReplay, replayBackHref, runReplay } from "@/ui/archive/replayRun";
 import { Dossier } from "@/ui/Dossier";
+import { AskBar } from "@/ui/lab/AskBar";
 import { LabPanel, type IslandFilter, type LabData, type LabTab } from "@/ui/lab/LabPanel";
 import { ProgramLog } from "@/ui/ProgramLog";
 import { RightSheet } from "@/ui/RightSheet";
@@ -171,6 +172,20 @@ export function RightPanel({ mode = "game" }: { mode?: RightMode }) {
             onIsland={(island) => useLabView.setState({ island })}
             fileId={(selectedId as StudentId | null) ?? null}
             onCloseFile={() => selectStudent(null)}
+            footer={
+              // Ask the lab (BRLAB-19): knows the tab, the open file and the island filter; evidence opens files and tabs.
+              <AskBar
+                data={labData}
+                tab={labTab}
+                studentId={(selectedId as StudentId | null) ?? null}
+                island={labIsland}
+                onStudent={onStudent}
+                onTab={(tab) => {
+                  selectStudent(null);
+                  useLabView.setState({ tab });
+                }}
+              />
+            }
           />
         ) : null
       }

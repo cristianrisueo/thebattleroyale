@@ -33,6 +33,7 @@ import { TopBar } from "@/ui/TopBar";
 import { BothView } from "@/ui/BothView";
 import { StopDialog } from "@/ui/StopDialog";
 import { SetupScreen } from "@/ui/setup/SetupScreen";
+import { AskBarStates } from "@/ui/lab/AskBar";
 import { LabPlayground } from "@/ui/lab/LabPlayground";
 import { SETUP_STATES } from "./setup/fixtures";
 import { useT } from "@/i18n";
@@ -688,6 +689,9 @@ export default function Playground() {
         <ClientOnly h={900}>
           <LabPlayground />
         </ClientOnly>
+      </Section>
+      <Section id="ask" title="Ask the lab" note="no key · collapsed · expanded with suggestions · thinking · answer with evidence · small sample · data can't answer · no clear difference · error (scripted model, real tools on the lab fixture)">
+        <AskBarStates />
       </Section>
 
       <Section id="session-end" title="Session end" note="complete, two islands with a finding · one island, no survivor, upload retrying · stopped (saved as incomplete) · bots only">

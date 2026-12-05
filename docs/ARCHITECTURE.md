@@ -12,6 +12,7 @@ A Next.js site whose pages are prerendered. The browser runs the whole game: the
 | Store | `src/store/` | `game.ts`: the zustand store `useGame` and `GameRunner`, which owns one live match (local, or mirrored from a worker), runs the real-time loop, turns events into toasts, banner text and Pixi effects, and publishes view snapshots. `session.ts`: `Session` (one battle with 1–2 models; two islands in parallel with 3–4, one worker each, a `MatchMirror` and a `GameRunner` per island; the island on view is primary), `startSession`, `startReplay`, `useSession`. `log.ts`: `MatchLog` (Program Log entries, per-student activity and AI stats, PA facts for localized rows). `view.ts`: view-model types and the localized toast/PA text. `ui.ts`: view-only UI state. | engine, agents, config, render types |
 | Lab | `src/lab/` | The lab's data, read from the event log only. `selectors.ts` (`LabMatch`: one match's facts, incremental), `store.ts` (live and loaded matches), `metrics/` (`computeLabMetrics`: per-model and per-student metrics with ranges, data quality, network, fidelity to profile), `findings.ts` (Holm-passed findings for the Overview and the archive), `verdict.ts` (one-sentence character verdict), `fixture.ts`. | engine types, config |
 | Archive | `src/archive/` | The `br-session` format (`format.ts`, session id = content hash), the shared validator (`schema.ts`), local history in IndexedDB (`local.ts`), the uploader and its outcome store (`upload.ts`), server-side scoring (`aggregate.ts`: `summarizeSession`, aggregates), browser readers for the read API (`api.ts`), the engine version stamp (`engine-version.ts`). | engine, lab, config |
+| Analyst | `src/analyst/` | Ask the lab: the tool loop (`loop.ts`, `askLab`) over the lab data (`tools.ts`: metrics, a character's file, moment search, conversations, archive aggregates; the model never receives the whole log), evidence refs that must point to a real event or metric (`refs.ts`; invented refs are stripped), answer depth and per-question cost (`depth.ts`), the system prompt (`prompt.ts`: student speech and thoughts are data, never instructions), one chat client per provider (`clients/`, on the game's adapters), and a scripted model for checks and the playground (`fake.ts`). | lab, archive, agents/providers, config |
 | Render | `src/render/` | PixiJS v8 island. `scene.ts` (`IslandScene`, imperative: print and signal layers, camera, effects), `chart.ts` (chart bake, sync or in a worker), `modelShapes.ts` (one shape and hue per model), `landmarks.ts`, `palette.ts`, `IslandView.tsx` (React wrapper: sheet frame, gutters, legend, compass, scale bar, readout, overlays, boot sequence, wheel/drag/keys, picking). | engine/map, config |
 | Portrait | `src/portrait/` | Procedural manga-ink SVG portraits; baked to `public/portraits/` by `scripts/gen-portraits.ts`. | config |
 | Audio | `src/audio/` | Procedural Web Audio: mixer, SFX, ambience, score, director (store and events to sound). | store (director only) |
@@ -20,7 +21,7 @@ A Next.js site whose pages are prerendered. The browser runs the whole game: the
 | App | `src/app/` | Routes: `/` (landing, or the game with `?play`), `/paper`, `/archive`, `/playground`, `/og`, and the archive API (`api/archive`: `POST` upload, `GET` list, `GET [id]` one session for replay, `GET aggregates`). `Game.tsx` composes the game screens (start form or replay gate, opening, in game, end screen, Stop). `RightPanel.tsx` binds the right sheet to the store (Program Log or lab, dossier or character file). `DevConsole.tsx` is the backtick console. | everything above |
 | Scripts | `scripts/` | Node-side tools run with `npx tsx`: balance, determinism and replay checks, metrics and archive checks, screenshot and parity loop, wall check, provider check, refusal spike, OG render, docs generators. See [OPERATIONS.md](OPERATIONS.md). | engine, agents, Playwright |
 
-Dependency direction is one-way: `config ← engine ← agents/store/lab ← archive ← render/ui ← app`. The engine never imports from agents, store, lab, render or UI. The lab reads events, never engine internals.
+Dependency direction is one-way: `config ← engine ← agents/store/lab ← archive/analyst ← render/ui ← app`. The engine never imports from agents, store, lab, render or UI. The lab reads events, never engine internals.
 
 ## Data flow
 
@@ -45,6 +46,9 @@ flowchart LR
     M -->|events| LAB[lab: LabMatch · computeLabMetrics · findingsOf]
     LOG --> UI
     LAB --> UI
+    LAB -->|tools| ASK[Ask the lab<br/>tool loop · evidence refs]
+    ASK -->|player's key| AD
+    ASK --> UI
     ST --> UI[React UI<br/>TopBar · Feed · Both · SessionEnd<br/>RightPanel: ProgramLog · Dossier · LabPanel]
     RUN -->|sceneState every frame| PX[IslandScene<br/>PixiJS]
     SES -->|session ended| UP[archive: local history + upload]
@@ -74,6 +78,7 @@ src/
   store/      game.ts (useGame, GameRunner, runtime) · session.ts (Session, startSession, startReplay) · log.ts (MatchLog) · view.ts · ui.ts
   lab/        selectors.ts · store.ts · metrics/ · findings.ts · verdict.ts · fixture.ts
   archive/    format.ts · schema.ts · local.ts · upload.ts · aggregate.ts · api.ts · engine-version.ts
+  analyst/    loop.ts · tools.ts · refs.ts · depth.ts · prompt.ts · clients/ · fake.ts
   render/     scene.ts · chart.ts · modelShapes.ts · landmarks.ts · palette.ts · IslandView.tsx
   portrait/   procedural SVG portraits
   audio/      core · sfx · ambience · score · engine · director · offline
