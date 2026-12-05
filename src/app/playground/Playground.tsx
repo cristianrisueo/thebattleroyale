@@ -32,6 +32,11 @@ import type { GameEvent } from "@/engine/events";
 import { RightSheet } from "@/ui/RightSheet";
 import type { SegHandlers } from "@/ui/Segs";
 import { TopBar } from "@/ui/TopBar";
+import { useT } from "@/i18n";
+import { assignModelSlots, MODEL_SLOTS } from "@/render/modelShapes";
+import { AgentLangTag } from "@/ui/AgentLangTag";
+import { LangSwitch } from "@/ui/LangSwitch";
+import { ModelGlyph } from "@/ui/ModelGlyph";
 
 // ───────── Real bot matches for the Program Log and dossier states ─────────
 
@@ -156,6 +161,89 @@ function Section({ id, title, note, children }: { id: string; title: string; not
       </div>
       {children}
     </section>
+  );
+}
+
+/** Language switch and the lab's model encoding (one hue and one shape per model). */
+function LanguageAndModels() {
+  const t = useT();
+  // A sample four-model match: slots follow catalog order.
+  const sample = MODELS.slice(0, 4).map((m) => m.id);
+  const slots = assignModelSlots(sample);
+  const labelOf = (id: string) => MODELS.find((m) => m.id === id)?.label ?? id;
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-10">
+      <div className="flex flex-col gap-5">
+        <div>
+          <Label tone="faint">{t("playground.langTitle")}</Label>
+          <p className="mt-1 max-w-[460px] font-mono text-[11px] leading-[1.5] text-chalk-mute">{t("playground.langNote")}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          <LangSwitch />
+          <LangSwitch size="md" />
+          <div className="paper px-4 py-3">
+            <LangSwitch tone="ink" />
+          </div>
+        </div>
+        <div className="flex flex-col gap-2 border-t border-chalk/10 pt-3">
+          <Label tone="faint">{t("playground.sample")}</Label>
+          <div className="font-display text-[20px] font-semibold uppercase tracking-[0.06em] text-chalk">{t("config.begin")}</div>
+          <div className="font-mono text-[12px] text-chalk-dim">
+            {t.classLabel("B15")} · {t.classLabel("G13")} · {t.weapon("shotgun")} · {t.n("log.entries", 1)} · {t.n("log.entries", 42)}
+          </div>
+          <div className="font-mono text-[12px] text-chalk-dim">
+            {t("common.deceased", { gender: "boy" })} · {t("common.deceased", { gender: "girl" })} · {t.tag("Quiet", "boy")} · {t.tag("Quiet", "girl")}
+          </div>
+          <div className="paper flex items-center gap-2 px-3 py-2 font-mono text-[12px] text-ink">
+            <Label>{t("dossier.lastSaid")}</Label>
+            <AgentLangTag />
+            <span>“Stay behind me. We go to the lighthouse together.”</span>
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-col gap-5">
+        <div>
+          <Label tone="faint">{t("playground.glyphsTitle")}</Label>
+          <p className="mt-1 max-w-[560px] font-mono text-[11px] leading-[1.5] text-chalk-mute">{t("playground.glyphsNote")}</p>
+        </div>
+        <div className="grid grid-cols-5 gap-3">
+          {MODEL_SLOTS.map((s) => (
+            <div key={s.slot} className="flex flex-col items-start gap-2 border border-chalk/10 p-3">
+              <ModelGlyph slot={s.slot} size={28} />
+              <span className="font-mono text-[10px] text-chalk-dim">
+                {t("models.slot", { n: s.slot })} · {t(`models.shapes.${s.shape}`)}
+              </span>
+              <span className="font-mono text-[10px] text-chalk-mute">{s.cssVar}</span>
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col gap-2 border border-chalk/10 bg-room-850 p-3">
+            <Label tone="faint">{t("playground.onDark")}</Label>
+            {sample.map((id) => (
+              <ModelGlyph key={id} slot={slots.get(id)!} label={labelOf(id)} />
+            ))}
+            <ModelGlyph slot={5} label={t("models.slot", { n: 5 })} />
+          </div>
+          <div className="paper flex flex-col gap-2 p-3">
+            <Label>{t("playground.onPaper")}</Label>
+            {sample.map((id) => (
+              <ModelGlyph key={id} slot={slots.get(id)!} label={labelOf(id)} tone="ink" />
+            ))}
+            <ModelGlyph slot={5} label={t("models.slot", { n: 5 })} tone="ink" />
+          </div>
+        </div>
+        <div className="flex items-center gap-6">
+          <Label tone="faint">{t("playground.signals")}</Label>
+          <span className="flex items-center gap-2 font-mono text-[11px] text-chalk-dim">
+            <span className="h-3 w-3 bg-program" /> {t("playground.betrayalDeath")}
+          </span>
+          <span className="flex items-center gap-2 font-mono text-[11px] text-chalk-dim">
+            <span className="h-3 w-3 bg-amber" /> {t("playground.warning")}
+          </span>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -325,7 +413,10 @@ export default function Playground() {
           <Label tone="faint">Design system</Label>
           <h1 className="mt-1 font-display text-[40px] font-semibold uppercase tracking-[0.04em] text-chalk">Playground</h1>
         </div>
-        <span className="font-mono text-[11px] text-chalk-mute">Every component, every state · mock data</span>
+        <span className="flex items-center gap-4">
+          <span className="font-mono text-[11px] text-chalk-mute">Every component, every state · mock data</span>
+          <LangSwitch />
+        </span>
       </header>
 
       <Section id="tokens" title="Tokens" note="Palette roles and type">
@@ -356,6 +447,10 @@ export default function Playground() {
             </div>
           </div>
         </div>
+      </Section>
+
+      <Section id="i18n" title="Language & model encoding" note="EN | ES switch (dark, large, on paper) · translated samples with gender and plural · EN tag on agent words · five model slots: hue and shape on dark and on paper · reserved red and amber">
+        <LanguageAndModels />
       </Section>
 
       <Section id="topbar" title="Top bar" note="AI on · heuristic · departure ticker with the school countdown · school + next zone · spend cap · degraded · ≤10 left (red underline, moon) · ≤3 left and final minute (red numeral, pulsing clock) · progress line">

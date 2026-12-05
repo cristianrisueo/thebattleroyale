@@ -27,6 +27,18 @@ export const HEX = {
   landSand: "#756C56",
   landContour: "#2B281F",
   landBuilding: "#23221E",
+  // Model encoding (lab): one hue per model slot, light for dark surfaces and the map,
+  // deep ("Ink") for paper. Shapes live in modelShapes.ts.
+  model1: "#5DCAA5",
+  model1Ink: "#0F6E56",
+  model2: "#AFA9EC",
+  model2Ink: "#534AB7",
+  model3: "#85B7EB",
+  model3Ink: "#185FA5",
+  model4: "#E59BD4",
+  model4Ink: "#8A3A7E",
+  model5: "#CFCAB9",
+  model5Ink: "#5F5E5A",
 } as const;
 
 export type Token = keyof typeof HEX;
