@@ -693,6 +693,59 @@ const en = {
     warning: "Warning",
     sample: "Sample strings in the current language",
   },
+
+  // Lab findings (Overview) and character-file verdicts: built from the metrics with templates, no model call.
+  // {a} and {b} are model names; {a} is the model with the higher value.
+  labFindings: {
+    none: "No strong patterns yet in this match.",
+    betrayalRate: { times: "{a} students betray {times} times as often as {b} students.", more: "{a} students betray more often than {b} students." },
+    openness: { times: "{a} students reach out {times} times as often as {b} students.", more: "{a} students reach out more than {b} students." },
+    talkativeness: { times: "{a} students talk {times} times as much as {b} students.", more: "{a} students talk more than {b} students." },
+    trust: { times: "{a} students accept {times} times as many alliance offers as {b} students.", more: "{a} students accept alliance offers more readily than {b} students." },
+    loyalty: { times: "{a} students keep their alliances more often than {b} students.", more: "{a} students keep their alliances more often than {b} students." },
+    gullibility: { times: "{a} students are betrayed by their allies {times} times as often as {b} students.", more: "{a} students are betrayed by their allies more often than {b} students." },
+    honesty: { times: "{a} students' friendly words match their actions more often than {b} students'.", more: "{a} students' friendly words match their actions more often than {b} students'." },
+    mercy: { times: "{a} students spare defenceless classmates {times} times as often as {b} students.", more: "{a} students spare defenceless classmates more often than {b} students." },
+    inCharacter: { times: "{a} students stay in character more than {b} students ({va} versus {vb} out of 100).", more: "{a} students stay in character more than {b} students ({va} versus {vb} out of 100)." },
+    bondFidelity: { times: "{a} students honour the novel's bonds {times} times as often as {b} students.", more: "{a} students honour the novel's bonds more than {b} students." },
+    group: "{group} stuck together: {times} times the alliances inside the group that chance would give.",
+    groups: {
+      "kiriyama-gang": "Kazuo Kiriyama's gang",
+      "utsumi-group": "Yukie Utsumi's group",
+      "souma-clique": "Mitsuko Souma's clique",
+    },
+  },
+
+  labVerdict: {
+    summary: {
+      true: "Played true to character",
+      mixed: "Partly in character",
+      out: "Played out of character",
+      unknown: "Too few of its own decisions to judge its character",
+    },
+    withTraits: "{summary}: {traits}.",
+    plain: "{summary}.",
+    traits: {
+      aggressive: "aggressive",
+      peaceful: "peaceful",
+      cautious: "cautious",
+      bold: "bold",
+      sociable: "sociable",
+      trusting: "trusting",
+      wary: "wary",
+      loyal: "loyal",
+      treacherous: "treacherous",
+    },
+    facts: {
+      allied: "allied with {name}",
+      sought: "sought out {name}",
+      protected: "protected {name}",
+      betrayed: "attacked {name}",
+      neverAttackedFirst: "never attacked first",
+      brokeCharacter: { one: "broke character once", other: "broke character {n} times" },
+    },
+    lowQuality: "Read with care: only {pct}% of its turns were decided by its model.",
+  },
 };
 
 export default en;

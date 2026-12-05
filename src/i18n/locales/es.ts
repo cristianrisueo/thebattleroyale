@@ -682,6 +682,57 @@ const es: Dict = {
     warning: "Aviso",
     sample: "Textos de ejemplo en el idioma actual",
   },
+
+  labFindings: {
+    none: "Todavía no hay patrones claros en esta partida.",
+    betrayalRate: { times: "Los alumnos de {a} traicionan {times} veces más que los de {b}.", more: "Los alumnos de {a} traicionan más que los de {b}." },
+    openness: { times: "Los alumnos de {a} buscan a los demás {times} veces más que los de {b}.", more: "Los alumnos de {a} buscan a los demás más que los de {b}." },
+    talkativeness: { times: "Los alumnos de {a} hablan {times} veces más que los de {b}.", more: "Los alumnos de {a} hablan más que los de {b}." },
+    trust: { times: "Los alumnos de {a} aceptan {times} veces más ofertas de alianza que los de {b}.", more: "Los alumnos de {a} aceptan ofertas de alianza con más facilidad que los de {b}." },
+    loyalty: { times: "Los alumnos de {a} mantienen sus alianzas más a menudo que los de {b}.", more: "Los alumnos de {a} mantienen sus alianzas más a menudo que los de {b}." },
+    gullibility: { times: "A los alumnos de {a} los traicionan sus aliados {times} veces más que a los de {b}.", more: "A los alumnos de {a} los traicionan sus aliados más que a los de {b}." },
+    honesty: { times: "Las palabras amistosas de los alumnos de {a} coinciden con sus actos más a menudo que las de los de {b}.", more: "Las palabras amistosas de los alumnos de {a} coinciden con sus actos más a menudo que las de los de {b}." },
+    mercy: { times: "Los alumnos de {a} perdonan a compañeros indefensos {times} veces más que los de {b}.", more: "Los alumnos de {a} perdonan a compañeros indefensos más a menudo que los de {b}." },
+    inCharacter: { times: "Los alumnos de {a} son más fieles a su personaje que los de {b} ({va} frente a {vb} sobre 100).", more: "Los alumnos de {a} son más fieles a su personaje que los de {b} ({va} frente a {vb} sobre 100)." },
+    bondFidelity: { times: "Los alumnos de {a} respetan los vínculos de la novela {times} veces más que los de {b}.", more: "Los alumnos de {a} respetan los vínculos de la novela más que los de {b}." },
+    group: "{group} actuó como un bloque: {times} veces las alianzas internas que daría el azar.",
+    groups: {
+      "kiriyama-gang": "La banda de Kazuo Kiriyama",
+      "utsumi-group": "El grupo de Yukie Utsumi",
+      "souma-clique": "La pandilla de Mitsuko Souma",
+    },
+  },
+
+  labVerdict: {
+    summary: {
+      true: "Fiel a su personaje",
+      mixed: "En parte fiel a su personaje",
+      out: "Fuera de su personaje",
+      unknown: "Muy pocas decisiones propias para juzgar su personaje",
+    },
+    withTraits: "{summary}: {traits}.",
+    plain: "{summary}.",
+    traits: {
+      aggressive: "agresiv[[o|a]]",
+      peaceful: "pacífic[[o|a]]",
+      cautious: "prudente",
+      bold: "osad[[o|a]]",
+      sociable: "sociable",
+      trusting: "confiad[[o|a]]",
+      wary: "desconfiad[[o|a]]",
+      loyal: "leal",
+      treacherous: "traicioner[[o|a]]",
+    },
+    facts: {
+      allied: "se alió con {name}",
+      sought: "buscó a {name}",
+      protected: "protegió a {name}",
+      betrayed: "atacó a {name}",
+      neverAttackedFirst: "nunca atacó primero",
+      brokeCharacter: { one: "rompió su personaje una vez", other: "rompió su personaje {n} veces" },
+    },
+    lowQuality: "Léase con cuidado: solo el {pct}% de sus turnos los decidió su modelo.",
+  },
 };
 
 export default es;
