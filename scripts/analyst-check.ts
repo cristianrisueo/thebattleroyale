@@ -10,7 +10,7 @@
 //
 //   npx tsx scripts/analyst-check.ts [--seed LAB-FIXTURE-14] [--islands 2]
 
-import { askLab, checkCitations, RefRegistry, scriptedModel, type AnalystAnswer, type ArchiveSource, type Ref } from "@/analyst";
+import { AnalystError, askLab, checkCitations, RefRegistry, redactKeys, scriptedModel, type AnalystAnswer, type ArchiveSource, type Ref } from "@/analyst";
 import { MIN_PAIR_SESSIONS, type ArchiveAggregates } from "@/archive/aggregate";
 import { displayName } from "@/config/roster";
 import { formatClock } from "@/config/game";
@@ -159,6 +159,14 @@ async function main() {
   await run("es");
   await invented();
   await archive();
+  // Key-shaped text in provider errors is blanked before it is stored or shown (made-up placeholders, no real key).
+  console.log("\n== Key-shaped text is hidden in errors");
+  for (const raw of ["Incorrect API key provided: sk-…abcd.", "bad key sk-ant-PLACEHOLDER0000 here", "xai-PLACEHOLDER rejected", "key=AIzaPLACEHOLDER_000;", "Authorization: Bearer PLACEHOLDER"]) {
+    const out = new AnalystError("other", raw).message;
+    if (/sk-|xai-|AIza|Bearer (?!\[key hidden\])/.test(out) || !out.includes("[key hidden]")) fail(`not redacted: ${out}`);
+    else console.log(`  ${out}`);
+  }
+  if (redactKeys("plain text, no key") !== "plain text, no key") fail("redaction changed text without a key");
   console.log(failures ? `\n${failures} failure(s)` : "\nAll checks passed. Verified: tools, refs and evidence on the fixture. Not verified: a live model.");
   process.exit(failures ? 1 : 0);
 }

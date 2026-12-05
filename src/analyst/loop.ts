@@ -14,12 +14,21 @@ import { RefRegistry, checkCitations } from "./refs";
 import { ANSWER_TOOL, runTool, stepStudent, toolsFor, type AnalystData, type ArchiveSource, type ToolEnv } from "./tools";
 import { CAVEATS, type AnalystAnswer, type AnalystErrorKind, type AnswerStatus, type AskContext, type AskStep, type Caveat, type ChatModel, type ChatTurn, type ModelChoice, type Scope } from "./types";
 
+/**
+ * Blank anything shaped like a provider key (Anthropic and OpenAI `sk-…`, xAI
+ * `xai-…`, Google `AIza…`, a Bearer token), whole or masked, before error text
+ * is stored or shown: some providers echo part of the key in their errors.
+ */
+export function redactKeys(text: string): string {
+  return text.replace(/\b(?:sk-|xai-|AIza)[^\s"'`,;)\]]*/g, "[key hidden]").replace(/\bBearer\s+\S+/gi, "Bearer [key hidden]");
+}
+
 export class AnalystError extends Error {
   constructor(
     readonly kind: AnalystErrorKind,
     message: string,
   ) {
-    super(message);
+    super(redactKeys(message));
   }
 }
 
@@ -129,7 +138,7 @@ export async function askLab(o: AskOptions): Promise<AnalystAnswer> {
         content = JSON.stringify(out);
       } catch (e) {
         isError = true;
-        content = JSON.stringify({ error: `The tool failed: ${(e instanceof Error ? e.message : String(e)).slice(0, 120)}` });
+        content = JSON.stringify({ error: `The tool failed: ${redactKeys(e instanceof Error ? e.message : String(e)).slice(0, 120)}` });
       }
       results.push({ id: c.id, name: c.name, content, ...(isError ? { isError } : {}) });
     }

@@ -28,6 +28,7 @@ import {
   pendingModel,
   providersWithKeys,
   publicArchive,
+  redactKeys,
   scriptedModel,
   segmentsOf,
   type AnalystAnswer,
@@ -253,7 +254,7 @@ export function AskBar({ data, tab, studentId = null, island = "all", onStudent,
         if (demo?.openEvidence && answer.cited[0]) setOpenRef({ entry: id, ref: answer.cited[0] });
       } catch (e) {
         const kind: AnalystErrorKind = e instanceof AnalystError ? e.kind : "other";
-        update({ state: "error", error: { kind, detail: e instanceof Error ? e.message.slice(0, 120) : "" } });
+        update({ state: "error", error: { kind, detail: e instanceof Error ? redactKeys(e.message).slice(0, 120) : "" } });
       } finally {
         if (abort.current === ctrl) abort.current = null;
       }
