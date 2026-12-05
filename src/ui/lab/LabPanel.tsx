@@ -9,7 +9,7 @@
 // in as `LabData` (src/app/RightPanel.tsx binds it to the live match,
 // /playground to fixtures).
 
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { MODEL_BY_ID } from "@/config/models";
 import type { GameEvent } from "@/engine/events";
 import type { StudentId } from "@/engine/types";
@@ -20,6 +20,7 @@ import { assignModelSlots, type ModelSlot } from "@/render/modelShapes";
 import { Label, cx } from "../primitives";
 import { CharacterFile } from "./CharacterFile";
 import { Characters } from "./Characters";
+import { Archive } from "./Archive";
 import { Conversations } from "./Conversations";
 import { MetricTip } from "./MetricTip";
 import { Relationships } from "./Relationships";
@@ -89,6 +90,7 @@ export function LabPanel({
   fileId = null,
   onCloseFile,
   footer,
+  archiveDemo,
 }: {
   data: LabData;
   onStudent: (id: StudentId) => void;
@@ -103,6 +105,8 @@ export function LabPanel({
   onCloseFile?: () => void;
   /** Slot under the sheet (the Ask the lab bar, later). */
   footer?: ReactNode;
+  /** Playground: the Archive tab shows this history instead of the browser's. */
+  archiveDemo?: ComponentProps<typeof Archive>["demo"];
 }) {
   const t = useT();
   // Controlled when the caller passes a handler; otherwise the prop is only the starting value.
@@ -184,7 +188,7 @@ export function LabPanel({
           {fileId ? (
             <CharacterFile key={fileId} id={fileId} data={data} ctx={ctx} backLabel={t(`lab.tabs.${tab}.name`)} onClose={() => onCloseFile?.()} />
           ) : tab === "archive" ? (
-            <EmptyNote>{t("lab.tabSoon")}</EmptyNote>
+            <Archive onStudent={onStudent} demo={archiveDemo} />
           ) : !ready ? (
             <EmptyState ai={data.ai} />
           ) : tab === "overview" ? (
@@ -282,6 +286,3 @@ function EmptyState({ ai }: { ai: boolean }) {
   );
 }
 
-function EmptyNote({ children }: { children: ReactNode }) {
-  return <p className="max-w-[560px] py-8 font-mono text-[12px] leading-[1.6] text-ink-faint">{children}</p>;
-}

@@ -5,7 +5,7 @@
 
 import { AnimatePresence, MotionConfig } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { attachDirector } from "@/audio/director";
 import { audio } from "@/audio/engine";
 import { formatClock } from "@/config/game";
@@ -24,6 +24,9 @@ import { currentSession, liveSessionInput, startSession, useSession, type Sessio
 import { useUi } from "@/store/ui";
 import type { MatchSettings } from "@/store/view";
 import { EndScreen } from "@/ui/EndScreen";
+import { loadDeviceSource, parseReplayParam, useReplay } from "@/ui/archive/replay";
+import { ReplayGate } from "@/ui/archive/ReplayGate";
+import { closeReplay, replayBackHref, runReplay } from "@/ui/archive/replayRun";
 import { PABanner, Toasts } from "@/ui/Feed";
 import { LoadingScreen, OpeningSequence, openingSessionOf } from "@/ui/Opening";
 import { SetupScreen } from "@/ui/setup/SetupScreen";
@@ -36,8 +39,13 @@ import { RightPanel, selectStudent } from "./RightPanel";
 const PA_VISIBLE_MS = 9000;
 
 export default function Game() {
+  const t = useT();
   const phase = useGame((s) => s.phase);
   const settings = useGame((s) => s.settings);
+  const router = useRouter();
+  // "/?play&replay=local:<id>" or "archive:<id>": replay an archived session, read only.
+  const replayParam = useSearchParams().get("replay");
+  const replayReq = useMemo(() => parseReplayParam(replayParam), [replayParam]);
 
   // Sound: observe the game for the life of the page.
   useEffect(() => attachDirector(), []);
@@ -59,7 +67,16 @@ export default function Game() {
   return (
     <MotionConfig reducedMotion="user">
     <main className="relative h-full w-full overflow-hidden bg-room-900">
-      {phase === "pregame" && (
+      {phase === "pregame" && replayReq && (
+        <ReplayGate
+          key={replayParam}
+          load={() => (replayReq.origin === "device" ? loadDeviceSource(replayReq.id) : Promise.resolve(null))}
+          onStart={(source) => runReplay(source)}
+          onBack={() => router.push(replayReq.origin === "archive" ? "/archive" : "/?play")}
+          backLabel={replayReq.origin === "archive" ? t("replay.backArchive") : t("replay.newSession")}
+        />
+      )}
+      {phase === "pregame" && !replayReq && (
         <SetupScreen
           onBegin={(s, keys) => {
             audio.unlock();
@@ -108,6 +125,7 @@ function rerun(settings: MatchSettings) {
 
 /** Leave the match for the start form (or the landing page): stop every island and reset the store. */
 function leaveMatch() {
+  useReplay.setState({ source: null });
   runtime.runner?.stop();
   currentSession()?.stop();
   runtime.runner = null;
@@ -315,7 +333,9 @@ function InGame() {
 
   // GAME / LAB: every match leaves the school in GAME; LAB keeps the map live on the left third.
   const [mode, setMode] = useState<ScreenMode>("game");
-  useEffect(() => setMode("game"), [settings]);
+  // A replay opens on the lab (the full record).
+  const replay = useReplay((s) => s.source);
+  useEffect(() => setMode(useReplay.getState().source ? "lab" : "game"), [settings]);
   const lab = mode === "lab";
 
   const photo = useUi((s) => s.photoMode);
@@ -325,7 +345,7 @@ function InGame() {
   return (
     <div className="flex h-full flex-col">
       {hud && (!photo || both) && (
-        <TopBar hud={hud} aiEnabled={settings.aiEnabled} departingName={departingName} islands={islands} mode={mode} onMode={setMode} onStop={() => setStop("confirm")} stopped={stopped} />
+        <TopBar hud={hud} aiEnabled={settings.aiEnabled} departingName={departingName} islands={islands} mode={mode} onMode={setMode} onStop={replay ? undefined : () => setStop("confirm")} stopped={stopped} />
       )}
       {both ? (
         <div className="min-h-0 flex-1">
@@ -419,10 +439,15 @@ function InGame() {
             stats={stats}
             settings={settings}
             nameOf={nameOf}
-            onRerun={() => rerun(settings)}
+            onRerun={() => (replay ? runReplay(replay, true) : rerun(settings))}
             onSelect={(id) => useGame.setState({ reviewing: true, selectedId: id })}
             onReview={() => useGame.setState({ reviewing: true })}
-            onNew={leaveMatch}
+            onNew={() => {
+              if (!replay) return leaveMatch();
+              const href = replayBackHref(replay);
+              closeReplay();
+              router.push(href);
+            }}
           />
         )}
       </AnimatePresence>

@@ -6,7 +6,7 @@
 // timeline · 7 key moments · 8 under threat · 9 same character, another model
 // · 10 the student's data quality. With two islands, parts 2–8 and 10 run in
 // two columns, one per island: that side-by-side is part 9. With one island,
-// part 9 looks for a version in the archive (not built yet: empty state).
+// part 9 lists this device's versions of the character played by other models.
 
 import { formatClock } from "@/config/game";
 import { PROFILES } from "@/config/profiles";
@@ -19,6 +19,7 @@ import { verdictOf, verdictText } from "@/lab/verdict";
 import { ModelGlyph } from "../ModelGlyph";
 import { DossierPhoto, Label, TraitTag, cx } from "../primitives";
 import type { LabContext, LabData } from "./LabPanel";
+import { CharacterVersions } from "./Archive";
 import { MetricTip, useMetricText } from "./MetricTip";
 import { Fidelity } from "./file/Fidelity";
 import { KeyMoments } from "./file/Moments";
@@ -68,10 +69,10 @@ export function CharacterFile({ id, data, ctx, backLabel, onClose }: { id: Stude
         </div>
       )}
 
-      {/* 9 · With one island: the archive's version (seam for BRLAB-15) */}
+      {/* 9 · With one island: this character played by another model in this device's other sessions */}
       {versions.length === 1 && (
         <Part title={t("labFile.another")}>
-          <Quiet>{t("labFile.anotherNone")}</Quiet>
+          <CharacterVersions id={id} exclude={{ model: versions[0].s.model }} onStudent={ctx.onStudent} />
         </Part>
       )}
     </div>

@@ -21,6 +21,7 @@ export function RightSheet({
   dossier,
   dossierKey,
   fileLabel,
+  banner = null,
 }: {
   log: ReactNode;
   /** The lab panel (LAB mode): shown over the log, which stays mounted. */
@@ -28,6 +29,8 @@ export function RightSheet({
   dossier: ReactNode | null;
   dossierKey: string | null;
   fileLabel: string;
+  /** A strip between the header and the sheet (the replay banner). */
+  banner?: ReactNode | null;
 }) {
   const t = useT();
   const open = dossier !== null;
@@ -38,6 +41,7 @@ export function RightSheet({
         <Label tone="faint">{t("sheet.terminal")}</Label>
         <Label tone="faint">{fileLabel}</Label>
       </div>
+      {banner && <div className="mt-3">{banner}</div>}
       <div className="relative mt-3 min-h-0 flex-1">
         <div className="absolute inset-0 flex justify-center">
           {/* offset sheets underneath: a stack of files, not a single card */}

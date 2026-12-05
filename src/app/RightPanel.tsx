@@ -5,6 +5,7 @@
 // character file over the lab tabs in LAB.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { create } from "zustand";
 import { uiSound } from "@/audio/director";
 import { displayName } from "@/config/roster";
@@ -15,6 +16,9 @@ import { computeLabMetrics } from "@/lab/metrics";
 import { LabMatch } from "@/lab/selectors";
 import { runtime, useGame } from "@/store/game";
 import { currentSession, useSession } from "@/store/session";
+import { useReplay } from "@/ui/archive/replay";
+import { ReplayBanner } from "@/ui/archive/ReplayBanner";
+import { closeReplay, replayBackHref, runReplay } from "@/ui/archive/replayRun";
 import { Dossier } from "@/ui/Dossier";
 import { LabPanel, type IslandFilter, type LabData, type LabTab } from "@/ui/lab/LabPanel";
 import { ProgramLog } from "@/ui/ProgramLog";
@@ -98,6 +102,8 @@ export function RightPanel({ mode = "game" }: { mode?: RightMode }) {
   const labData = useLiveLab(lab);
   const labTab = useLabView((s) => s.tab);
   const labIsland = useLabView((s) => s.island);
+  const replay = useReplay((s) => s.source);
+  const router = useRouter();
 
   // A new match starts on the Overview, both islands.
   useEffect(() => useLabView.setState({ tab: "overview", island: "all" }), [settings]);
@@ -126,6 +132,19 @@ export function RightPanel({ mode = "game" }: { mode?: RightMode }) {
   return (
     <RightSheet
       fileLabel={fileLabel}
+      banner={
+        replay ? (
+          <ReplayBanner
+            source={replay}
+            onRestart={() => runReplay(replay, true)}
+            onBack={() => {
+              const href = replayBackHref(replay);
+              closeReplay();
+              router.push(href);
+            }}
+          />
+        ) : null
+      }
       dossierKey={lab ? null : (selected?.id ?? null)}
       log={
         <ProgramLog
