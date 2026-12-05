@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { glue } from "./glue";
 import { getT, useT } from "@/i18n";
 import { formatClock } from "@/config/game";
-import type { AnnouncementView, ToastView } from "@/store/view";
+import { paText, toastLines, type AnnouncementView, type ToastView } from "@/store/view";
 import { DossierPhoto, Kanji, cx } from "./primitives";
 import { useTypewriter } from "./useTypewriter";
 
@@ -18,6 +18,7 @@ interface ToastGroup {
 
 /** Bursts (several deaths or zones within 1.5 s of match time) merge into one slip. */
 export function coalesceToasts(toasts: ToastView[]): ToastGroup[] {
+  const tr = getT();
   const out: (ToastGroup & { items: ToastView[] })[] = [];
   for (const t of toasts) {
     const last = out[out.length - 1];
@@ -27,13 +28,12 @@ export function coalesceToasts(toasts: ToastView[]): ToastGroup[] {
       const n = last.items.length;
       const kinds = new Set(last.items.map((x) => x.kind));
       last.kind = kinds.has("combat") ? "combat" : t.kind;
-      const tr = getT();
       last.title = t.kind === "zone" ? tr.n("toast.zoneBurst", n) : kinds.size === 1 && kinds.has("collar") ? tr.n("toast.collarBurst", n) : tr.n("toast.deathBurst", n);
-      last.detail = last.items.map((x) => (x.kind === "combat" ? x.title.split(" — ")[0] : x.detail)).join(" · ");
+      last.detail = last.items.map((x) => (x.kind === "combat" ? toastLines(tr, x).title.split(" — ")[0] : toastLines(tr, x).detail)).join(" · ");
       last.atMs = t.atMs;
       continue;
     }
-    out.push({ key: t.id, kind: t.kind, title: t.title, detail: t.detail, atMs: t.atMs, items: [t] });
+    out.push({ key: t.id, kind: t.kind, ...toastLines(tr, t), atMs: t.atMs, items: [t] });
   }
   return out.slice(-3);
 }
@@ -105,8 +105,9 @@ export function PABanner({ a, closing = false }: { a: AnnouncementView | null; c
 
 function PAContent({ a, closing }: { a: AnnouncementView; closing: boolean }) {
   const t = useT();
-  const text = useTypewriter(a.text, 22);
-  const onAir = text.length < a.text.length;
+  const body = paText(t, a);
+  const text = useTypewriter(body, 22);
+  const onAir = text.length < body.length;
   return (
     <div className="flex h-full items-center gap-4 px-5">
       <div className="flex shrink-0 items-center gap-3 border-r border-chalk/10 pr-4">
