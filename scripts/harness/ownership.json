@@ -63,7 +63,8 @@
         "src/app/archive/**",
         "src/ui/RightSheet.tsx",
         "src/app/RightPanel.tsx",
-        "src/lab/findings.ts"
+        "src/lab/findings.ts",
+        "src/lab/verdict.ts"
       ],
       "after": [
         { "glob": "src/app/Game.tsx", "task": "BRLAB-12" }
