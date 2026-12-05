@@ -3,7 +3,7 @@
   "env": {
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
   },
-  "teammateMode": "auto",
+  "teammateMode": "iterm2",
   "enabledMcpjsonServers": ["notion"],
   "permissions": {
     "allow": [
@@ -89,7 +89,9 @@
           {
             "type": "command",
             "command": "bash",
-            "args": ["${CLAUDE_PROJECT_DIR}/scripts/harness/hooks/task-created.sh"],
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/harness/hooks/task-created.sh"
+            ],
             "timeout": 30
           }
         ]
@@ -101,7 +103,9 @@
           {
             "type": "command",
             "command": "bash",
-            "args": ["${CLAUDE_PROJECT_DIR}/scripts/harness/hooks/task-completed.sh"],
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/harness/hooks/task-completed.sh"
+            ],
             "timeout": 900,
             "statusMessage": "Running the BRLAB gates"
           }
@@ -114,7 +118,9 @@
           {
             "type": "command",
             "command": "bash",
-            "args": ["${CLAUDE_PROJECT_DIR}/scripts/harness/hooks/teammate-idle.sh"],
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/harness/hooks/teammate-idle.sh"
+            ],
             "timeout": 30
           }
         ]
