@@ -159,7 +159,7 @@ function metricDef(t: Translator, metric: string): string | null {
 /** The chip text of a ref: a moment's clock, a metric's name and value. */
 function chipText(t: Translator, r: Ref, islands: number): string {
   if (r.kind === "moment") return islands > 1 ? `${formatClock(r.t)} · ${t("ask.evidence.island", { n: r.island })}` : formatClock(r.t);
-  if (r.kind === "metric") return `${metricName(t, r.metric)} ${value(t, r.metric, r.stat.value)}`;
+  if (r.kind === "metric") return `${metricName(t, r.metric)} ${value(t, r.metric, r.stat.value)}${r.level === "model" && r.model ? ` · ${modelLabel(r.model)}` : ""}`;
   return `${metricName(t, r.metric)} ${value(t, r.metric, r.stat.value)} · ${t.n("ask.evidence.sessions" as PKey, r.sessions)}`;
 }
 
@@ -346,6 +346,9 @@ export function AskBar({ data, tab, studentId = null, island = "all", onStudent,
         <span className="shrink-0 font-display text-[18px] font-semibold uppercase tracking-[0.04em]">{t("ask.title")}</span>
         <button type="button" tabIndex={open ? -1 : 0} onClick={() => (setOpen(true), setTimeout(() => inputRef.current?.focus(), 0))} className="min-w-0 flex-1 truncate border-b border-paper/40 py-1.5 text-left font-mono text-[14px] text-paper/50 hover:text-paper/80">
           {placeholder}
+        </button>
+        <button type="button" tabIndex={open ? -1 : 0} onClick={() => (setOpen(true), setTimeout(() => inputRef.current?.focus(), 0))} className="h-9 shrink-0 bg-paper px-4 font-display text-[13px] font-semibold uppercase tracking-[0.14em] text-ink hover:bg-paper-shade">
+          {t("ask.submit")}
         </button>
       </div>
 
