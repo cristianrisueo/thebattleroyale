@@ -1,10 +1,10 @@
 import type { NextConfig } from "next";
 
-// Fully static site: the browser talks to Anthropic directly, so there are no
-// API routes. Cache Components / Partial Prefetching are unsupported with
-// static export, so they stay off.
+// Next.js on Vercel with server routes. Pages are still prerendered as static
+// HTML; the only server code is the archive API under src/app/api. The browser
+// still talks to the model providers directly with the player's own keys: no
+// provider key ever reaches the server.
 const nextConfig: NextConfig = {
-  output: "export",
   images: { unoptimized: true },
   // Keeps screenshots (QA loop, OG card) free of the dev-mode badge.
   devIndicators: false,

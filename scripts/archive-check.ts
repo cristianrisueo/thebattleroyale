@@ -1,0 +1,119 @@
+// Archive check: builds fixture sessions from real headless bot matches, runs the
+// shared validator on valid and malformed variants, and (with --base) posts them
+// to POST /api/archive expecting 201 for valid sessions and 400 for malformed ones.
+//
+//   npx tsx scripts/archive-check.ts                       # validator only, no network
+//   npx tsx scripts/archive-check.ts --base https://<preview>.vercel.app
+//
+// Preview deployments behind Vercel Authentication need the project's
+// "Protection Bypass for Automation" secret in VERCEL_AUTOMATION_BYPASS_SECRET
+// (read from the environment, never printed). Rerunning is safe: each run uses
+// a fresh seed, so the valid uploads are new sessions (6 per hour per IP).
+
+import { gzipSync } from "node:zlib";
+import { Match } from "../src/engine/match";
+import { HeuristicController } from "../src/engine/heuristics";
+import { ROSTER } from "../src/config/roster";
+import { MODELS } from "../src/config/models";
+import { SESSION_FORMAT, SESSION_SCHEMA_VERSION, validateSession, type ArchiveSession } from "../src/archive/schema";
+import type { GameEvent } from "../src/engine/events";
+
+const arg = (name: string) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+};
+const BASE = arg("base")?.replace(/\/+$/, "");
+const SEED = arg("seed") ?? `ARCHIVE-CHECK-${Date.now().toString(36)}`;
+
+function runMatch(seed: string): GameEvent[] {
+  const m = new Match({ seed, aiEnabled: false, model: null, effort: null });
+  m.controller = new HeuristicController();
+  while (!m.ended) m.advance(50);
+  return m.events.slice();
+}
+
+/** Round-robin split over the roster (balanced by count; real sessions also stratify). */
+function assign(models: string[], shift: number): Record<string, string> {
+  return Object.fromEntries(ROSTER.map((r, i) => [r.id, models[(i + shift) % models.length]]));
+}
+
+function session(models: string[], seed: string): ArchiveSession {
+  const islands = models.length >= 3 ? 2 : 1;
+  return {
+    format: SESSION_FORMAT,
+    schemaVersion: SESSION_SCHEMA_VERSION,
+    seed,
+    config: { models, profileVersion: null },
+    islands: Array.from({ length: islands }, (_, k) => ({ assignment: assign(models, k), events: runMatch(seed) })),
+  };
+}
+
+const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
+const ids = MODELS.map((m) => m.id);
+const one = session(ids.slice(0, 2), SEED);
+const two = session(ids.slice(0, 3), `${SEED}-2`);
+
+// Each malformed variant breaks exactly one rule.
+const bad: [string, unknown][] = [
+  ["not an object", [1, 2, 3]],
+  ["wrong format", { ...clone(one), format: "something-else" }],
+  ["future schema version", { ...clone(one), schemaVersion: 99 }],
+  ["unknown model", (() => { const s = clone(one); s.config.models = ["gpt-0-fake", ids[0]]; return s; })()],
+  ["41 students in the assignment", (() => { const s = clone(one); delete s.islands[0].assignment[ROSTER[0].id]; return s; })()],
+  ["41 students depart", (() => { const s = clone(one); s.islands[0].events = s.islands[0].events.filter((e, i) => !(e.type === "depart" && i === s.islands[0].events.findIndex((x) => x.type === "depart"))).map((e, i) => ({ ...e, seq: i })); return s; })()],
+  ["time goes backwards", (() => { const s = clone(one); const ev = s.islands[0].events; ev[Math.floor(ev.length / 2)].t = ev[Math.floor(ev.length / 2) - 1].t - 1000; return s; })()],
+  ["match_end missing", (() => { const s = clone(one); s.islands[0].events.pop(); return s; })()],
+  ["winner already dead", (() => { const s = clone(one); const end = s.islands[0].events.at(-1)!; const d = s.islands[0].events.find((e) => e.type === "death")!; if (end.type === "match_end" && d.type === "death") end.winnerId = d.id; return s; })()],
+  ["key in a thought", (() => { const s = clone(one); const d = s.islands[0].events.find((e) => e.type === "decision")!; if (d.type === "decision") d.thought = `sk-ant-api03-${"x".repeat(40)}`; return s; })()],
+  ["two islands for two models", (() => { const s = clone(one); s.islands.push(clone(s.islands[0])); return s; })()],
+  ["island 2 not rotated", (() => { const s = clone(two); s.islands[1].assignment = clone(s.islands[0].assignment); return s; })()],
+];
+
+let failed = 0;
+const check = (label: string, ok: boolean, detail = "") => {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${label}${detail ? `  (${detail})` : ""}`);
+  if (!ok) failed++;
+};
+
+async function post(body: unknown, gzip = false): Promise<{ status: number; json: Record<string, unknown> }> {
+  const text = JSON.stringify(body);
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+  if (bypass) headers["x-vercel-protection-bypass"] = bypass;
+  if (gzip) headers["Content-Encoding"] = "gzip";
+  const res = await fetch(`${BASE}/api/archive`, { method: "POST", headers, body: gzip ? gzipSync(text) : text });
+  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  return { status: res.status, json };
+}
+
+(async () => {
+  const kb = (s: unknown) => `${Math.round(JSON.stringify(s).length / 1024)} KB, gzip ${Math.round(gzipSync(JSON.stringify(s)).length / 1024)} KB`;
+  console.log(`fixtures: 1 island ${kb(one)} · 2 islands ${kb(two)} · seed ${SEED}`);
+
+  for (const [label, s] of [["valid, 1 island", one], ["valid, 2 islands", two]] as const) {
+    const r = validateSession(s);
+    check(`validator accepts ${label}`, r.ok, r.ok ? "" : r.errors.slice(0, 3).join("; "));
+  }
+  for (const [label, s] of bad) {
+    const r = validateSession(s);
+    check(`validator rejects ${label}`, !r.ok, r.ok ? "" : r.errors[0]);
+  }
+
+  if (BASE) {
+    const a = await post(one);
+    check("POST valid 1-island session (plain JSON) returns 201", a.status === 201, `status ${a.status}`);
+    const again = await post(one);
+    check("POST same session again returns 200 duplicate", again.status === 200 && again.json.duplicate === true, `status ${again.status}`);
+    const b = await post(two, true);
+    check("POST valid 2-island session (gzip) returns 201", b.status === 201, `status ${b.status}`);
+    for (const [label, s] of bad.slice(0, 4)) {
+      const r = await post(s);
+      check(`POST ${label} returns 400`, r.status === 400, `status ${r.status}`);
+    }
+    const res = await fetch(`${BASE}/api/archive`, { method: "POST", headers: { "Content-Type": "application/json", ...(process.env.VERCEL_AUTOMATION_BYPASS_SECRET ? { "x-vercel-protection-bypass": process.env.VERCEL_AUTOMATION_BYPASS_SECRET } : {}) }, body: "{not json" });
+    check("POST broken JSON returns 400", res.status === 400, `status ${res.status}`);
+  }
+
+  console.log(failed ? `\n${failed} check(s) failed` : "\nall checks passed");
+  process.exit(failed ? 1 : 0);
+})();
