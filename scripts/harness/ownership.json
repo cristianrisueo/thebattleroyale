@@ -1,0 +1,89 @@
+{
+  "$comment": "Single source of truth for who may edit what. Read by scripts/harness/hooks (task-completed.sh) and copied into .claude/agents/*.md. The lead has no restriction. Globs: ** crosses directories, * stays inside one segment.",
+  "shared": [
+    "docs/DECISIONS.md",
+    "docs/EVENTS.md",
+    "docs/OPERATIONS.md",
+    "src/i18n/**"
+  ],
+  "sharedNotes": "Every role may edit DECISIONS.md; EVENTS.md is for engine changes, OPERATIONS.md for platform; translation strings in src/i18n/** only for the role's own screens (game-ui owns the i18n code itself).",
+  "newScriptsUnder": "scripts/",
+  "newScriptsNotes": "A role may add new files under scripts/ for its own task (never scripts/harness/**). Editing an existing script needs ownership.",
+  "roles": {
+    "engine": {
+      "allow": [
+        "src/engine/**",
+        "src/agents/**",
+        "src/config/models.ts",
+        "src/store/game.ts",
+        "src/store/session.ts",
+        "scripts/assignment-check.ts",
+        "scripts/provider-check.ts",
+        "scripts/replay-check.ts",
+        "scripts/perf.ts",
+        "docs/AGENTS.md"
+      ],
+      "notes": "docs/AGENTS.md is named by BRLAB-6. Engine changes keep the event stream backward compatible and update docs/EVENTS.md in the same commit."
+    },
+    "lab-data": {
+      "allow": [
+        "src/lab/**",
+        "src/config/profiles.ts",
+        "src/store/log.ts",
+        "scripts/lab-fixture.ts",
+        "scripts/metrics-check.ts",
+        "scripts/profiles-doc.ts",
+        "docs/PROFILES.md"
+      ]
+    },
+    "game-ui": {
+      "allow": [
+        "src/i18n/**",
+        "src/app/globals.css",
+        "src/app/page.tsx",
+        "src/app/paper/**",
+        "src/app/Game.tsx",
+        "src/app/playground/**",
+        "src/ui/**",
+        "src/render/**"
+      ],
+      "deny": [
+        "src/ui/lab/**",
+        "src/ui/archive/**"
+      ],
+      "notes": "src/render/** is for map markers only (model shapes); anything else in the renderer needs the lead's approval."
+    },
+    "lab-ui": {
+      "allow": [
+        "src/ui/lab/**",
+        "src/ui/archive/**",
+        "src/app/archive/**",
+        "src/ui/RightSheet.tsx",
+        "src/app/RightPanel.tsx"
+      ],
+      "after": [
+        { "glob": "src/app/Game.tsx", "task": "BRLAB-12" }
+      ],
+      "notes": "Tell the lead before the first edit to src/app/Game.tsx."
+    },
+    "platform": {
+      "allow": [
+        "next.config.ts",
+        "vercel.json",
+        "package.json",
+        "package-lock.json",
+        "src/app/api/**",
+        "src/archive/**",
+        "supabase/**",
+        "scripts/archive-check.ts"
+      ],
+      "notes": "package-lock.json moves with package.json."
+    },
+    "analyst": {
+      "allow": [
+        "src/analyst/**",
+        "src/ui/lab/AskBar.tsx"
+      ]
+    }
+  }
+}

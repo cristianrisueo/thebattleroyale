@@ -53,5 +53,8 @@ Those changes go in their own tasks, keep the event stream backward compatible a
 - A UI task is done only when a screenshot of the new route has been compared side by side with its prototype screen.
 - No arrows (→ or ←) in any button or link.
 
+## Working as a team
+The Lab epic runs as a Claude Code agent team: one lead, one teammate per role (`.claude/agents/`), file ownership in `scripts/harness/ownership.json`, gates in `scripts/harness/hooks/`, one worktree per role under `.worktrees/` and one branch per task (`<role>/BRLAB-<n>`). Only the lead talks to Notion, merges and pushes. How it works and how to start a run: docs/TEAM.md.
+
 ## Docs
-docs/README.md (index) · ARCHITECTURE · SYSTEM-SPEC · AGENTS (LLM agents) · EVENTS · DESIGN · ROSTER · OPERATIONS · PHASE-2-HANDOFF · LAB-SPEC · ux/prototype.html · DECISIONS · RETRO
+docs/README.md (index) · ARCHITECTURE · SYSTEM-SPEC · AGENTS (LLM agents) · EVENTS · DESIGN · ROSTER · OPERATIONS · PHASE-2-HANDOFF · LAB-SPEC · ux/prototype.html · TEAM · DECISIONS · RETRO · retro/TEAM-RETRO

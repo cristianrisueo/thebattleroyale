@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Agent-team worktrees (docs/TEAM.md).
+    ".worktrees/**",
   ]),
 ]);
 
