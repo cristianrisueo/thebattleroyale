@@ -121,7 +121,7 @@ There is a single button, BEGIN THE PROGRAM: every match is a lab match. You alw
 Start form:
 
 1. **API keys per provider:** Anthropic, OpenAI, Google and xAI. One is enough. Each key is stored only in the browser.
-2. **Models:** 1 to 4, ticked in the lab's closed catalog: Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5; Gemini 3.5 Flash-Lite, Gemini 3.8 Flash and Gemini 4 Argon; GPT-6 Luna, GPT-6.2 Sol and GPT-6.2 Astra; grok-4.3 and grok-4.7. Only the ones the keys can reach can be ticked. Each one shows its relative cost; there is no effort selector. Two cheap models come ticked by default. A shortcut, "One from each lab", ticks one model from each provider with a key. With a single model, the match is single-model. From the fourth model on, a warning appears: "Fewer students per model: each match tells you less".
+2. **Models:** 1 to 4, ticked in the lab's closed catalog: Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5; Gemini 3.5 Flash-Lite, Gemini 3.8 Flash and Gemini 4 Carbon; GPT-6 Luna, GPT-6.2 Sol and GPT-6.2 Astra; grok-4.3 and grok-4.7. Only the ones the keys can reach can be ticked. Each one shows its relative cost; there is no effort selector. Two cheap models come ticked by default. A shortcut, "One from each lab", ticks one model from each provider with a key. With a single model, the match is single-model. From the fourth model on, a warning appears: "Fewer students per model: each match tells you less".
 3. **Estimated cost** of the match. There is no spending cap.
 4. **Fixed notice:** "Finished matches are added to the public archive."
 5. **One button:** BEGIN THE PROGRAM.
@@ -146,7 +146,7 @@ Each match splits the class among the chosen models, under balanced conditions, 
 | Rule | Value |
 |---|---|
 | Models | Whichever the user picks among Anthropic, OpenAI, Google and xAI: 1 to 4 per match; with one, the match is single-model. Includes expensive models such as Opus, always with their cost visible |
-| Model list | A closed catalog in `src/config/models.ts`, updated by hand: Claude Haiku 5.5, Sonnet 5.5, Opus 5.5; Gemini 3.5 Flash-Lite, Gemini 3.8 Flash, Gemini 4 Argon; GPT-6 Luna, GPT-6.2 Sol, GPT-6.2 Astra; grok-4.3, grok-4.7. Prices live in the same file. Provider APIs are only used to check which catalog models a key can reach |
+| Model list | A closed catalog in `src/config/models.ts`, updated by hand: Claude Haiku 5.5, Sonnet 5.5, Opus 5.5; Gemini 3.5 Flash-Lite, Gemini 3.8 Flash, Gemini 4 Carbon; GPT-6 Luna, GPT-6.2 Sol, GPT-6.2 Astra; grok-4.3, grok-4.7. Prices live in the same file. Provider APIs are only used to check which catalog models a key can reach |
 | Assignment | Stratified and as even as possible: 21/21, 14/14/14, 11/11/10/10 |
 | What is balanced, by priority | 1) aggression tier from each character's profile, 2) weapon rarity, 3) the novel's groups spread across the models |
 | Effort | Always medium where the provider supports it; on xAI, the reasoning variant. Only models are compared |
