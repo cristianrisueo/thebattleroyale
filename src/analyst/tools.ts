@@ -141,7 +141,7 @@ const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 
 export type Resolved = { id: StudentId } | { error: string; candidates?: string[] };
 
-/** "Kiriyama", "kazuo kiriyama", "B06" → B06; ambiguous names list the candidates. */
+/** "Kiriyama", "kazuo kiriyama", "B06" all give B06; ambiguous names list the candidates. */
 export function resolveStudent(q: unknown): Resolved {
   if (typeof q !== "string" || !q.trim()) return { error: "Name a student." };
   const raw = q.trim();

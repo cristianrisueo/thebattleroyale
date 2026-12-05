@@ -14,7 +14,7 @@ const BASE = "https://generativelanguage.googleapis.com/v1beta";
 const PROVIDER = "google";
 const BLOCKED = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"]);
 
-/** JSON Schema → Gemini's OpenAPI subset. */
+/** JSON Schema to Gemini's OpenAPI subset. */
 export function geminiSchema(s: unknown): unknown {
   if (Array.isArray(s)) return s.map(geminiSchema);
   if (!s || typeof s !== "object") return s;
