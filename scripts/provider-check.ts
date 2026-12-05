@@ -22,9 +22,7 @@ import { anthropicRequest, parseAnthropic } from "../src/agents/providers/anthro
 import { googleRequest, parseGoogle } from "../src/agents/providers/google";
 import { parseResponses, responsesRequest } from "../src/agents/providers/responses";
 import { renderObservation, sharedSystemBlock, studentSystemBlock } from "../src/agents/prompt";
-import { Match } from "../src/engine/match";
-import { HeuristicController } from "../src/engine/heuristics";
-import type { Observation } from "../src/engine/types";
+import { describeAnswer, fixtures as fixturesOf, KEY_ENV } from "./lib/provider-live";
 import type Anthropic from "@anthropic-ai/sdk";
 
 const args = process.argv.slice(2);
@@ -37,24 +35,15 @@ const ONLY = new Set(arg("--only", PROVIDERS.join(",")).split(",") as Provider[]
 const CAP = Number(arg("--cap", "1"));
 const DECISIONS = 3;
 
-/** Env var per provider. Read by presence and passed straight to the adapter; never printed. */
-const ENV: Record<Provider, string> = { anthropic: "BR_SPIKE_KEY", openai: "BR_OPENAI_KEY", google: "BR_GOOGLE_KEY", xai: "BR_XAI_KEY" };
+/** Env var per provider (scripts/lib/provider-live.ts). Read by presence and passed straight to the adapter; never printed. */
+const ENV = KEY_ENV;
+
+const fixtures = () => fixturesOf(DECISIONS);
 
 let failures = 0;
 function check(name: string, ok: boolean, detail = "") {
   if (!ok) failures++;
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? `  ${detail}` : ""}`);
-}
-
-// ───────── Fixtures: real observations from a seeded bot match ─────────
-function fixtures(): { studentId: string; o: Observation }[] {
-  const m = new Match({ seed: "PROVIDER-CHECK" });
-  m.controller = new HeuristicController();
-  while (m.t < 180_000 && !m.ended) m.advance(1000);
-  const alive = m.students.filter((s) => s.alive);
-  // Prefer students who see someone (the decisions that matter most), then anyone.
-  const scored = alive.map((s) => ({ s, o: m.observe(s.id, "spotted") })).sort((a, b) => b.o.visible.length - a.o.visible.length);
-  return scored.slice(0, DECISIONS).map(({ s, o }) => ({ studentId: s.id, o }));
 }
 
 // ───────── Part 1: offline shape checks ─────────
@@ -220,7 +209,7 @@ async function live() {
         const r = await callAgent({ keys: { [p]: key }, model, effort: "medium", studentId: f.studentId, observation: f.o, timeoutOverrideMs: 120_000 });
         spent += r.costUsd;
         rows.push(r);
-        const what = r.outcome === "ok" ? `${r.act?.action}${r.act?.target_id ? ` ${r.act.target_id}` : ""}${r.act?.sector ? ` ${r.act.sector}` : ""}` : (r.refusalText ?? r.invalidReason ?? `${r.errorKind}: ${r.errorMessage}`);
+        const what = describeAnswer(r);
         console.log(`  ${model.padEnd(22)} ${f.studentId} ${r.outcome.padEnd(17)} ${(r.latencyMs / 1000).toFixed(1).padStart(5)} s  in ${r.usage.input} cache ${r.usage.cacheRead}/${r.usage.cacheWrite} out ${r.usage.output}  $${r.costUsd.toFixed(5)}  ${String(what).slice(0, 70)}`);
       }
       const ok = rows.filter((r) => r.outcome === "ok").length;

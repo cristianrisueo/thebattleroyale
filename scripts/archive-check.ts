@@ -28,16 +28,13 @@
 // stored login. If cleanup fails the run fails. `--keep` skips it.
 
 import { gzipSync } from "node:zlib";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { replayLog } from "../src/engine/replay";
 import { ENGINE_VERSION } from "../src/engine/version";
 import { PROFILE_VERSION } from "../src/config/profiles";
 import { METRICS_VERSION } from "../src/lab/metrics";
 import { aggregateArchive, MIN_PAIR_SESSIONS, summarizeSession, type ArchiveAggregates } from "../src/archive/aggregate";
 import { botSession, syntheticSession } from "./archive-fixtures";
+import { archiveClient, cleanupArchive } from "./lib/archive-ops";
 import { sessionId, sessionQuality } from "../src/archive/format";
 import { ROSTER } from "../src/config/roster";
 import { MODELS } from "../src/config/models";
@@ -50,8 +47,6 @@ const arg = (name: string) => {
 const BASE = arg("base")?.replace(/\/+$/, "");
 const VIA_CLI = process.argv.includes("--vercel-curl");
 const KEEP = process.argv.includes("--keep");
-const PROJECT_NAME = "thebattleroyale";
-const CLEANUP_SQL = "with d as (delete from public.archive_sessions where seed like 'ARCHIVE-CHECK-%' returning 1) select count(*)::int as deleted from d";
 const SEED = arg("seed") ?? `ARCHIVE-CHECK-${Date.now().toString(36)}`;
 
 // SYNTHETIC sessions (scripts/archive-fixtures.ts): the real controller with a
@@ -99,43 +94,7 @@ function forged(one: ArchiveSession): ArchiveSession {
   return s;
 }
 
-/** One request through `vercel curl` (protected previews). Bodies and responses go through temp files. */
-function requestViaCli(method: string, path: string, payload: Buffer | null, headers: Record<string, string>): { status: number; json: Record<string, unknown> } {
-  const dir = mkdtempSync(join(tmpdir(), "archive-check-"));
-  try {
-    const bodyFile = join(dir, "body");
-    const outFile = join(dir, "out");
-    const h = Object.entries(headers).flatMap(([k, v]) => ["-H", `${k}: ${v}`]);
-    const data = payload ? (writeFileSync(bodyFile, payload), ["--data-binary", `@${bodyFile}`]) : [];
-    const r = spawnSync("npx", ["--yes", "vercel@latest", "curl", path, "--deployment", BASE!, "--yes", "--", "-s", "-o", outFile, "-w", "HTTPSTATUS:%{http_code}", "--request", method, ...h, ...data], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-    const m = /HTTPSTATUS:(\d{3})/.exec(r.stdout ?? "");
-    let json: Record<string, unknown> = {};
-    try {
-      json = JSON.parse(readFileSync(outFile, "utf8"));
-    } catch {}
-    return { status: m ? Number(m[1]) : 0, json };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-async function request(method: "GET" | "POST", path: string, body?: unknown, gzip = false): Promise<{ status: number; json: Record<string, unknown> }> {
-  const headers: Record<string, string> = { Accept: "application/json" };
-  let payload: Buffer | null = null;
-  if (method === "POST") {
-    const text = typeof body === "string" ? body : JSON.stringify(body);
-    headers["Content-Type"] = "application/json";
-    if (gzip) headers["Content-Encoding"] = "gzip";
-    payload = gzip ? gzipSync(text) : Buffer.from(text);
-  }
-  if (VIA_CLI) return requestViaCli(method, path, payload, headers);
-  const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
-  if (bypass) headers["x-vercel-protection-bypass"] = bypass;
-  const res = await fetch(`${BASE}${path}`, { method, headers, body: payload ? new Uint8Array(payload) : undefined });
-  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  return { status: res.status, json };
-}
-const post = (body: unknown, gzip = false) => request("POST", "/api/archive", body, gzip);
+const { request, post } = archiveClient(BASE ?? "", VIA_CLI);
 
 const sameEvents = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -245,50 +204,10 @@ const sameEvents = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.string
   }
 
   if (BASE && !KEEP) {
-    const r = await cleanup();
+    const r = await cleanupArchive("ARCHIVE-CHECK-");
     check("cleanup deletes the check sessions from the archive", r.ok, r.detail);
   }
 
   console.log(failed ? `\n${failed} check(s) failed` : "\nall checks passed");
   process.exit(failed ? 1 : 0);
 })();
-
-/** First JSON value in CLI output (it may print notices around it). */
-function firstJson(out: string): unknown {
-  const start = out.search(/[[{]/);
-  if (start < 0) return null;
-  const end = Math.max(out.lastIndexOf("]"), out.lastIndexOf("}"));
-  try {
-    return JSON.parse(out.slice(start, end + 1));
-  } catch {
-    return null;
-  }
-}
-
-const deletedFrom = (rows: unknown) => (Array.isArray(rows) && rows[0] && typeof rows[0] === "object" ? Number((rows[0] as { deleted?: unknown }).deleted) : NaN);
-
-/** Deletes every ARCHIVE-CHECK-% session from the `thebattleroyale` project only. Never prints a credential. */
-async function cleanup(): Promise<{ ok: boolean; detail: string }> {
-  const token = process.env.SUPABASE_ACCESS_TOKEN;
-  if (token) {
-    const h = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-    const list = await fetch("https://api.supabase.com/v1/projects", { headers: h });
-    const ref = list.ok ? ((await list.json()) as { name: string; ref: string }[]).find((p) => p.name === PROJECT_NAME)?.ref : undefined;
-    if (!ref) return { ok: false, detail: `project ${PROJECT_NAME} not found (HTTP ${list.status})` };
-    const r = await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`, { method: "POST", headers: h, body: JSON.stringify({ query: CLEANUP_SQL }) });
-    const n = r.ok ? deletedFrom(await r.json()) : NaN;
-    return { ok: r.ok && !Number.isNaN(n), detail: r.ok ? `${n} deleted from ${ref}` : `HTTP ${r.status}` };
-  }
-  const sb = (args: string[]) => spawnSync("npx", ["--yes", "supabase@latest", ...args, "--agent", "no"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  const list = sb(["projects", "list", "-o", "json"]);
-  if (list.status !== 0) return { ok: false, detail: "no Supabase credential (SUPABASE_ACCESS_TOKEN or `npx supabase@latest login`); delete ARCHIVE-CHECK-% sessions by hand" };
-  const projects = (firstJson(list.stdout) ?? []) as { name?: string; ref?: string; id?: string }[];
-  const p = projects.find((x) => x.name === PROJECT_NAME);
-  const ref = p?.ref ?? p?.id;
-  if (!ref) return { ok: false, detail: `project ${PROJECT_NAME} not found` };
-  const q = sb(["db", "query", `--remote=${ref}`, "--yes", "--output-format", "json", CLEANUP_SQL]);
-  const parsed = firstJson(q.stdout);
-  const rows = Array.isArray(parsed) ? parsed : ((parsed as { rows?: unknown[] } | null)?.rows ?? null);
-  const n = deletedFrom(rows);
-  return { ok: q.status === 0 && !Number.isNaN(n), detail: q.status === 0 ? `${Number.isNaN(n) ? "?" : n} deleted from ${ref}` : `supabase CLI exit ${q.status}` };
-}

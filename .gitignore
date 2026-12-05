@@ -49,3 +49,6 @@ next-env.d.ts
 # agent-teams harness
 /.worktrees/
 /scripts/harness/logs/
+
+# proof-run JSON output and offline reports (scripts/proof-run.ts)
+/proof-runs/
